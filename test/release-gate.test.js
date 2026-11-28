@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { clearInstallationTokens } from "../src/github/app.js";
 import { handleGithubWebhook } from "../src/github/webhook.js";
 import { hmacHex } from "../src/lib/hmac.js";
 import { DISCORD_URL, makeEnv } from "./helpers.js";
@@ -19,8 +20,48 @@ const payload = (overrides = {}) => ({
   ...overrides,
 });
 
-/** @param {unknown} body @param {{ signed?: boolean }} [options] */
-async function deliver(body, { signed = true } = {}) {
+/** @type {string} */
+let pem;
+
+beforeAll(async () => {
+  const keys = /** @type {CryptoKeyPair} */ (
+    await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    )
+  );
+  const der = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("pkcs8", keys.privateKey)));
+  pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`;
+});
+
+const appEnv = () => ({ GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
+
+/**
+ * Stubs GitHub (the App's tokens and the run) and Discord. `run` is the run's JSON, or a status for a failure.
+ * @param {{ run: { run_attempt: number } | number }} options
+ */
+function stubRun({ run }) {
+  /** @type {string[]} */
+  const discord = [];
+  fetchSpy.mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url === DISCORD_URL) {
+      discord.push(JSON.parse(String(init?.body)).content);
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
+    if (url.endsWith("/app/installations/42/access_tokens"))
+      return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    if (url.endsWith("/repos/oneloneraven/climbing-logbook/actions/runs/4242"))
+      return typeof run === "number" ? new Response("{}", { status: run }) : Response.json(run);
+    return new Response("unexpected", { status: 599 });
+  });
+  return discord;
+}
+
+/** @param {unknown} body @param {{ signed?: boolean, env?: Record<string, unknown> }} [options] */
+async function deliver(body, { signed = true, env: extra = {} } = {}) {
   const text = JSON.stringify(body);
   return handleGithubWebhook(
     new Request("https://engage-api.oneloneraven.com/v1/github/webhook", {
@@ -31,14 +72,14 @@ async function deliver(body, { signed = true } = {}) {
         "X-Hub-Signature-256": signed ? `sha256=${await hmacHex(SECRET, text)}` : "sha256=nope",
       },
     }),
-    makeEnv({ GITHUB_WEBHOOK_SECRET: SECRET }),
+    makeEnv({ GITHUB_WEBHOOK_SECRET: SECRET, ...extra }),
   );
 }
 
 const releases = async () =>
   (
     await env.DB.prepare(
-      "SELECT id, repo, product, environment, sha, ref, run_id, installation_id, state FROM releases",
+      "SELECT id, repo, product, environment, sha, ref, run_id, run_attempt, installation_id, state FROM releases",
     ).all()
   ).results;
 
@@ -47,6 +88,7 @@ let fetchSpy;
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM releases");
+  clearInstallationTokens();
   fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
 });
 
@@ -62,6 +104,7 @@ test("a gated repository and environment become one pending release and one cont
     sha: "abc123",
     ref: "v1.14.0",
     run_id: 4242,
+    run_attempt: null,
     installation_id: 7,
     state: "pending",
   });
@@ -109,4 +152,64 @@ test("a gated request without a usable callback, commit or installation is a 400
 test("an unsigned request is refused before anything is stored", async () => {
   expect((await deliver(payload(), { signed: false })).status).toBe(401);
   expect(await releases()).toEqual([]);
+});
+
+test("a protection-rule request records the run's attempt", async () => {
+  const discord = stubRun({ run: { run_attempt: 2 } });
+  expect((await deliver(payload(), { env: appEnv() })).status).toBe(204);
+  const [release] = await releases();
+  expect(release).toMatchObject({ run_id: 4242, run_attempt: 2, state: "pending" });
+  expect(discord).toHaveLength(1);
+});
+
+test("a re-run's request moves the pending release to the new attempt", async () => {
+  const discord = stubRun({ run: { run_attempt: 1 } });
+  await deliver(payload(), { env: appEnv() });
+  const [first] = await releases();
+  expect(first).toMatchObject({ run_attempt: 1, sha: "abc123" });
+
+  stubRun({ run: { run_attempt: 2 } });
+  await deliver(payload({ deployment: { sha: "def456", ref: "v1.14.0" } }), { env: appEnv() });
+  const rows = await releases();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ id: first.id, run_attempt: 2, sha: "def456", state: "pending" });
+  expect(discord).toHaveLength(1);
+});
+
+test("a GitHub failure still records the release, with no attempt", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const discord = stubRun({ run: 503 });
+  expect((await deliver(payload(), { env: appEnv() })).status).toBe(204);
+  const [release] = await releases();
+  expect(release).toMatchObject({ run_attempt: null, state: "pending" });
+  expect(discord).toHaveLength(1);
+  const logged = warn.mock.calls.map(call => String(call[0])).join("\n");
+  expect(logged).toContain("release.attempt-unknown");
+  for (const secret of ["ghs_test", "PRIVATE KEY", "Bearer"]) expect(logged).not.toContain(secret);
+});
+
+test("a missing App configuration records the release with no attempt", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const discord = stubRun({ run: { run_attempt: 1 } });
+  await deliver(payload(), { env: { GITHUB_APP_ID: undefined, GITHUB_APP_PRIVATE_KEY: undefined } });
+  expect((await releases())[0].run_attempt).toBeNull();
+  expect(discord).toHaveLength(1);
+  expect(warn.mock.calls.join("")).toContain("release.attempt-unknown");
+});
+
+test("a redelivery while GitHub is down doesn't erase the attempt already recorded", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  stubRun({ run: { run_attempt: 3 } });
+  await deliver(payload(), { env: appEnv() });
+  clearInstallationTokens();
+  stubRun({ run: 503 });
+  await deliver(payload(), { env: appEnv() });
+  expect((await releases())[0].run_attempt).toBe(3);
+});
+
+test("a run that reports no usable attempt is recorded with none", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  stubRun({ run: /** @type {any} */ ({ run_attempt: "two" }) });
+  await deliver(payload(), { env: appEnv() });
+  expect((await releases())[0].run_attempt).toBeNull();
 });

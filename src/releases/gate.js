@@ -1,5 +1,7 @@
 import { notifyRelease } from "../discord.js";
+import { githubCall, installationToken } from "../github/app.js";
 import { json } from "../lib/http.js";
+import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";
 import { gatedRepo } from "./registry.js";
 import { createRelease } from "./store.js";
@@ -18,9 +20,37 @@ const CALLBACK = /^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/actions\/run
  */
 
 /**
+ * The attempt of a run, read with the App. GitHub being unreadable gives null: the release and its ping matter more.
+ * @param {Parameters<typeof installationToken>[0] & { APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {string} repo
+ * @param {number} runId
+ * @param {string} product
+ * @returns {Promise<number | null>}
+ */
+async function runAttempt(env, repo, runId, product) {
+  try {
+    const token = await installationToken(env, repo.split("/")[0]);
+    const run = /** @type {{ run_attempt?: unknown } | null} */ (
+      await githubCall("GET", `/repos/${repo}/actions/runs/${runId}`, token)
+    );
+    if (typeof run?.run_attempt === "number" && Number.isInteger(run.run_attempt) && run.run_attempt > 0) {
+      return run.run_attempt;
+    }
+    log(env, "warn", "release.attempt-unknown", { product, errorName: "no-attempt" });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    log(env, "warn", "release.attempt-unknown", {
+      product,
+      errorName: /^github-[a-z0-9-]+$/.test(message) ? message : "unreachable",
+    });
+  }
+  return null;
+}
+
+/**
  * GitHub asks Engage to approve a deployment. A gated repository and environment become a pending release and a
  * content-free ping; anything else is acknowledged and ignored, so other repositories can't fill the list.
- * @param {{ DB: import("../lib/db.js").Database, ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {{ DB: import("../lib/db.js").Database, ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} env
  * @param {ProtectionRulePayload} payload
  * @returns {Promise<Response>}
  */
@@ -44,6 +74,7 @@ export async function handleProtectionRule(env, payload) {
     sha,
     ref: payload.deployment?.ref ?? null,
     runId: Number(runId),
+    runAttempt: await runAttempt(env, gated.repo, Number(runId), gated.product),
     callbackUrl: /** @type {string} */ (payload.deployment_callback_url),
     installationId,
   });

@@ -12,6 +12,7 @@ const base = {
   runId: 42,
   callbackUrl: "https://api.github.com/repos/oneloneraven/climbing-logbook/actions/runs/42/deployment_protection_rule",
   installationId: 7,
+  runAttempt: 1,
 };
 
 const audits = async () =>
@@ -82,4 +83,40 @@ test("an approved release is spent once, and only by an exact match", async () =
   expect(spent?.spentAt).not.toBeNull();
   expect(await spendRelease(env, match)).toBeNull();
   expect((await getRelease(env, id))?.state).toBe("spent");
+});
+
+test("a re-run's request moves the pending release to the new attempt and commit", async () => {
+  const first = await createRelease(env, base);
+  const again = await createRelease(env, { ...base, runAttempt: 2, sha: "def456" });
+  expect(again).toEqual({ id: first.id, created: false });
+  expect(await getRelease(env, first.id)).toMatchObject({ runAttempt: 2, sha: "def456", state: "pending" });
+  expect(await listReleases(env)).toHaveLength(1);
+});
+
+test("an unknown attempt never erases a known one", async () => {
+  const first = await createRelease(env, { ...base, runAttempt: 2 });
+  await createRelease(env, { ...base, runAttempt: null });
+  expect((await getRelease(env, first.id))?.runAttempt).toBe(2);
+});
+
+test("a release created without an attempt has none, and a later request can supply it", async () => {
+  const first = await createRelease(env, { ...base, runAttempt: null });
+  expect((await getRelease(env, first.id))?.runAttempt).toBeNull();
+  await createRelease(env, { ...base, runAttempt: 1 });
+  expect((await getRelease(env, first.id))?.runAttempt).toBe(1);
+});
+
+test("a decided release is never moved by a later request", async () => {
+  const first = await createRelease(env, { ...base, runAttempt: 1 });
+  await decideRelease(env, first.id, "approved", "owner@example.test");
+  const again = await createRelease(env, { ...base, runAttempt: 2, sha: "def456" });
+  expect(again.created).toBe(true);
+  expect(await getRelease(env, first.id)).toMatchObject({ runAttempt: 1, sha: "abc123", state: "approved" });
+});
+
+test("a release recorded before the attempt was kept has none", async () => {
+  await env.DB.prepare(
+    "INSERT INTO releases (id, repo, product, environment, sha, run_id, callback_url, installation_id, created_at) VALUES ('old', 'oneloneraven/climbing-logbook', 'cl', 'production', 'abc123', 7, 'https://api.github.com/x', 7, '2026-01-01T00:00:00.000Z')",
+  ).run();
+  expect((await getRelease(env, "old"))?.runAttempt).toBeNull();
 });
