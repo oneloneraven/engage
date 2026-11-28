@@ -35,6 +35,10 @@
   --gold-text: #7a5500;
   --flame: #c7341a;
   --flame-text: #b02e17;
+  --ember: #a8232b;
+  --ember-text: #9a1f28;
+  --amber: #9a5800;
+  --amber-text: #8a4f00;
   --glow: rgb(184 74 0 / 8%);
   --fire: linear-gradient(90deg, #ff3d1f, #ff8a1a, #ffd23f);
   --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
@@ -64,6 +68,10 @@
     --gold-text: #ffe08a;
     --flame: #ff4d2e;
     --flame-text: #ff9a85;
+    --ember: #e8454f;
+    --ember-text: #ff9aa0;
+    --amber: #ffa21f;
+    --amber-text: #ffc577;
     --glow: #3a1708;
   }
 }
@@ -81,6 +89,16 @@
 [data-colour="flame"] {
   --product: var(--flame);
   --product-text: var(--flame-text);
+}
+
+[data-colour="ember"] {
+  --product: var(--ember);
+  --product-text: var(--ember-text);
+}
+
+[data-colour="amber"] {
+  --product: var(--amber);
+  --product-text: var(--amber-text);
 }
 
 *,

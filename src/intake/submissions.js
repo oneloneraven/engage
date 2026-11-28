@@ -77,7 +77,7 @@ async function receive(request, env, ctx) {
   if (await isLimited(limiter, `${submission.source}:${ip}`)) return json({ error: "rate-limited" }, 429);
 
   const product = await getProduct(env, submission.product);
-  if (!product) return invalid("invalid-submission", ["product"]);
+  if (!product || product.domains.length === 0) return invalid("invalid-submission", ["product"]);
 
   const id = newId();
   if (submission.hpx) {
