@@ -50,8 +50,8 @@
         "ACCESS_TEAM_DOMAIN": "ravendarque.cloudflareaccess.com",
         "ACCESS_AUD": "134ee41e0518ae732aa3391a62c7cfa246ab4ea015c48c372c3add8f4d7f8657",
         "TURNSTILE_SITEKEY": "0x4AAAAAAGA4Yit4Q7K_7Sl8",
-        "ACCESS_RELEASES_AUD": "",
-        "RELEASES_CLIENT_ID": "",
+        "ACCESS_RELEASES_AUD": "be62ffacde1651f720c0e0a5da130f6846baa7c3527fa2efe7158fb94e7c933c",
+        "RELEASES_CLIENT_ID": "fbfd90c6be527c2e647093bca97269b7.access",
         "CORAXIA_URL": "https://coraxia.oneloneraven.com",
         "CORAXIA_CLIENT_ID": "0e73b56d33ebfb1800ef7135e9fa78d5.access"
       },
