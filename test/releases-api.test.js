@@ -61,7 +61,7 @@ function stubGithub({
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     calls.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    if (url.startsWith("https://coraxia.example.test/")) {
+    if (new URL(url).origin === "https://coraxia.example.test") {
       return typeof coraxia === "number" ? new Response("{}", { status: coraxia }) : Response.json(coraxia);
     }
     if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
@@ -251,7 +251,7 @@ describe("deciding", () => {
     const response = await call("POST", `/api/releases/${id}/reject`, { note: "Not today" });
     expect(response.status).toBe(200);
     expect((await response.json()).release).toMatchObject({ state: "rejected", note: "Not today" });
-    expect(calls.some(c => c.url.startsWith("https://coraxia.example.test/"))).toBe(false);
+    expect(calls.some(c => new URL(c.url).origin === "https://coraxia.example.test")).toBe(false);
   });
 
   test("a note over 1,000 characters is refused, and so is any other field", async () => {

@@ -71,7 +71,7 @@ function stub({
       headers: /** @type {Record<string, string>} */ (init?.headers ?? {}),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     });
-    if (url.startsWith(CORAXIA)) {
+    if (originOf(url) === CORAXIA) {
       if (delayMs) await new Promise(resolve => setTimeout(resolve, delayMs));
       if (answer === "throw") throw new TypeError("network down");
       if (typeof answer === "number") return new Response("{}", { status: answer });
@@ -87,10 +87,11 @@ function stub({
   return calls;
 }
 
+const originOf = (/** @type {string} */ url) => new URL(url).origin;
 const protectionCalls = (/** @type {{ url: string }[]} */ calls) =>
   calls.filter(call => call.url.endsWith("/deployment_protection_rule"));
 const githubCalls = (/** @type {{ url: string }[]} */ calls) =>
-  calls.filter(call => call.url.startsWith("https://api.github.com"));
+  calls.filter(call => originOf(call.url) === "https://api.github.com");
 const row = async (/** @type {string} */ id) =>
   /** @type {any} */ (await env.DB.prepare("SELECT * FROM releases WHERE id = ?").bind(id).first());
 const audits = async () =>
@@ -179,7 +180,7 @@ test("the query carries the release's own attempt", async () => {
   const id = await seed({ runAttempt: 3 });
   const calls = stub();
   await reviewRelease(testEnv(), id, "approved", "owner@example.test");
-  const [ask] = calls.filter(call => call.url.startsWith(CORAXIA));
+  const [ask] = calls.filter(call => originOf(call.url) === CORAXIA);
   const url = new URL(ask.url);
   expect(url.pathname).toBe("/v1/approvals");
   expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -261,7 +262,7 @@ test("rejecting never asks Coraxia", async () => {
   const calls = stub();
   const release = await reviewRelease(testEnv(), id, "rejected", "owner@example.test", "Not today");
   expect(release).toMatchObject({ state: "rejected", note: "Not today" });
-  expect(calls.filter(call => call.url.startsWith(CORAXIA))).toEqual([]);
+  expect(calls.filter(call => originOf(call.url) === CORAXIA)).toEqual([]);
   expect(protectionCalls(calls)[0].body).toMatchObject({ state: "rejected", comment: "Rejected in Engage: Not today" });
 });
 
