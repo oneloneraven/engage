@@ -51,11 +51,11 @@ test("results are grouped by product in registry order, then repositories with n
   ]);
   expect(result.repositories.map(r => [r.name, r.product, r.failing, r.stale])).toEqual([
     ["climbing-logbook", "cl", 0, false],
+    ["engage", "core", 2, false],
     ["deaftly-website", "deaftly", 1, true],
-    ["engage", null, 2, false],
     ["project-bootstrap", null, 0, false],
   ]);
-  expect(result.repositories[2].cells.ruleset).toEqual({
+  expect(result.repositories[1].cells.ruleset).toEqual({
     status: "fail",
     reason: "ruleset failed",
     link: "https://github.com/x",
@@ -74,16 +74,17 @@ test("a failed latest run is reported beside the last complete one", async () =>
   expect(result.lastError).toEqual({ at: NOW.toISOString(), error: "rules-unavailable" });
 });
 
-test("counts put each failing repository once on its owner's card, or with no product", async () => {
+test("counts put each failing repository once on its owner's card", async () => {
   const result = await counts(makeEnv(), NOW);
   expect(result.repositoriesFailing).toBe(2);
   expect(result.byProduct.deaftly.repositoriesFailing).toEqual([
     { repo: "oneloneraven/deaftly-website", name: "deaftly-website", failing: 1, stale: true },
   ]);
   expect(result.byProduct.cl.repositoriesFailing).toEqual([]);
-  expect(result.noProductRepositoriesFailing).toEqual([
+  expect(result.byProduct.core.repositoriesFailing).toEqual([
     { repo: "oneloneraven/engage", name: "engage", failing: 2, stale: false },
   ]);
+  expect(result.noProductRepositoriesFailing).toEqual([]);
 });
 
 test("GET /api/repositories serves the grid", async () => {

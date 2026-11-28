@@ -35,7 +35,7 @@ describe("home", () => {
   it("says what needs you, from the real data", async () => {
     await browser.url("/");
     await expect($("h1")).toHaveText("2 things need you.");
-    await expect($(".summary")).toHaveText("Climbing Logbook has 2. Deaftly is quiet.");
+    await expect($(".summary")).toHaveText("Climbing Logbook has 2. Beyond Borders, Core Suite and Deaftly are quiet.");
     const cl = $('article[data-product="cl"]');
     await expect(cl).toHaveElementClass("needs");
     await expect(cl.$(`a[href="${CL_INBOX}/${SHARED_OWED}"]`)).toHaveText("The map is blank");
@@ -44,6 +44,22 @@ describe("home", () => {
     await expect($('article[data-product="deaftly"] .hub-needs .quiet')).toHaveText(
       expect.stringContaining("Nothing needs you here."),
     );
+  });
+
+  it("shows the products that take no feedback as quiet cards that open their hubs", async () => {
+    await browser.url("/");
+    for (const [slug, route, name] of [
+      ["core", "core", "Core Suite"],
+      ["beyond-borders", "beyond-borders", "Beyond Borders"],
+    ]) {
+      const card = $(`article[data-product="${slug}"]`);
+      await expect(card).toBeExisting();
+      await expect(card).not.toHaveElementClass("needs");
+      await expect(card.$(".hub-needs .quiet")).toHaveText(expect.stringContaining("Nothing needs you here."));
+      await browser.url(`/${route}`);
+      await expect($("h1")).toHaveText(expect.stringContaining(name));
+      await browser.url("/");
+    }
   });
 
   it("opens the item with the reply composer ready from a needs-you row", async () => {

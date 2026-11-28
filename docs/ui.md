@@ -54,8 +54,10 @@ Each product has its own fire colour, used for its square on its hub card, its f
 |---|---|---|---|---|
 | Gold (Climbing Logbook) | `#FFC93C` | `#8A6100` | `#FFE08A` | `#7A5500` |
 | Flame (Deaftly) | `#FF4D2E` | `#C7341A` | `#FF9A85` | `#B02E17` |
+| Ember (Core Suite) | `#E8454F` | `#A8232B` | `#FF9AA0` | `#9A1F28` |
+| Amber (Beyond Borders) | `#FFA21F` | `#9A5800` | `#FFC577` | `#8A4F00` |
 
-The fill colours pass 3:1 against every background in both themes (lowest: light Flame on `--raised`, 4.48:1). The text colours pass 4.5:1 everywhere (lowest: light Gold text on `--raised`, 5.63:1). A third product takes Ember (a deep red) or Amber, and its values are measured the same way before they're added here.
+The fill colours pass 3:1 against every background in both themes (lowest: dark Ember on `--raised`, 3.99:1). The text colours pass 4.5:1 everywhere (lowest: light Amber text on `--raised`, 5.51:1). A further product's colour is measured the same way before it's added here.
 
 ## Type
 
