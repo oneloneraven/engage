@@ -120,7 +120,7 @@ export const withdrawTestimonial = testimonialId =>
   request("POST", `/api/testimonials/${encodeURIComponent(testimonialId)}/withdraw`);
 
 /** @typedef {import("../releases/store.js").Release} Release */
-/** @typedef {{ release: Release, pulls: { number: number, title: string, url: string }[], checks: { conclusion: "success" | "failure" | "pending" | "unknown", url: string | null } }} ReleaseDetail */
+/** @typedef {{ release: Release, approveUrl: string | null, pulls: { number: number, title: string, url: string }[], checks: { conclusion: "success" | "failure" | "pending" | "unknown", url: string | null } }} ReleaseDetail */
 
 /**
  * @param {{ state?: string, product?: string }} [filter]

@@ -62,3 +62,27 @@ export async function coraxiaApproval(env, release, fetchImpl = fetch) {
   if (!isApproval(body)) throw new CoraxiaUnavailable("coraxia-shape");
   return { approved: body.approved, sha: body.sha, expiresAt: body.expiresAt };
 }
+
+/**
+ * Coraxia's approval page for exactly this release's run attempt, or null when it can't be approved there: the release
+ * isn't waiting, has no recorded attempt, or Coraxia's address isn't set.
+ * @param {CoraxiaEnv} env
+ * @param {{ id: string, state: string, repo: string, environment: string, runId: number, runAttempt: number | null }} release
+ * @returns {string | null}
+ */
+export function approvalLink(env, release) {
+  if (release.state !== "pending" || release.runAttempt === null || !env.CORAXIA_URL) return null;
+  try {
+    const url = new URL("/approve", env.CORAXIA_URL);
+    url.search = new URLSearchParams({
+      repo: release.repo,
+      environment: release.environment,
+      run_id: String(release.runId),
+      run_attempt: String(release.runAttempt),
+      release: release.id,
+    }).toString();
+    return url.href;
+  } catch {
+    return null;
+  }
+}

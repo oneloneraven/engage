@@ -9,6 +9,36 @@ export const FORMATTED_HTML =
 export const ISSUE_URL = "https://github.com/oneloneraven/climbing-logbook/issues/7";
 export const SHARED_RELEASE = "e2e-shared-release";
 
+/**
+ * The shared release as `GET /api/releases/:id` answers for it, with no link to Coraxia.
+ * @param {string} state
+ * @param {string | null} [approveUrl]
+ */
+export const releaseDetail = (state, approveUrl = null) => ({
+  release: {
+    id: SHARED_RELEASE,
+    repo: "oneloneraven/climbing-logbook",
+    product: "cl",
+    productName: "Climbing Logbook",
+    environment: "production",
+    sha: "e2e0000000000000000000000000000000000000",
+    ref: "v1.14.0",
+    runId: 4242,
+    runAttempt: 1,
+    callbackUrl: "https://api.github.com/x",
+    installationId: 7,
+    state,
+    note: null,
+    createdAt: "2026-11-28T10:00:00.000Z",
+    decidedAt: null,
+    decidedBy: null,
+    spentAt: null,
+  },
+  approveUrl,
+  pulls: [],
+  checks: { conclusion: "success", url: null },
+});
+
 /** @param {string} browserName */
 export function idsFor(browserName) {
   const prefix = `e2e-${browserName.toLowerCase()}`;
@@ -184,6 +214,7 @@ export function seedSql(now = new Date()) {
       sha: "e2e0000000000000000000000000000000000000",
       ref: "v1.14.0",
       run_id: 4242,
+      run_attempt: 1,
       callback_url:
         "https://api.github.com/repos/oneloneraven/climbing-logbook/actions/runs/4242/deployment_protection_rule",
       installation_id: 7,

@@ -8,7 +8,7 @@ import { json, notFound } from "../lib/http.js";
 import { log } from "../lib/log.js";
 import { codePointLength } from "../lib/text.js";
 import { getProduct } from "../registry.js";
-import { CoraxiaUnavailable } from "../releases/coraxia.js";
+import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
 import { releaseContext, reviewRelease } from "../releases/review.js";
 import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
@@ -280,7 +280,7 @@ async function productRead({ env, params: [route] }) {
 async function releaseRead({ env, params: [id] }) {
   const release = await getRelease(env, id);
   if (!release) throw new Error("not-found");
-  return json({ release, ...(await releaseContext(env, release)) });
+  return json({ release, approveUrl: approvalLink(env, release), ...(await releaseContext(env, release)) });
 }
 
 /** @param {"approved" | "rejected"} decision */

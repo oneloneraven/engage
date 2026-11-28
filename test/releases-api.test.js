@@ -35,8 +35,8 @@ const adminEnv = () =>
     CORAXIA_CLIENT_SECRET: "client-secret",
   });
 
-/** @param {string} method @param {string} path @param {unknown} [body] */
-async function call(method, path, body) {
+/** @param {string} method @param {string} path @param {unknown} [body] @param {Record<string, unknown>} [overrides] */
+async function call(method, path, body, overrides = {}) {
   const ctx = makeCtx();
   const response = await worker.fetch(
     new Request(`${HOST}${path}`, {
@@ -44,7 +44,7 @@ async function call(method, path, body) {
       headers: body === undefined ? {} : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
-    adminEnv(),
+    { ...adminEnv(), ...overrides },
     ctx,
   );
   await ctx.settled();
@@ -172,6 +172,39 @@ describe("reading releases", () => {
     const detail = await (await call("GET", `/api/releases/${id}`)).json();
     expect(detail).toMatchObject({ pulls: [], checks: { conclusion: "unknown", url: null } });
     expect((await call("GET", "/api/releases/nope")).status).toBe(404);
+  });
+});
+
+describe("the link to Coraxia", () => {
+  test("a waiting release with an attempt links to Coraxia's page for exactly its run and attempt", async () => {
+    const id = await seed({ runAttempt: 3 });
+    stubGithub();
+    const { approveUrl } = await (await call("GET", `/api/releases/${id}`)).json();
+    const url = new URL(approveUrl);
+    expect(url.origin + url.pathname).toBe("https://coraxia.example.test/approve");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      repo: REPO,
+      environment: "production",
+      run_id: "42",
+      run_attempt: "3",
+      release: id,
+    });
+  });
+
+  test("a release with no attempt, no Coraxia address, or no longer waiting has no link", async () => {
+    stubGithub();
+    const unknown = await seed({ runAttempt: null });
+    expect((await (await call("GET", `/api/releases/${unknown}`)).json()).approveUrl).toBeNull();
+    const waiting = await seed({ runId: 43, runAttempt: 1 });
+    expect(
+      (await (await call("GET", `/api/releases/${waiting}`, undefined, { CORAXIA_URL: undefined })).json()).approveUrl,
+    ).toBeNull();
+    expect(
+      (await (await call("GET", `/api/releases/${waiting}`, undefined, { CORAXIA_URL: "not a url" })).json())
+        .approveUrl,
+    ).toBeNull();
+    await decideRelease(baseEnv, waiting, "rejected", "owner@example.test");
+    expect((await (await call("GET", `/api/releases/${waiting}`)).json()).approveUrl).toBeNull();
   });
 });
 

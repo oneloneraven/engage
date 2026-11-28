@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { $, browser, expect } from "@wdio/globals";
-import { SHARED_RELEASE, idsFor } from "./fixtures.js";
+import { SHARED_RELEASE, idsFor, releaseDetail } from "./fixtures.js";
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -58,6 +58,33 @@ for (const colorScheme of ["light", "dark"])
           expect(await violations()).toEqual([]);
         });
       }
+
+      for (const [name, status, body] of [
+        ["waiting for Coraxia's approval", 409, { error: "release-not-approved-in-coraxia" }],
+        ["unable to confirm with Coraxia, with Check again", 502, { error: "coraxia-unavailable" }],
+        ["approved in Coraxia for another commit", 409, { error: "release-approval-mismatch" }],
+      ])
+        it(`the release page ${name} has no WCAG 2.2 AA violations`, async () => {
+          const mock = await browser.mock(`**/api/releases/${SHARED_RELEASE}/approve`, { method: "post" });
+          await mock.respond(body, { statusCode: status });
+          await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+          await $(".panel").$("a=Approve in Coraxia").waitForExist();
+          await browser.waitUntil(async () => mock.calls.length === 1);
+          if (status !== 409 || body.error !== "release-not-approved-in-coraxia")
+            await $("button=Check again").waitForExist();
+          expect(await violations()).toEqual([]);
+          await browser.mockRestoreAll();
+        });
+
+      it("the release page recorded before approvals moved to Coraxia has no WCAG 2.2 AA violations", async () => {
+        const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+        await detail.respond(releaseDetail("pending"));
+        await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+        await $(".panel").waitForExist();
+        await expect($(".panel")).toHaveText(expect.stringContaining("re-run the job to approve it"));
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
 
       it("the item page has none with the reply composer, issue draft and formatted view open", async () => {
         const ids = idsFor(String(browser.capabilities.browserName));
