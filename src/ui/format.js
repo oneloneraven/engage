@@ -150,7 +150,7 @@ export const monitorWord = status => MONITOR_WORDS[/** @type {keyof typeof MONIT
 
 const RELEASE_WORDS = {
   pending: "Waiting",
-  approved: "Approved",
+  approved: "Went out",
   rejected: "Rejected",
   expired: "Expired",
   spent: "Went out",

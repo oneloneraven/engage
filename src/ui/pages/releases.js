@@ -123,7 +123,8 @@ export function releasesPage(container, context, { product, base }) {
     }
   }
 
-  async function drawDetail() {
+  /** @param {boolean} [finish] whether a waiting release asks Engage to finish its approval, which only a fresh draw does */
+  async function drawDetail(finish = true) {
     split.classList.toggle("has-item", releaseId !== null);
     if (releaseId === null) {
       replace(detail, h("div", { class: "empty-pane" }, emptyState("Pick a release from the list to review it.")));
@@ -132,7 +133,7 @@ export function releasesPage(container, context, { product, base }) {
     const id = releaseId;
     replace(detail, loading("Loading the release…"));
     try {
-      const { release, pulls, checks } = await getRelease(id);
+      const { release, approveUrl, pulls, checks } = await getRelease(id);
       if (!alive || id !== releaseId) return;
       if (release.product !== product.slug) {
         replace(detail, failure(`That release isn't one of ${product.name}'s.`));
@@ -185,40 +186,70 @@ export function releasesPage(container, context, { product, base }) {
               ),
         ),
         release.state === "pending"
-          ? decisionPanel(release, status)
+          ? decisionPanel(release, approveUrl, status)
           : h("p", { class: "muted" }, `This release was ${release.state}.`),
         status,
       );
       heading.focus();
+      if (finish && release.state === "pending" && approveUrl) finishApproval(release.id, status, false);
     } catch (error) {
       if (alive && id === releaseId) replace(detail, failure(/** @type {Error} */ (error).message));
     }
   }
 
   /**
+   * Asks Engage to finish the approval Coraxia may now hold. It runs once for each draw of a waiting release, and
+   * again only when the owner presses Check again.
+   * @param {string} releaseId
+   * @param {HTMLElement} status
+   * @param {boolean} asked whether the owner asked, so "not approved yet" is worth saying
+   */
+  async function finishApproval(releaseId, status, asked) {
+    replace(status, loading("Checking Coraxia's approval…"));
+    try {
+      await decideRelease(releaseId, "approve", "");
+      replace(status);
+      await Promise.all([loadList(), drawDetail(false)]);
+    } catch (error) {
+      if (!alive) return;
+      const { code, message } = /** @type {Error & { code?: string }} */ (error);
+      if (code === "release-not-pending") {
+        replace(status);
+        await Promise.all([loadList(), drawDetail(false)]);
+        return;
+      }
+      if (code === "release-not-approved-in-coraxia" && !asked) {
+        replace(status);
+        return;
+      }
+      const again = guarded(h("button", { type: "button" }, "Check again"), () =>
+        finishApproval(releaseId, status, true),
+      );
+      replace(status, failure(message), again);
+    }
+  }
+
+  /**
    * @param {import("../api.js").Release} release
+   * @param {string | null} approveUrl
    * @param {HTMLElement} status
    */
-  function decisionPanel(release, status) {
+  function decisionPanel(release, approveUrl, status) {
     const note = h("textarea", { id: "release-note", name: "note", rows: "3", maxlength: String(NOTE_MAX) });
     const actions = h("div", { class: "buttons" });
-    /** @param {"approve" | "reject"} decision */
-    const decide = decision => async () => {
+    const rejectNow = async () => {
       replace(status);
       try {
-        await decideRelease(release.id, decision, note.value.trim());
+        await decideRelease(release.id, "reject", note.value.trim());
         await Promise.all([loadList(), drawDetail()]);
       } catch (error) {
         replace(status, failure(/** @type {Error} */ (error).message));
       }
     };
-    const approve = guarded(h("button", { type: "button", class: "attention" }, "Approve release"), decide("approve"));
+    const approve = approveUrl ? h("a", { class: "button attention", href: approveUrl }, "Approve in Coraxia") : null;
     const reject = h("button", { type: "button", class: "danger" }, "Reject");
     reject.addEventListener("click", () => {
-      const confirm = guarded(
-        h("button", { type: "button", class: "danger solid" }, "Reject release"),
-        decide("reject"),
-      );
+      const confirm = guarded(h("button", { type: "button", class: "danger solid" }, "Reject release"), rejectNow);
       const keep = h("button", { type: "button" }, "Keep it waiting");
       keep.addEventListener("click", () => {
         replace(actions, approve, reject);
@@ -231,7 +262,18 @@ export function releasesPage(container, context, { product, base }) {
     return h(
       "section",
       { class: "panel", "aria-label": "Decide" },
-      h("div", { class: "field" }, h("label", { for: "release-note" }, "Note (optional, sent to GitHub)"), note),
+      !approveUrl &&
+        h(
+          "p",
+          { class: "muted" },
+          "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
+        ),
+      h(
+        "div",
+        { class: "field" },
+        h("label", { for: "release-note" }, "Note (optional, sent to GitHub with a rejection)"),
+        note,
+      ),
       actions,
     );
   }

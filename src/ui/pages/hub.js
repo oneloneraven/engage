@@ -133,13 +133,7 @@ export function hubPage(container, context) {
     const named = { slug: product.slug, name: product.name, route, colour: product.colour ?? "" };
     if (page.id === "") {
       document.title = `${product.name} – Engage`;
-      body.append(
-        h(
-          "ul",
-          { class: "hub-cards" },
-          productCard(entry.slug, entry.product, entry.needs, () => refresh()),
-        ),
-      );
+      body.append(h("ul", { class: "hub-cards" }, productCard(entry.slug, entry.product, entry.needs)));
       inner = null;
     } else if (page.mount) {
       document.title = `${page.title} – ${product.name} – Engage`;

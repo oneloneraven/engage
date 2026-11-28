@@ -1,5 +1,13 @@
 import { $, $$, browser, expect } from "@wdio/globals";
-import { CONSENT_MESSAGE, HOSTILE_MESSAGE, ISSUE_URL, SHARED_OWED, SHARED_RELEASE, idsFor } from "./fixtures.js";
+import {
+  CONSENT_MESSAGE,
+  HOSTILE_MESSAGE,
+  ISSUE_URL,
+  SHARED_OWED,
+  SHARED_RELEASE,
+  idsFor,
+  releaseDetail,
+} from "./fixtures.js";
 
 const ids = () => idsFor(String(browser.capabilities.browserName));
 const row = id => $(`li[data-id="${id}"]`);
@@ -151,6 +159,13 @@ describe("home", () => {
   });
 });
 
+/** @param {number} statusCode @param {unknown} body */
+async function mockApproval(statusCode, body) {
+  const mock = await browser.mock(`**/api/releases/${SHARED_RELEASE}/approve`, { method: "post" });
+  await mock.respond(body, { statusCode });
+  return mock;
+}
+
 describe("releases", () => {
   it("shows a waiting release on its product's card and in its product's releases", async () => {
     await browser.url("/");
@@ -161,7 +176,7 @@ describe("releases", () => {
     await expect(title).toHaveText("v1.14.0 is waiting to go to production");
     await title.click();
     await expect($("h2.item-title")).toHaveText("v1.14.0 to production");
-    await expect($(".panel").$("button=Approve release")).toBeExisting();
+    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
     await expect($(`.list-pane li[data-id="${SHARED_RELEASE}"] a`)).toHaveAttribute("aria-current", "true");
   });
 
@@ -182,21 +197,111 @@ describe("releases", () => {
     await $(".panel").$("button=Reject").click();
     await expect($(".confirm")).toHaveText(expect.stringContaining("Reject this release?"));
     await $("button=Keep it waiting").click();
-    await expect($(".panel").$("button=Approve release")).toBeExisting();
+    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
     await $(".panel").$("button=Reject").click();
     await $("button=Reject release").click();
     await expect($(".error")).toHaveText("GitHub no longer waits on this run: start it again.");
     await browser.mockRestoreAll();
   });
 
-  it("approves with a note", async () => {
-    const approve = await browser.mock(`**/api/releases/${SHARED_RELEASE}/approve`, { method: "post" });
-    approve.respond({ release: { id: SHARED_RELEASE, state: "approved" } });
+  it("sends a note only with a rejection", async () => {
+    const reject = await browser.mock(`**/api/releases/${SHARED_RELEASE}/reject`, { method: "post" });
+    await reject.respond({ release: { id: SHARED_RELEASE, state: "rejected" } });
+    await mockApproval(409, { error: "release-not-approved-in-coraxia" });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    await $("#release-note").setValue("Ship it");
-    await $(".panel").$("button=Approve release").click();
-    await browser.waitUntil(async () => approve.calls.length > 0);
-    expect(approve.calls[0].postData).toBe(JSON.stringify({ note: "Ship it" }));
+    await expect($("label[for=release-note]")).toHaveText("Note (optional, sent to GitHub with a rejection)");
+    await $("#release-note").setValue("Not today");
+    await $(".panel").$("button=Reject").click();
+    await $("button=Reject release").click();
+    await browser.waitUntil(async () => reject.calls.length > 0);
+    expect(reject.calls[0].postData).toBe(JSON.stringify({ note: "Not today" }));
+    await browser.mockRestoreAll();
+  });
+
+  it("a pending release links to Coraxia with its run and attempt", async () => {
+    await mockApproval(409, { error: "release-not-approved-in-coraxia" });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    const link = $(".panel").$("a=Approve in Coraxia");
+    await expect(link).toBeExisting();
+    const url = new URL(await link.getAttribute("href"));
+    expect(url.pathname).toBe("/approve");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      repo: "oneloneraven/climbing-logbook",
+      environment: "production",
+      run_id: "4242",
+      run_attempt: "1",
+      release: SHARED_RELEASE,
+    });
+    expect(await link.getAttribute("target")).toBeNull();
+    await browser.mockRestoreAll();
+  });
+
+  it("returning from Coraxia approves the release", async () => {
+    const approve = await mockApproval(200, { release: { id: SHARED_RELEASE, state: "approved" } });
+    const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+    await detail.respond(() =>
+      approve.calls.length === 0
+        ? releaseDetail("pending", "https://coraxia.example.test/approve?x=1")
+        : releaseDetail("approved"),
+    );
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await browser.waitUntil(async () => approve.calls.length === 1);
+    await expect($(".panel")).not.toBeExisting();
+    await expect($("main")).toHaveText(expect.stringContaining("This release was approved."));
+    expect(approve.calls).toHaveLength(1);
+    await browser.mockRestoreAll();
+  });
+
+  it("a release Coraxia hasn't approved stays pending, with no error", async () => {
+    const approve = await mockApproval(409, { error: "release-not-approved-in-coraxia" });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await $(".panel").$("a=Approve in Coraxia").waitForExist();
+    await browser.waitUntil(async () => approve.calls.length === 1);
+    await browser.pause(300);
+    await expect($(".error")).not.toBeExisting();
+    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
+    expect(approve.calls).toHaveLength(1);
+    await browser.mockRestoreAll();
+  });
+
+  it("says when Coraxia can't confirm, and Check again asks once more without looping", async () => {
+    const approve = await mockApproval(502, { error: "coraxia-unavailable" });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($(".error")).toHaveText("Couldn't confirm the approval with Coraxia just now");
+    await browser.pause(300);
+    expect(approve.calls).toHaveLength(1);
+    await $("button=Check again").click();
+    await browser.waitUntil(async () => approve.calls.length === 2);
+    await browser.pause(300);
+    expect(approve.calls).toHaveLength(2);
+    await expect($(".error")).toHaveText("Couldn't confirm the approval with Coraxia just now");
+    await browser.mockRestoreAll();
+  });
+
+  it("says when Coraxia approved a different commit", async () => {
+    await mockApproval(409, { error: "release-approval-mismatch" });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($(".error")).toHaveText(
+      "Coraxia's approval is for a different commit: approve this release there again",
+    );
+    await expect($("button=Check again")).toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("tells the owner to re-run a release recorded before approvals moved to Coraxia", async () => {
+    const approve = await mockApproval(409, { error: "release-attempt-unknown" });
+    const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+    await detail.respond(releaseDetail("pending"));
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($(".panel")).toHaveText(
+      expect.stringContaining(
+        "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
+      ),
+    );
+    await expect($(".panel").$("a=Approve in Coraxia")).not.toExist();
+    await browser.pause(300);
+    expect(approve.calls).toHaveLength(0);
+    await browser.mockRestoreAll();
   });
 });
 

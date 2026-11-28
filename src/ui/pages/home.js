@@ -1,5 +1,5 @@
-import { decideRelease, getCounts, listItems, listReleases } from "../api.js";
-import { emptyState, failure, guarded, h, icon, link, loading, replace } from "../dom.js";
+import { getCounts, listItems, listReleases } from "../api.js";
+import { emptyState, failure, h, icon, link, loading, replace } from "../dom.js";
 import {
   betaText,
   changeText,
@@ -66,21 +66,10 @@ function owedRow(item, inbox) {
 /**
  * @param {Release} release
  * @param {string} releases the product's releases path
- * @param {() => void} onDecided
  */
-function releaseRow(release, releases, onDecided) {
+function releaseRow(release, releases) {
   const href = `${releases}/${encodeURIComponent(release.id)}`;
   const title = `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${release.environment}`;
-  const status = h("div", { class: "status" });
-  const approve = guarded(h("button", { type: "button", class: "attention" }, "Approve release"), async () => {
-    replace(status);
-    try {
-      await decideRelease(release.id, "approve", "");
-      onDecided();
-    } catch (error) {
-      replace(status, failure(/** @type {Error} */ (error).message));
-    }
-  });
   return h(
     "li",
     { class: "queue-row release-row" },
@@ -90,9 +79,8 @@ function releaseRow(release, releases, onDecided) {
       { class: "grow" },
       link(href, title),
       h("p", { class: "muted" }, `${release.repo}. Waiting ${waitedFor(release.createdAt)}.`),
-      status,
     ),
-    h("div", { class: "buttons" }, h("a", { class: "button", href, "data-link": "" }, "Review"), approve),
+    h("div", { class: "buttons" }, h("a", { class: "button", href, "data-link": "" }, "Review")),
   );
 }
 
@@ -182,9 +170,8 @@ export function engagementBlock(engagement) {
  * @param {string} slug
  * @param {ProductCounts} product
  * @param {{ owed: ItemSummary[], releases: Release[] }} needs
- * @param {() => void} redraw
  */
-export function productCard(slug, product, needs, redraw) {
+export function productCard(slug, product, needs) {
   const hub = `/${encodeURIComponent(product.route ?? slug)}`;
   const inbox = `${hub}/inbox`;
   const signals = product.signals;
@@ -193,7 +180,7 @@ export function productCard(slug, product, needs, redraw) {
   const unhealthy = UNHEALTHY.includes(health?.status ?? "");
   const rows = [
     unhealthy && healthRow(product),
-    ...needs.releases.map(release => releaseRow(release, `${hub}/releases`, redraw)),
+    ...needs.releases.map(release => releaseRow(release, `${hub}/releases`)),
     ...(product.repositoriesFailing ?? []).map(repositoryRow),
     ...needs.owed.slice(0, OWED_SHOWN).map(item => owedRow(item, inbox)),
   ].filter(Boolean);
@@ -366,7 +353,7 @@ export function homePage(container) {
             : h(
                 "ul",
                 { class: "hub-cards", "aria-label": "Your products" },
-                products.map(({ slug, product, needs }) => productCard(slug, product, needs, draw)),
+                products.map(({ slug, product, needs }) => productCard(slug, product, needs)),
                 repositoriesCard(unowned),
               ),
         );
