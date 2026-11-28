@@ -47,6 +47,9 @@ import { refreshVersions } from "./signals/versions.js";
  *   CLOUDFLARE_ANALYTICS_TOKEN?: string,
  *   CL_USAGE_CLIENT_ID?: string,
  *   CL_USAGE_CLIENT_SECRET?: string,
+ *   CORAXIA_URL?: string,
+ *   CORAXIA_CLIENT_ID?: string,
+ *   CORAXIA_CLIENT_SECRET?: string,
  * }} Env
  */
 

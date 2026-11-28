@@ -1,12 +1,20 @@
 import { githubCall, installationToken } from "../github/app.js";
 import { log } from "../lib/log.js";
-import { decideRelease, getRelease } from "./store.js";
+import { CoraxiaUnavailable, coraxiaApproval } from "./coraxia.js";
+import {
+  claimRelease,
+  decideRelease,
+  expireClaimedRelease,
+  getRelease,
+  recordApproved,
+  unclaimRelease,
+} from "./store.js";
 
 const GONE = /^github-(404|422)$/;
 const SQUASH_TITLE = /\(#(\d+)\)$/;
 
 /** @typedef {import("./store.js").Release} Release */
-/** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
+/** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, CORAXIA_URL?: string, CORAXIA_CLIENT_ID?: string, CORAXIA_CLIENT_SECRET?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
 /** @typedef {{ number: number, title: string, url: string }} Pull */
 /** @typedef {{ conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }} Checks */
 
@@ -14,7 +22,9 @@ const SQUASH_TITLE = /\(#(\d+)\)$/;
 const ownerOf = repo => repo.split("/")[0];
 
 /**
- * Tells GitHub the owner's decision, then records it. A run GitHub no longer waits on is marked expired.
+ * Rejects a release in GitHub, or approves it only when Coraxia holds an approval for exactly this run attempt and
+ * commit. The release is claimed before GitHub is told, so two approvals at once tell it once. A run GitHub no longer
+ * waits on is marked expired.
  * @param {ReviewEnv} env
  * @param {string} id
  * @param {"approved" | "rejected"} decision
@@ -26,7 +36,56 @@ export async function reviewRelease(env, id, decision, actor, note) {
   const release = await getRelease(env, id);
   if (!release) throw new Error("not-found");
   if (release.state !== "pending") throw new Error("release-not-pending");
-  const verb = decision === "approved" ? "Approved" : "Rejected";
+  return decision === "approved" ? approveInCoraxia(env, release, actor) : rejectInEngage(env, release, actor, note);
+}
+
+/**
+ * @param {ReviewEnv} env
+ * @param {Release} release
+ * @param {string} actor
+ * @returns {Promise<Release>}
+ */
+async function approveInCoraxia(env, release, actor) {
+  if (release.runAttempt === null) throw new Error("release-attempt-unknown");
+  let approval;
+  try {
+    approval = await coraxiaApproval(env, release);
+  } catch (error) {
+    if (error instanceof CoraxiaUnavailable)
+      log(env, "warn", "release.coraxia-unavailable", { errorName: error.message });
+    throw error;
+  }
+  if (!approval.approved) throw new Error("release-not-approved-in-coraxia");
+  if (approval.sha !== release.sha) throw new Error("release-approval-mismatch");
+
+  const token = await installationToken(env, ownerOf(release.repo));
+  await claimRelease(env, release.id, actor);
+  try {
+    await githubCall("POST", `/repos/${release.repo}/actions/runs/${release.runId}/deployment_protection_rule`, token, {
+      environment_name: release.environment,
+      state: "approved",
+      comment: "Approved in Coraxia",
+    });
+  } catch (error) {
+    if (error instanceof Error && GONE.test(error.message)) {
+      await expireClaimedRelease(env, release.id);
+      throw new Error("release-expired");
+    }
+    await unclaimRelease(env, release.id);
+    throw error;
+  }
+  await recordApproved(env, release.id, actor);
+  return /** @type {Release} */ (await getRelease(env, release.id));
+}
+
+/**
+ * @param {ReviewEnv} env
+ * @param {Release} release
+ * @param {string} actor
+ * @param {string} [note]
+ * @returns {Promise<Release>}
+ */
+async function rejectInEngage(env, release, actor, note) {
   try {
     await githubCall(
       "POST",
@@ -34,18 +93,18 @@ export async function reviewRelease(env, id, decision, actor, note) {
       await installationToken(env, ownerOf(release.repo)),
       {
         environment_name: release.environment,
-        state: decision,
-        comment: note ? `${verb} in Engage: ${note}` : `${verb} in Engage`,
+        state: "rejected",
+        comment: note ? `Rejected in Engage: ${note}` : "Rejected in Engage",
       },
     );
   } catch (error) {
     if (error instanceof Error && GONE.test(error.message)) {
-      await decideRelease(env, id, "expired", "github");
+      await decideRelease(env, release.id, "expired", "github");
       throw new Error("release-expired");
     }
     throw error;
   }
-  return decideRelease(env, id, decision, actor, note);
+  return decideRelease(env, release.id, "rejected", actor, note);
 }
 
 /**

@@ -8,6 +8,7 @@ import { json, notFound } from "../lib/http.js";
 import { log } from "../lib/log.js";
 import { codePointLength } from "../lib/text.js";
 import { getProduct } from "../registry.js";
+import { CoraxiaUnavailable } from "../releases/coraxia.js";
 import { releaseContext, reviewRelease } from "../releases/review.js";
 import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
@@ -33,6 +34,9 @@ const CLIENT_ERRORS = {
   "not-found": 404,
   "release-not-pending": 409,
   "release-expired": 409,
+  "release-not-approved-in-coraxia": 409,
+  "release-approval-mismatch": 409,
+  "release-attempt-unknown": 409,
   "no-contact": 409,
   "issue-exists": 409,
   "no-consent": 409,
@@ -285,7 +289,7 @@ const releaseDecide =
   /** @param {RouteContext} context */
   async ({ env, actor, request, params: [id] }) => {
     const { note } = await bodyOf(decisionSchema, request);
-    return json({ release: await reviewRelease(env, id, decision, actor, note) });
+    return json({ release: await reviewRelease(env, id, decision, actor, decision === "rejected" ? note : undefined) });
   };
 
 /** @param {RouteContext} context */
@@ -379,6 +383,7 @@ function withPagePolicy(asset) {
 
 /** @param {unknown} error */
 function errorResponse(error, env) {
+  if (error instanceof CoraxiaUnavailable) return json({ error: "coraxia-unavailable" }, 502);
   const message = error instanceof Error ? error.message : "";
   const status = Object.hasOwn(CLIENT_ERRORS, message)
     ? CLIENT_ERRORS[/** @type {keyof typeof CLIENT_ERRORS} */ (message)]
