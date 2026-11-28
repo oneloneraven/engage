@@ -53,9 +53,9 @@ async function findKey(kid, teamDomain, fetchImpl) {
 /**
  * @param {string} token
  * @param {{ teamDomain: string, aud: string, fetchImpl?: typeof fetch, nowS?: number }} options
- * @returns {Promise<AccessIdentity | null>}
+ * @returns {Promise<Record<string, unknown> | null>} the claims of a token with a valid signature, audience, issuer and lifetime
  */
-export async function verifyAccessJwt(token, { teamDomain, aud, fetchImpl = fetch, nowS = Date.now() / 1000 }) {
+async function verifiedClaims(token, { teamDomain, aud, fetchImpl = fetch, nowS = Date.now() / 1000 }) {
   try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
@@ -77,11 +77,38 @@ export async function verifyAccessJwt(token, { teamDomain, aud, fetchImpl = fetc
     if (payload.iss !== `https://${teamDomain}`) return null;
     if (typeof payload.exp !== "number" || payload.exp + CLOCK_SKEW_S < nowS) return null;
     if (typeof payload.nbf === "number" && payload.nbf - CLOCK_SKEW_S > nowS) return null;
-    if (typeof payload.email !== "string" || !payload.email) return null;
-    return { email: payload.email };
+    return payload;
   } catch {
     return null;
   }
+}
+
+/**
+ * @param {string} token
+ * @param {{ teamDomain: string, aud: string, fetchImpl?: typeof fetch, nowS?: number }} options
+ * @returns {Promise<AccessIdentity | null>}
+ */
+export async function verifyAccessJwt(token, options) {
+  const claims = await verifiedClaims(token, options);
+  return typeof claims?.email === "string" && claims.email ? { email: claims.email } : null;
+}
+
+/**
+ * The verified Access service token behind a request to an API application, or null. A user's token has an email and
+ * no common_name, so it is never accepted.
+ * @param {Request} request
+ * @param {{ ACCESS_TEAM_DOMAIN?: string }} env
+ * @param {{ aud?: string, clientId?: string }} target the application's audience tag and the one client allowed in
+ * @param {{ fetchImpl?: typeof fetch, nowS?: number }} [options]
+ * @returns {Promise<{ clientId: string } | null>}
+ */
+export async function serviceIdentity(request, env, { aud, clientId }, options = {}) {
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  const teamDomain = env.ACCESS_TEAM_DOMAIN;
+  if (!token || !teamDomain || !aud || !clientId) return null;
+  const claims = await verifiedClaims(token, { teamDomain, aud, ...options });
+  if (!claims || "email" in claims) return null;
+  return claims.common_name === clientId ? { clientId } : null;
 }
 
 /**

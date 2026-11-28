@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { adminIdentity, clearAccessKeyCache, verifyAccessJwt } from "../../src/lib/access.js";
+import { adminIdentity, clearAccessKeyCache, serviceIdentity, verifyAccessJwt } from "../../src/lib/access.js";
 
 const TEAM = "example.cloudflareaccess.com";
 const AUD = "test-audience";
@@ -148,5 +148,48 @@ describe("adminIdentity", () => {
     expect(await adminIdentity(bare, { ...off, APP_ENV: "development" })).toEqual({ email: "dev@localhost" });
     expect(await adminIdentity(bare, { ...off, APP_ENV: "production" })).toBeNull();
     expect(await adminIdentity(bare, { ...off, APP_ENV: "preview" })).toBeNull();
+  });
+});
+
+describe("serviceIdentity", () => {
+  const CLIENT = "guardian-client.access";
+  const target = { aud: AUD, clientId: CLIENT };
+  const env = { ACCESS_TEAM_DOMAIN: TEAM };
+  const options = () => ({ fetchImpl: certs(), nowS: NOW });
+  const request = token =>
+    new Request("https://engage.example.test/v1/releases/approved", { headers: { "Cf-Access-Jwt-Assertion": token } });
+  const serviceToken = (claims = {}) => sign({ email: undefined, common_name: CLIENT, type: "app", ...claims });
+
+  it("accepts the one client's token for the application", async () => {
+    expect(await serviceIdentity(request(await serviceToken()), env, target, options())).toEqual({ clientId: CLIENT });
+  });
+
+  it("refuses the owner's JWT, and a token with an email even if it names the client", async () => {
+    expect(await serviceIdentity(request(await sign()), env, target, options())).toBeNull();
+    expect(
+      await serviceIdentity(request(await serviceToken({ email: "owner@example.test" })), env, target, options()),
+    ).toBeNull();
+  });
+
+  it("refuses another audience, another client, an expired token and a missing token", async () => {
+    expect(await serviceIdentity(request(await serviceToken({ aud: ["other"] })), env, target, options())).toBeNull();
+    expect(
+      await serviceIdentity(request(await serviceToken({ common_name: "other.access" })), env, target, options()),
+    ).toBeNull();
+    expect(await serviceIdentity(request(await serviceToken({ exp: NOW - 61 })), env, target, options())).toBeNull();
+    expect(await serviceIdentity(new Request("https://engage.example.test/"), env, target)).toBeNull();
+  });
+
+  it("refuses everything when anything is missing from the configuration, and never skips the check", async () => {
+    const token = await serviceToken();
+    for (const [environment, wanted] of [
+      [env, { aud: "", clientId: CLIENT }],
+      [env, { aud: AUD, clientId: "" }],
+      [{}, target],
+    ]) {
+      expect(await serviceIdentity(request(token), environment, wanted, options())).toBeNull();
+    }
+    const bypass = { ...env, APP_ENV: "e2e", ADMIN_ACCESS_CHECK: "off" };
+    expect(await serviceIdentity(new Request("https://localhost/"), bypass, target)).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { runConformance } from "./conformance/run.js";
 import { routeAdmin } from "./admin/router.js";
 import { handleGithubWebhook } from "./github/webhook.js";
+import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity } from "./lib/access.js";
 import { handleAccountDelete } from "./intake/accounts.js";
 import { handleInboundEmail } from "./email/inbound.js";
@@ -44,6 +45,8 @@ import { refreshVersions } from "./signals/versions.js";
  *   CLOUDFLARE_ANALYTICS_TOKEN?: string,
  *   CL_USAGE_CLIENT_ID?: string,
  *   CL_USAGE_CLIENT_SECRET?: string,
+ *   ACCESS_RELEASES_AUD?: string,
+ *   RELEASES_CLIENT_ID?: string,
  *   CORAXIA_URL?: string,
  *   CORAXIA_CLIENT_ID?: string,
  *   CORAXIA_CLIENT_SECRET?: string,
@@ -107,6 +110,7 @@ export default {
       return json({ ok: true, environment: env.APP_ENV, version: env.RELEASE_VERSION ?? "unreleased" });
     }
     if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
+      if (pathname === "/v1/releases/approved") return routeApprovedRelease(request, env);
       const identity = await adminIdentity(request, env);
       return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
     }
