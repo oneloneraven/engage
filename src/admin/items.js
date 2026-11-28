@@ -406,9 +406,9 @@ export async function counts(env, now = new Date()) {
     env.DB.prepare("SELECT COUNT(*) AS n FROM releases WHERE state = 'pending'").first(),
     env.DB.prepare(
       `SELECT product, id, ref, sha, environment, at FROM (
-        SELECT product, id, ref, sha, environment, COALESCE(spent_at, decided_at) AS at,
-          ROW_NUMBER() OVER (PARTITION BY product ORDER BY COALESCE(spent_at, decided_at) DESC) AS n
-        FROM releases WHERE state IN ('approved', 'spent')
+        SELECT product, id, ref, sha, environment, decided_at AS at,
+          ROW_NUMBER() OVER (PARTITION BY product ORDER BY decided_at DESC) AS n
+        FROM releases WHERE state = 'approved'
       ) WHERE n = 1`,
     ).all(),
     readSignals(env, now),

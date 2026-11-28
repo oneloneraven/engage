@@ -1,12 +1,12 @@
 import { recordAudit } from "../audit.js";
 import { newId } from "../lib/ids.js";
 
-/** @typedef {"pending" | "approved" | "rejected" | "expired" | "spent"} ReleaseState */
+/** @typedef {"pending" | "approved" | "rejected" | "expired"} ReleaseState */
 /**
  * @typedef {{
  *   id: string, repo: string, product: string, productName: string, environment: string, sha: string,
  *   ref: string | null, runId: number, runAttempt: number | null, callbackUrl: string, installationId: number, state: ReleaseState,
- *   note: string | null, createdAt: string, decidedAt: string | null, decidedBy: string | null, spentAt: string | null,
+ *   note: string | null, createdAt: string, decidedAt: string | null, decidedBy: string | null,
  * }} Release
  */
 /** @typedef {{ DB: import("../lib/db.js").Database }} ReleaseEnv */
@@ -32,7 +32,6 @@ function toRelease(row) {
     createdAt: String(row.created_at),
     decidedAt: /** @type {string | null} */ (row.decided_at ?? null),
     decidedBy: /** @type {string | null} */ (row.decided_by ?? null),
-    spentAt: /** @type {string | null} */ (row.spent_at ?? null),
   };
 }
 
@@ -178,22 +177,4 @@ export async function expireClaimedRelease(env, id) {
  */
 export async function recordApproved(env, id, actor) {
   await recordAudit(env, { actor, action: "release.approved", targetType: "release", targetId: id });
-}
-
-/**
- * Spends the newest approved release for exactly this run, so it yields one credential and no more.
- * @param {ReleaseEnv} env
- * @param {{ repo: string, environment: string, sha: string, runId: number }} match
- * @returns {Promise<Release | null>}
- */
-export async function spendRelease(env, match) {
-  const row = await env.DB.prepare(
-    `UPDATE releases SET state = 'spent', spent_at = ?
-     WHERE id = (SELECT id FROM releases WHERE state = 'approved' AND lower(repo) = lower(?) AND environment = ? AND sha = ? AND run_id = ?
-                 ORDER BY created_at DESC, id DESC LIMIT 1)
-     RETURNING id`,
-  )
-    .bind(new Date().toISOString(), match.repo, match.environment, match.sha, match.runId)
-    .first();
-  return row ? getRelease(env, String(row.id)) : null;
 }

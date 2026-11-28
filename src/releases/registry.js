@@ -1,5 +1,5 @@
 /**
- * @typedef {{ repo: string, product: string, environments: string[], tokenPolicy: Record<string, unknown> }} GatedRepo
+ * @typedef {{ repo: string, product: string, environments: string[] }} GatedRepo
  */
 
 /**
@@ -15,6 +15,5 @@ export async function gatedRepo(env, repo) {
     repo: String(row.repo),
     product: String(row.product),
     environments: JSON.parse(String(row.environments)),
-    tokenPolicy: JSON.parse(String(row.token_policy)),
   };
 }

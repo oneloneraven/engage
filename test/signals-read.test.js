@@ -221,9 +221,11 @@ test("a product with nothing set up has no monitors, no usage and nothing gated"
   const detail = await readProduct(makeEnv(), "cl", NOW).finally(() =>
     baseEnv.DB.batch(
       repos.results.map(r =>
-        baseEnv.DB.prepare(
-          "INSERT INTO release_repos (repo, product, environments, token_policy) VALUES (?, ?, ?, ?)",
-        ).bind(r.repo, r.product, r.environments, r.token_policy),
+        baseEnv.DB.prepare("INSERT INTO release_repos (repo, product, environments) VALUES (?, ?, ?)").bind(
+          r.repo,
+          r.product,
+          r.environments,
+        ),
       ),
     ),
   );
