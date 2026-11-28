@@ -125,6 +125,62 @@ export async function decideRelease(env, id, decision, actor, note) {
 }
 
 /**
+ * Claims a pending release for approval before GitHub is told, so two approvals at once can't both go on.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @param {string} actor
+ * @returns {Promise<void>}
+ */
+export async function claimRelease(env, id, actor) {
+  const row = await env.DB.prepare(
+    `UPDATE releases SET state = 'approved', decided_at = ?, decided_by = ? WHERE id = ? AND state = 'pending' RETURNING id`,
+  )
+    .bind(new Date().toISOString(), actor, id)
+    .first();
+  if (!row) throw new Error("release-not-pending");
+}
+
+/**
+ * Puts a claimed release back to pending when GitHub couldn't be told.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function unclaimRelease(env, id) {
+  await env.DB.prepare(
+    `UPDATE releases SET state = 'pending', decided_at = NULL, decided_by = NULL WHERE id = ? AND state = 'approved'`,
+  )
+    .bind(id)
+    .run();
+}
+
+/**
+ * Marks a claimed release expired, because GitHub no longer waits on its run.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function expireClaimedRelease(env, id) {
+  const row = await env.DB.prepare(
+    `UPDATE releases SET state = 'expired', decided_at = ?, decided_by = 'github' WHERE id = ? AND state = 'approved' RETURNING id`,
+  )
+    .bind(new Date().toISOString(), id)
+    .first();
+  if (row) await recordAudit(env, { actor: "github", action: "release.expired", targetType: "release", targetId: id });
+}
+
+/**
+ * Records that the owner's approval reached GitHub.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @param {string} actor
+ * @returns {Promise<void>}
+ */
+export async function recordApproved(env, id, actor) {
+  await recordAudit(env, { actor, action: "release.approved", targetType: "release", targetId: id });
+}
+
+/**
  * Spends the newest approved release for exactly this run, so it yields one credential and no more.
  * @param {ReleaseEnv} env
  * @param {{ repo: string, environment: string, sha: string, runId: number }} match

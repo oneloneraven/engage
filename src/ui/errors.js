@@ -10,6 +10,11 @@ const SENTENCES = {
   "not-found": "That item no longer exists.",
   "release-not-pending": "This release has already been decided: reload the page.",
   "release-expired": "GitHub no longer waits on this run: start it again.",
+  "release-not-approved-in-coraxia": "Coraxia hasn't approved this release yet: approve it there first.",
+  "release-approval-mismatch": "Coraxia's approval doesn't match this release's commit: approve it again there.",
+  "release-attempt-unknown":
+    "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
+  "coraxia-unavailable": "Couldn't confirm the approval with Coraxia: check again in a minute.",
   "product-unavailable": "Couldn't reach the product to read these figures: try again in a minute.",
   "bad-request": "That didn't look right: check what you entered and try again.",
   "bad-cursor": "That list is out of date: reload the page.",

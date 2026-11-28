@@ -29,7 +29,8 @@
     "APP_ENV": "development",
     "ADMIN_HOST": "localhost",
     "PUBLIC_HOST": "127.0.0.1",
-    "ADMIN_ACCESS_CHECK": "off"
+    "ADMIN_ACCESS_CHECK": "off",
+    "CORAXIA_URL": "http://127.0.0.1:4175"
   },
   "env": {
     "production": {
@@ -50,7 +51,9 @@
         "PUBLIC_HOST": "engage-api.oneloneraven.com",
         "ACCESS_TEAM_DOMAIN": "ravendarque.cloudflareaccess.com",
         "ACCESS_AUD": "134ee41e0518ae732aa3391a62c7cfa246ab4ea015c48c372c3add8f4d7f8657",
-        "TURNSTILE_SITEKEY": "0x4AAAAAAGA4Yit4Q7K_7Sl8"
+        "TURNSTILE_SITEKEY": "0x4AAAAAAGA4Yit4Q7K_7Sl8",
+        "CORAXIA_URL": "https://coraxia.oneloneraven.com",
+        "CORAXIA_CLIENT_ID": "0e73b56d33ebfb1800ef7135e9fa78d5.access"
       },
       "assets": {
         "directory": "./dist",
@@ -118,7 +121,8 @@
         "ADMIN_HOST": "localhost",
         "PUBLIC_HOST": "127.0.0.1",
         "ADMIN_ACCESS_CHECK": "off",
-        "REPLY_ADDRESS_SECRET": "e2e-only-not-a-secret"
+        "REPLY_ADDRESS_SECRET": "e2e-only-not-a-secret",
+        "CORAXIA_URL": "http://127.0.0.1:4175"
       },
       "assets": {
         "directory": "./dist",

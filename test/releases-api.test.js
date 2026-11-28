@@ -30,6 +30,9 @@ const adminEnv = () =>
     ASSETS: { fetch: async () => new Response("asset") },
     GITHUB_APP_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
+    CORAXIA_URL: "https://coraxia.example.test",
+    CORAXIA_CLIENT_ID: "client.access",
+    CORAXIA_CLIENT_SECRET: "client-secret",
   });
 
 /** @param {string} method @param {string} path @param {unknown} [body] */
@@ -48,13 +51,19 @@ async function call(method, path, body) {
   return response;
 }
 
-/** @param {{ review?: number }} [options] */
-function stubGithub({ review = 204 } = {}) {
+/** @param {{ review?: number, coraxia?: unknown }} [options] */
+function stubGithub({
+  review = 204,
+  coraxia = { approved: true, sha: "new-sha", expiresAt: "2026-11-28T12:00:00Z" },
+} = {}) {
   /** @type {{ method: string, url: string, body: any }[]} */
   const calls = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
     calls.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (new URL(url).origin === "https://coraxia.example.test") {
+      return typeof coraxia === "number" ? new Response("{}", { status: coraxia }) : Response.json(coraxia);
+    }
     if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
     if (url.endsWith("/app/installations/42/access_tokens"))
       return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
@@ -95,6 +104,7 @@ const seed = async (fields = {}) =>
       sha: "new-sha",
       ref: "v1.14.0",
       runId: 42,
+      runAttempt: 1,
       callbackUrl: `https://api.github.com/repos/${REPO}/actions/runs/42/deployment_protection_rule`,
       installationId: 7,
       ...fields,
@@ -166,17 +176,17 @@ describe("reading releases", () => {
 });
 
 describe("deciding", () => {
-  test("approve tells GitHub, with the note, and records the decision", async () => {
+  test("approve asks Coraxia, tells GitHub, and records the decision, ignoring any note", async () => {
     const id = await seed();
     const calls = stubGithub();
     const response = await call("POST", `/api/releases/${id}/approve`, { note: "Ship it" });
     expect(response.status).toBe(200);
-    expect((await response.json()).release).toMatchObject({ state: "approved", note: "Ship it" });
+    expect((await response.json()).release).toMatchObject({ state: "approved", note: null });
     const review = calls.find(c => c.url.endsWith("/deployment_protection_rule"));
     expect(review).toEqual({
       method: "POST",
       url: `https://api.github.com/repos/${REPO}/actions/runs/42/deployment_protection_rule`,
-      body: { environment_name: "production", state: "approved", comment: "Approved in Engage: Ship it" },
+      body: { environment_name: "production", state: "approved", comment: "Approved in Coraxia" },
     });
   });
 
@@ -201,6 +211,47 @@ describe("deciding", () => {
     expect(await response.json()).toEqual({ error: "release-expired" });
     const [row] = (await baseEnv.DB.prepare("SELECT state FROM releases WHERE id = ?").bind(id).all()).results;
     expect(row.state).toBe("expired");
+  });
+
+  test("an approval Coraxia doesn't hold, or holds for another commit, is a 409 with a stable code", async () => {
+    const id = await seed();
+    stubGithub({ coraxia: { approved: false, sha: null, expiresAt: null } });
+    const none = await call("POST", `/api/releases/${id}/approve`, {});
+    expect(none.status).toBe(409);
+    expect(await none.json()).toEqual({ error: "release-not-approved-in-coraxia" });
+    stubGithub({ coraxia: { approved: true, sha: "other", expiresAt: "2026-11-28T12:00:00Z" } });
+    const other = await call("POST", `/api/releases/${id}/approve`, {});
+    expect(other.status).toBe(409);
+    expect(await other.json()).toEqual({ error: "release-approval-mismatch" });
+  });
+
+  test("a release recorded without an attempt is a 409", async () => {
+    const id = await seed({ runAttempt: null });
+    stubGithub();
+    const response = await call("POST", `/api/releases/${id}/approve`, {});
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "release-attempt-unknown" });
+  });
+
+  test("Coraxia being unavailable is a 502, and the release stays pending", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const id = await seed();
+    const calls = stubGithub({ coraxia: 503 });
+    const response = await call("POST", `/api/releases/${id}/approve`, {});
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "coraxia-unavailable" });
+    expect(calls.some(c => c.url.endsWith("/deployment_protection_rule"))).toBe(false);
+    const [row] = (await baseEnv.DB.prepare("SELECT state FROM releases WHERE id = ?").bind(id).all()).results;
+    expect(row.state).toBe("pending");
+  });
+
+  test("reject keeps its note and never asks Coraxia", async () => {
+    const id = await seed();
+    const calls = stubGithub();
+    const response = await call("POST", `/api/releases/${id}/reject`, { note: "Not today" });
+    expect(response.status).toBe(200);
+    expect((await response.json()).release).toMatchObject({ state: "rejected", note: "Not today" });
+    expect(calls.some(c => new URL(c.url).origin === "https://coraxia.example.test")).toBe(false);
   });
 
   test("a note over 1,000 characters is refused, and so is any other field", async () => {
