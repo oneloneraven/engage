@@ -240,7 +240,7 @@ async function blocklistAdd({ env, actor, request }) {
   return json({ ok: true });
 }
 
-const RELEASE_STATES = ["pending", "approved", "rejected", "expired", "spent"];
+const RELEASE_STATES = ["pending", "approved", "rejected", "expired"];
 const decisionSchema = v.strictObject({ note: v.optional(trimmedText(1, 1000)) });
 
 /** @param {RouteContext} context */

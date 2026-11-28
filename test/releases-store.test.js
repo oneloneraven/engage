@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, expect, test } from "vitest";
 import { gatedRepo } from "../src/releases/registry.js";
-import { createRelease, decideRelease, getRelease, listReleases, spendRelease } from "../src/releases/store.js";
+import { createRelease, decideRelease, getRelease, listReleases } from "../src/releases/store.js";
 
 const base = {
   repo: "oneloneraven/climbing-logbook",
@@ -29,7 +29,6 @@ test("the registry knows each gated repository, case-insensitively, and nothing 
     repo: "oneloneraven/climbing-logbook",
     product: "cl",
     environments: ["production", "infra"],
-    tokenPolicy: {},
   });
   expect((await gatedRepo(env, "oneloneraven/deaftly"))?.environments).toEqual(["release"]);
   expect(await gatedRepo(env, "someone/else")).toBeNull();
@@ -64,25 +63,6 @@ test("only a pending release can be decided, and every decision is audited", asy
     { action: "release.approved", target_type: "release" },
     { action: "release.expired", target_type: "release" },
   ]);
-});
-
-test("an approved release is spent once, and only by an exact match", async () => {
-  const { id } = await createRelease(env, base);
-  const match = { repo: base.repo, environment: "production", sha: "abc123", runId: 42 };
-  expect(await spendRelease(env, match)).toBeNull();
-  await decideRelease(env, id, "approved", "owner@example.test");
-  for (const wrong of [
-    { ...match, sha: "other" },
-    { ...match, environment: "infra" },
-    { ...match, runId: 43 },
-    { ...match, repo: "oneloneraven/deaftly" },
-  ])
-    expect(await spendRelease(env, wrong)).toBeNull();
-  const spent = await spendRelease(env, match);
-  expect(spent).toMatchObject({ id, state: "spent" });
-  expect(spent?.spentAt).not.toBeNull();
-  expect(await spendRelease(env, match)).toBeNull();
-  expect((await getRelease(env, id))?.state).toBe("spent");
 });
 
 test("a re-run's request moves the pending release to the new attempt and commit", async () => {

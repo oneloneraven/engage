@@ -32,7 +32,6 @@ export const releaseDetail = (state, approveUrl = null) => ({
     createdAt: "2026-11-28T10:00:00.000Z",
     decidedAt: null,
     decidedBy: null,
-    spentAt: null,
   },
   approveUrl,
   pulls: [],

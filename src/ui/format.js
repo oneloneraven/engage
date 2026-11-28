@@ -153,7 +153,6 @@ const RELEASE_WORDS = {
   approved: "Went out",
   rejected: "Rejected",
   expired: "Expired",
-  spent: "Went out",
 };
 
 /** @param {string} state */

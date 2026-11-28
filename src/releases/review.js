@@ -133,7 +133,7 @@ export async function releaseContext(env, release) {
  */
 async function pullsSince(env, release, token) {
   const previous = await env.DB.prepare(
-    `SELECT sha FROM releases WHERE repo = ? AND environment = ? AND state IN ('approved', 'spent') AND id != ?
+    `SELECT sha FROM releases WHERE repo = ? AND environment = ? AND state = 'approved' AND id != ?
      ORDER BY created_at DESC, id DESC LIMIT 1`,
   )
     .bind(release.repo, release.environment, release.id)

@@ -291,6 +291,6 @@ describe("deciding", () => {
     const id = await seed();
     stubGithub();
     expect((await call("POST", `/api/releases/${id}/approve`, { note: "x".repeat(1001) })).status).toBe(400);
-    expect((await call("POST", `/api/releases/${id}/approve`, { state: "spent" })).status).toBe(400);
+    expect((await call("POST", `/api/releases/${id}/approve`, { state: "approved" })).status).toBe(400);
   });
 });
