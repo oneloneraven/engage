@@ -33,7 +33,9 @@ const isApproval = body => {
  * @returns {Promise<CoraxiaApproval>}
  */
 export async function coraxiaApproval(env, release, fetchImpl = fetch) {
-  const { CORAXIA_URL: base, CORAXIA_CLIENT_ID: id, CORAXIA_CLIENT_SECRET: secret } = env;
+  const base = env.CORAXIA_URL?.trim();
+  const id = env.CORAXIA_CLIENT_ID?.trim();
+  const secret = env.CORAXIA_CLIENT_SECRET?.trim();
   if (!base || !id || !secret || release.runAttempt === null) throw new CoraxiaUnavailable("not-configured");
   const query = new URLSearchParams({
     repo: release.repo,

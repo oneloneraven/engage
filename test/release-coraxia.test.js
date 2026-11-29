@@ -300,3 +300,16 @@ test("no log line or response holds the client secret", async () => {
   expect(audit).not.toContain(SECRET);
   expect(JSON.stringify((await env.DB.prepare("SELECT * FROM releases").all()).results)).not.toContain(SECRET);
 });
+
+test("a stored secret or id with a trailing newline is sent trimmed", async () => {
+  const id = await seed();
+  const calls = stub();
+  await reviewRelease(
+    testEnv({ CORAXIA_CLIENT_ID: `${CLIENT_ID}\n`, CORAXIA_CLIENT_SECRET: `${SECRET}\n` }),
+    id,
+    "approved",
+    "owner@example.test",
+  );
+  const [ask] = calls.filter(call => originOf(call.url) === CORAXIA);
+  expect(ask.headers).toMatchObject({ "CF-Access-Client-Id": CLIENT_ID, "CF-Access-Client-Secret": SECRET });
+});
