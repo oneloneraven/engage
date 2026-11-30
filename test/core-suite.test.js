@@ -25,6 +25,14 @@ test("every moving repository is gated on production and infra", async () => {
   expect((await gatedRepo(env, "oneloneraven/deaftly"))?.environments).toEqual(["release"]);
 });
 
+test("the zone stack is gated on infra only, as part of the Core Suite", async () => {
+  expect(await gatedRepo(env, "oneloneraven/oneloneraven-zone")).toEqual({
+    repo: "oneloneraven/oneloneraven-zone",
+    product: "core",
+    environments: ["infra"],
+  });
+});
+
 test("the two new products are named, routed and coloured without feedback or testimonials", async () => {
   const { results } = await env.DB.prepare(
     "SELECT slug, name, route, colour, domains, issue_repo, discord_secret, testimonials_enabled FROM products WHERE slug IN ('core', 'beyond-borders') ORDER BY slug",
