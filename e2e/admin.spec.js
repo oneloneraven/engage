@@ -35,7 +35,7 @@ describe("home", () => {
   it("says what needs you, from the real data", async () => {
     await browser.url("/");
     await expect($("h1")).toHaveText("2 things need you.");
-    await expect($(".summary")).toHaveText("Climbing Logbook has 2. Beyond Borders, Core Suite and Deaftly are quiet.");
+    await expect($(".summary")).toHaveText("Climbing Logbook has 2. Beyond Borders, One Lone Raven, Core Suite and Deaftly are quiet.");
     const cl = $('article[data-product="cl"]');
     await expect(cl).toHaveElementClass("needs");
     await expect(cl.$(`a[href="${CL_INBOX}/${SHARED_OWED}"]`)).toHaveText("The map is blank");
