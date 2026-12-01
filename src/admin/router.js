@@ -1,4 +1,4 @@
-import { readConformance } from "../conformance/read.js";
+import { readGuardian } from "../guardian/read.js";
 import * as v from "valibot";
 import { recordAudit } from "../audit.js";
 import { sendReply } from "../email/outbound.js";
@@ -257,7 +257,7 @@ async function releasesList({ env, url }) {
 
 /** @param {RouteContext} context */
 async function repositoriesRead({ env }) {
-  return json(await readConformance(env, new Date()));
+  return json(await readGuardian(env, new Date()));
 }
 
 /** @param {RouteContext} context */

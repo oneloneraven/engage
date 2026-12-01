@@ -1,5 +1,5 @@
-import { runConformance } from "./conformance/run.js";
 import { routeAdmin } from "./admin/router.js";
+import { refreshGuardian } from "./guardian/snapshot.js";
 import { handleGithubWebhook } from "./github/webhook.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity } from "./lib/access.js";
@@ -50,6 +50,9 @@ import { refreshVersions } from "./signals/versions.js";
  *   CORAXIA_URL?: string,
  *   CORAXIA_CLIENT_ID?: string,
  *   CORAXIA_CLIENT_SECRET?: string,
+ *   GUARDIAN_RESULTS_URL?: string,
+ *   GUARDIAN_CLIENT_ID?: string,
+ *   GUARDIAN_CLIENT_SECRET?: string,
  * }} Env
  */
 
@@ -57,8 +60,8 @@ import { refreshVersions } from "./signals/versions.js";
 
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
-  "17 3 * * *": [runRetention, snapshotMetrics, runConformance],
-  "*/5 * * * *": [refreshHealth, refreshVersions],
+  "17 3 * * *": [runRetention, snapshotMetrics],
+  "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian],
 };
 
 const FEED_PATH = /^\/v1\/testimonials\/([^/]+)$/;

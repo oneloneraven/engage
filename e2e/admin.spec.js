@@ -367,7 +367,10 @@ describe("health and usage", () => {
 
 describe("repositories", () => {
   const FAILING = {
-    lastRun: { finishedAt: "2026-11-26T03:20:00.000Z", rulesVersion: 1, stale: false },
+    connected: true,
+    standard: "v1.18.0",
+    refreshedAt: "2026-11-26T03:20:00.000Z",
+    stale: false,
     lastError: null,
     checks: [
       { id: "ruleset", title: "Default branch ruleset" },
@@ -377,6 +380,7 @@ describe("repositories", () => {
       {
         repo: "oneloneraven/climbing-logbook",
         name: "climbing-logbook",
+        url: "https://github.com/oneloneraven/climbing-logbook",
         product: "cl",
         checkedAt: "2026-11-26T03:20:00.000Z",
         stale: false,
@@ -400,7 +404,7 @@ describe("repositories", () => {
     await row.waitForExist();
     const words = await row.$$(".cell .cell-word").map(cell => cell.getText());
     expect(words).toEqual(["Pass", "Pass"]);
-    await expect($(".run-line")).toHaveText(expect.stringContaining("against bootstrap's rules, version 1."));
+    await expect($(".run-line")).toHaveText(expect.stringContaining("against standard v1.18.0."));
   });
 
   it("opens a failing cell's reason and where to fix it", async () => {
@@ -446,7 +450,7 @@ describe("repositories", () => {
     await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
     await expect($("h1")).toHaveText("2 things need you.");
-    await expect($(".summary")).toHaveText("Climbing Logbook has 1. engage has drifted from bootstrap.");
+    await expect($(".summary")).toHaveText("Climbing Logbook has 1. engage is failing Guardian's checks.");
     await expect($('article[data-product="cl"] .repository-row .grow a')).toHaveText(
       "climbing-logbook has 1 check failing",
     );
@@ -458,9 +462,52 @@ describe("repositories", () => {
     await browser.mockRestoreAll();
   });
 
-  it("says every repository matches when none outside a product has drifted", async () => {
+  it("says every repository passes when none outside a product is failing", async () => {
     await browser.url("/");
-    await expect($(".repositories-card .quiet")).toHaveText("Every repository matches bootstrap.");
+    await expect($(".repositories-card .quiet")).toHaveText("Every repository passes Guardian's checks.");
+  });
+
+  it("says Guardian isn't connected, on the page and on Home's card, rather than showing an error", async () => {
+    await browser.mock(api("/api/repositories")).then(mock =>
+      mock.respond({
+        connected: false,
+        standard: null,
+        refreshedAt: null,
+        stale: false,
+        lastError: null,
+        checks: [],
+        repositories: [],
+      }),
+    );
+    await browser.mock(api("/api/counts")).then(mock =>
+      mock.respond({
+        new: 0,
+        open: 0,
+        replyOwed: 0,
+        releasesWaiting: 0,
+        guardianConnected: false,
+        repositoriesFailing: 0,
+        noProductRepositoriesFailing: [],
+        byProduct: { cl: { name: "Climbing Logbook", route: "climbing-logbook", new: 0, open: 0, replyOwed: 0 } },
+      }),
+    );
+    await browser.url("/repositories");
+    await expect($(".run-line")).toHaveText("Guardian isn't connected yet, so there are no results to show.");
+    await browser.url("/");
+    await expect($(".repositories-card .quiet")).toHaveText("Guardian isn't connected yet.");
+    await browser.mockRestoreAll();
+  });
+
+  it("says when Guardian couldn't be read, with the last results still shown", async () => {
+    await browser
+      .mock(api("/api/repositories"))
+      .then(mock =>
+        mock.respond({ ...FAILING, stale: true, lastError: { at: "2026-11-26T04:20:00.000Z", error: "guardian-403" } }),
+      );
+    await browser.url("/repositories");
+    await expect($(".run-line")).toHaveText(expect.stringContaining("Guardian refused Engage's service token."));
+    await expect($('tr[id="oneloneraven/climbing-logbook"]')).toBeExisting();
+    await browser.mockRestoreAll();
   });
 });
 

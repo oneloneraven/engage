@@ -49,11 +49,11 @@ export function hubSummary(products) {
 }
 
 /**
- * One sentence naming the repositories outside any product that have drifted from bootstrap. Empty when none have.
+ * One sentence naming the repositories outside any product that Guardian reports failing. Empty when none are.
  * @param {string[]} names
  */
 export const driftSummary = names =>
-  names.length === 0 ? "" : `${listOf(names)} ${names.length === 1 ? "has" : "have"} drifted from bootstrap.`;
+  names.length === 0 ? "" : `${listOf(names)} ${names.length === 1 ? "is" : "are"} failing Guardian's checks.`;
 
 const HEALTH_WORDS = {
   healthy: "Healthy",

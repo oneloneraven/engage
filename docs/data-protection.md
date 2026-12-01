@@ -18,11 +18,17 @@ isn't a processor.
 
 Engage reads Better Stack (monitor status and open incidents), Cloudflare Web
 Analytics (daily visits, with EU visitors excluded at the edge), Climbing
-Logbook's usage endpoint and GitHub Release download counts. Each day it also
-reads every repository's settings from GitHub to check them against bootstrap,
-storing only repository names, check results and reasons. It sends them no
+Logbook's usage endpoint and GitHub Release download counts. It sends them no
 personal data and stores only statuses and daily counts per product, which
 are aggregates kept indefinitely, so none of these is a processor for Engage.
+
+Engage also reads Guardian, the Core Suite's watcher, every five minutes over
+Cloudflare Access with a service token. It sends Guardian nothing and keeps
+the last copy of Guardian's results: repository names, check ids and titles,
+statuses, reasons and links, each refresh replacing the last. A reason can name
+a GitHub account, such as an organisation member or a key's owner. Guardian is
+part of the Core Suite and runs on Cloudflare, so it isn't a separate
+processor.
 Climbing Logbook's Climbs page in Engage reads that usage endpoint live and
 keeps only climb counts by status and discipline, storing nothing.
 
@@ -38,6 +44,7 @@ keeps only climb counts by status and discipline, storing nothing.
 | Blocked senders: an email address or domain | Keeping repeat spam out of the inbox | Legitimate interests | Kept indefinitely: there is no way to remove an entry yet | The owner |
 | Audit log: the owner's email, the action, the target's id and time | Accountability for every change | Legitimate interests | Kept indefinitely; never holds item content, and a deleted item leaves only its id | The owner |
 | Product signals: daily totals per product (active users, downloads, website visits) and each monitor's up or down state | Showing how each product is doing | Legitimate interests | Kept indefinitely; totals and states only, with no personal data | The owner |
+| Guardian's results: repository and service names, check results, reasons (which can name a GitHub account) and links | Showing which repositories fail Guardian's checks | Legitimate interests | Only the latest copy; each refresh replaces it, and it is never kept as history | The owner |
 | Releases: the repository, environment, commit, run, the decision, the owner's email as the decider and an optional note | Gating deploys on the owner's approval | Legitimate interests | Kept indefinitely, like the audit log; holds no personal data about anyone but the owner | The owner |
 
 ## Gaps to settle
