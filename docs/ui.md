@@ -27,10 +27,12 @@ Tokens on `:root`. Dark is the default when the system asks for it, and light ot
 | `--accent` | `#FFB23F` | `#A34A00` | Links, focus rings, the selected filter, the inbox count badge |
 | `--attention` | `#FF7A1A` | `#B84A00` | Needs you: release waiting, reply owed, health degraded. Fills, dots and borders |
 | `--attention-text` | `#FFB27A` | `#9C3F00` | Attention as text, including on attention tints |
+| `--on-attention` | `#1A1206` | `#FFFFFF` | Text on an `--attention` fill |
 | `--danger` | `#FF6B5E` | `#C42B1C` | Delete, health failing, junk |
 | `--primary` | `#F5F5F5` | `#141414` | Primary button fill |
 | `--on-primary` | `#101010` | `#FFFFFF` | Primary button text |
 | `--fire` | `#FF3D1F → #FF8A1A → #FFD23F` | same | The verdict underline and the logo tile only |
+| `--glow` | `#3A1708` | `rgb(184 74 0 / 8%)` | The page background's one radial wash, from the top-right |
 
 Measured contrast (WCAG 2.2 AA needs 4.5:1 for body text and 3:1 for large text and UI):
 
@@ -50,14 +52,14 @@ Measured contrast (WCAG 2.2 AA needs 4.5:1 for body text and 3:1 for large text 
 
 Each product has its own fire colour, used for its square on its hub card, its filter chip, its avatar tint in the inbox, its card's glow and its sparkline. A product's colour is never the only way to tell it apart: its name is always beside it.
 
-| Product colour | Dark | Light | Dark text | Light text |
+| Product colour (fill / text tokens) | Dark | Light | Dark text | Light text |
 |---|---|---|---|---|
-| Gold (Climbing Logbook) | `#FFC93C` | `#8A6100` | `#FFE08A` | `#7A5500` |
-| Flame (Deaftly) | `#FF4D2E` | `#C7341A` | `#FF9A85` | `#B02E17` |
-| Ember (Core Suite) | `#E8454F` | `#A8232B` | `#FF9AA0` | `#9A1F28` |
-| Amber (Beyond Borders) | `#FFA21F` | `#9A5800` | `#FFC577` | `#8A4F00` |
+| Gold, `--gold` / `--gold-text` (Climbing Logbook) | `#FFC93C` | `#8A6100` | `#FFE08A` | `#7A5500` |
+| Flame, `--flame` / `--flame-text` (Deaftly) | `#FF4D2E` | `#C7341A` | `#FF9A85` | `#B02E17` |
+| Ember, `--ember` / `--ember-text` (Core Suite) | `#E8454F` | `#A8232B` | `#FF9AA0` | `#9A1F28` |
+| Amber, `--amber` / `--amber-text` (Beyond Borders) | `#FFA21F` | `#9A5800` | `#FFC577` | `#8A4F00` |
 
-The fill colours pass 3:1 against every background in both themes (lowest: dark Ember on `--raised`, 3.99:1). The text colours pass 4.5:1 everywhere (lowest: light Amber text on `--raised`, 5.51:1). A further product's colour is measured the same way before it's added here.
+The fill colours pass 3:1 against every background in both themes (lowest: dark Ember on `--raised`, 3.99:1). The text colours pass 4.5:1 everywhere (lowest: light Amber text on `--raised`, 5.51:1). A further product's colour is measured the same way before it's added here. A product's elements read its colour through `--product` and `--product-text`, which a product class sets to that product's pair (and to `--muted` for none).
 
 ## Type
 
