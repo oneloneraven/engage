@@ -5,6 +5,7 @@ import {
   ISSUE_URL,
   SHARED_OWED,
   SHARED_RELEASE,
+  api,
   idsFor,
   releaseDetail,
 } from "./fixtures.js";
@@ -74,10 +75,10 @@ describe("home", () => {
 
   it("says all clear when nothing is owed", async () => {
     await browser
-      .mock("**/api/counts")
+      .mock(api("/api/counts"))
       .then(mock => mock.respond({ new: 0, open: 0, replyOwed: 0, releasesWaiting: 0, byProduct: {} }));
-    await browser.mock("**/api/items*").then(mock => mock.respond({ items: [], next: null }));
-    await browser.mock("**/api/releases*").then(mock => mock.respond({ releases: [] }));
+    await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
     await expect($("h1")).toHaveText("All clear.");
     await expect($(".summary")).toHaveText("Nothing needs you. New feedback lands here and pings Discord.");
@@ -85,7 +86,7 @@ describe("home", () => {
   });
 
   it("shows the plural verdict and a card per product with its own counts", async () => {
-    await browser.mock("**/api/counts").then(mock =>
+    await browser.mock(api("/api/counts")).then(mock =>
       mock.respond({
         new: 3,
         open: 5,
@@ -97,8 +98,8 @@ describe("home", () => {
         },
       }),
     );
-    await browser.mock("**/api/items*").then(mock => mock.respond({ items: [], next: null }));
-    await browser.mock("**/api/releases*").then(mock => mock.respond({ releases: [] }));
+    await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
     await expect($("h1")).toHaveText("6 things need you.");
     await expect($(".summary")).toHaveText("Climbing Logbook has 5 and Deaftly has 1.");
@@ -132,7 +133,7 @@ describe("home", () => {
       engagement: { label: "Visits", value: null, series: [], change: null },
       beta: null,
     });
-    await browser.mock("**/api/counts").then(mock =>
+    await browser.mock(api("/api/counts")).then(mock =>
       mock.respond({
         new: 0,
         open: 0,
@@ -161,8 +162,8 @@ describe("home", () => {
         },
       }),
     );
-    await browser.mock("**/api/items*").then(mock => mock.respond({ items: [], next: null }));
-    await browser.mock("**/api/releases*").then(mock => mock.respond({ releases: [] }));
+    await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
     await expect($("h1")).toHaveText("1 thing needs you.");
     await expect($(".summary")).toHaveText("Climbing Logbook has 1. Deaftly is quiet.");
@@ -179,7 +180,7 @@ describe("home", () => {
 
 /** @param {number} statusCode @param {unknown} body */
 async function mockApproval(statusCode, body) {
-  const mock = await browser.mock(`**/api/releases/${SHARED_RELEASE}/approve`, { method: "post" });
+  const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
   await mock.respond(body, { statusCode });
   return mock;
 }
@@ -209,7 +210,7 @@ describe("releases", () => {
 
   it("asks before rejecting, and shows GitHub's answer when the run no longer waits", async () => {
     await browser
-      .mock(`**/api/releases/${SHARED_RELEASE}/reject`, { method: "post" })
+      .mock(api(`/api/releases/${SHARED_RELEASE}/reject`), { method: "post" })
       .then(mock => mock.respond({ error: "release-expired" }, { statusCode: 409 }));
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await $(".panel").$("button=Reject").click();
@@ -223,7 +224,7 @@ describe("releases", () => {
   });
 
   it("sends a note only with a rejection", async () => {
-    const reject = await browser.mock(`**/api/releases/${SHARED_RELEASE}/reject`, { method: "post" });
+    const reject = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/reject`), { method: "post" });
     await reject.respond({ release: { id: SHARED_RELEASE, state: "rejected" } });
     await mockApproval(409, { error: "release-not-approved-in-coraxia" });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
@@ -256,7 +257,7 @@ describe("releases", () => {
 
   it("returning from Coraxia approves the release", async () => {
     const approve = await mockApproval(200, { release: { id: SHARED_RELEASE, state: "approved" } });
-    const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
     await detail.respond(() =>
       approve.calls.length === 0
         ? releaseDetail("pending", "https://coraxia.example.test/approve?x=1")
@@ -308,7 +309,7 @@ describe("releases", () => {
 
   it("tells the owner to re-run a release recorded before approvals moved to Coraxia", async () => {
     const approve = await mockApproval(409, { error: "release-attempt-unknown" });
-    const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
     await detail.respond(releaseDetail("pending"));
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await expect($(".panel")).toHaveText(
@@ -340,7 +341,7 @@ describe("health and usage", () => {
   });
 
   it("shows every foundation page for a product with nothing set up, saying how to turn it on", async () => {
-    await browser.mock("**/api/products/deaftly").then(mock =>
+    await browser.mock(api("/api/products/deaftly")).then(mock =>
       mock.respond({
         slug: "deaftly",
         health: { status: "unmonitored", reason: null, link: null, checkedAt: null, monitors: [] },
@@ -348,7 +349,7 @@ describe("health and usage", () => {
         gated: [],
       }),
     );
-    await browser.mock("**/api/releases*").then(mock => mock.respond({ releases: [] }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     for (const [page, text] of [
       ["releases", "No repositories are gated yet."],
       ["health", "No monitors yet."],
@@ -403,7 +404,7 @@ describe("repositories", () => {
   });
 
   it("opens a failing cell's reason and where to fix it", async () => {
-    await browser.mock("**/api/repositories").then(mock => mock.respond(FAILING));
+    await browser.mock(api("/api/repositories")).then(mock => mock.respond(FAILING));
     await browser.url("/repositories");
     await $('tr[id="oneloneraven/climbing-logbook"] .cell[data-status="fail"]').click();
     await expect($(".cell-detail h2")).toHaveText("climbing-logbook: Default branch ruleset");
@@ -419,7 +420,7 @@ describe("repositories", () => {
   });
 
   it("puts a failing repository on its product's card, and drift outside a product on Home's own card", async () => {
-    await browser.mock("**/api/counts").then(mock =>
+    await browser.mock(api("/api/counts")).then(mock =>
       mock.respond({
         new: 0,
         open: 0,
@@ -441,8 +442,8 @@ describe("repositories", () => {
         },
       }),
     );
-    await browser.mock("**/api/items*").then(mock => mock.respond({ items: [], next: null }));
-    await browser.mock("**/api/releases*").then(mock => mock.respond({ releases: [] }));
+    await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
     await expect($("h1")).toHaveText("2 things need you.");
     await expect($(".summary")).toHaveText("Climbing Logbook has 1. engage has drifted from bootstrap.");
@@ -480,7 +481,7 @@ describe("product admin links", () => {
 
 describe("product pages", () => {
   it("adds Climbing Logbook's Climbs after the foundation tabs, split by status and discipline", async () => {
-    await browser.mock("**/api/products/climbing-logbook/climbs").then(mock =>
+    await browser.mock(api("/api/products/climbing-logbook/climbs")).then(mock =>
       mock.respond({
         setUp: true,
         climbs: 200,
@@ -642,7 +643,7 @@ describe("item", () => {
   });
 
   it("shows why a reply failed, and keeps what was typed", async () => {
-    const replies = await browser.mock("**/api/items/*/replies", { method: "post" });
+    const replies = await browser.mock(api("/api/items/*/replies"), { method: "post" });
     replies.respond({ error: "send-failed" }, { statusCode: 502, fetchResponse: false });
     await openItem(ids().email);
     await toolbarButton("Reply").click();

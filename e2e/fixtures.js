@@ -1,3 +1,5 @@
+import { browser } from "@wdio/globals";
+
 export const BROWSER_NAMES = ["chrome", "firefox"];
 
 export const SHARED_OWED = "e2e-shared-owed";
@@ -8,6 +10,9 @@ export const FORMATTED_HTML =
   "<script>document.body.insertAdjacentHTML('beforeend', '<p id=\"ran\">Script ran</p>')</script>";
 export const ISSUE_URL = "https://github.com/oneloneraven/climbing-logbook/issues/7";
 export const SHARED_RELEASE = "e2e-shared-release";
+
+// A full URL, not a "**/" glob: Chrome 158 with WebdriverIO 10.2 intercepts a "**/" request but never answers it.
+export const api = path => new URL(path, browser.options.baseUrl).href;
 
 /**
  * The shared release as `GET /api/releases/:id` answers for it, with no link to Coraxia.

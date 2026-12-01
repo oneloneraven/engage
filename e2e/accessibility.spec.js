@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { $, browser, expect } from "@wdio/globals";
-import { SHARED_RELEASE, idsFor, releaseDetail } from "./fixtures.js";
+import { SHARED_RELEASE, api, idsFor, releaseDetail } from "./fixtures.js";
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -68,7 +68,7 @@ for (const colorScheme of ["light", "dark"])
         ["approved in Coraxia for another commit", 409, { error: "release-approval-mismatch" }],
       ])
         it(`the release page ${name} has no WCAG 2.2 AA violations`, async () => {
-          const mock = await browser.mock(`**/api/releases/${SHARED_RELEASE}/approve`, { method: "post" });
+          const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
           await mock.respond(body, { statusCode: status });
           await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
           await $(".panel").$("a=Approve in Coraxia").waitForExist();
@@ -80,7 +80,7 @@ for (const colorScheme of ["light", "dark"])
         });
 
       it("the release page recorded before approvals moved to Coraxia has no WCAG 2.2 AA violations", async () => {
-        const detail = await browser.mock(`**/api/releases/${SHARED_RELEASE}`, { method: "get" });
+        const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
         await detail.respond(releaseDetail("pending"));
         await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
         await $(".panel").waitForExist();
