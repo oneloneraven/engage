@@ -44,6 +44,39 @@ test("whenHolds reads a key, a negated key, and any of an array", () => {
   expect(whenHolds(undefined, {})).toBe(true);
 });
 
+test("whenHolds reads & as every term holding, and fills a missing answer from the defaults", () => {
+  expect(whenHolds("releases&!private", { releases: true, private: false })).toBe(true);
+  expect(whenHolds("releases&!private", { releases: true, private: true })).toBe(false);
+  expect(whenHolds("!releases&private", { releases: false, private: true })).toBe(true);
+  expect(whenHolds(["a&b", "c"], { a: true, b: false, c: true })).toBe(true);
+  expect(whenHolds(["a&b", "c"], { a: true, b: false })).toBe(false);
+  expect(whenHolds("releases", {}, { releases: true })).toBe(true);
+  expect(whenHolds("!releases", {}, { releases: true })).toBe(false);
+  expect(whenHolds("releases", { releases: false }, { releases: true })).toBe(false);
+  expect(whenHolds("releases", {}, {})).toBe(false);
+  expect(whenHolds("releases", {})).toBe(false);
+  expect(whenHolds("constructor", {}, {})).toBe(false);
+});
+
+test("parseRules keeps a check's when and the flag defaults, and a file without defaults is fine", () => {
+  const withWhen = parseRules(
+    JSON.stringify({
+      ...RULES,
+      flagDefaults: { releases: true },
+      checks: [
+        { ...RULES.checks[0], when: "releases" },
+        { ...RULES.checks[1], when: ["a", "!b"] },
+      ],
+    }),
+  );
+  expect(withWhen.flagDefaults).toEqual({ releases: true });
+  expect(withWhen.checks.map(c => c.when)).toEqual(["releases", ["a", "!b"]]);
+  const without = parseRules(JSON.stringify(RULES));
+  expect(without.flagDefaults).toEqual({});
+  expect(without.checks[0]).not.toHaveProperty("when");
+  expect(parseRules(JSON.stringify({ ...RULES, flagDefaults: [true] })).flagDefaults).toEqual({});
+});
+
 test("readRecord reads modules, skipped steps and the GitHub records", async () => {
   stubGithub({
     [at(".bootstrap/state.json")]: contents({

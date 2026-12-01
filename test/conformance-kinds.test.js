@@ -163,6 +163,73 @@ test("required checks are the record's plus each module's, with conditions read 
   expect(await run("required-checks", {}, { record: privateRecord })).toMatchObject({ status: "pass" });
 });
 
+test("a content repository isn't expected to require check-label; one with no releases key still is", async () => {
+  const noLabel = liveRuleset();
+  noLabel.rules[3] = {
+    type: "required_status_checks",
+    parameters: { required_status_checks: [{ context: "test" }, { context: "e2e" }, { context: "e2e-safari" }] },
+  };
+  const rules = {
+    ...RULES,
+    flagDefaults: { releases: true },
+    requiredChecks: { ...RULES.requiredChecks, core: [{ context: "check-label", when: "releases" }] },
+  };
+  stubGithub(rulesetRoutes(noLabel));
+  const content = { ...RECORD, answers: { private: false, releases: false } };
+  expect(await run("required-checks", {}, { record: content, rules })).toMatchObject({ status: "pass" });
+  expect(await run("required-checks", {}, { record: RECORD, rules })).toMatchObject({
+    status: "fail",
+    reason: "`check-label` isn't a required check",
+  });
+  expect(
+    await run("required-checks", {}, { record: RECORD, rules: { ...rules, flagDefaults: undefined } }),
+  ).toMatchObject({
+    status: "pass",
+  });
+});
+
+test("required-check conditions combine with & against the answers", async () => {
+  const noSafari = liveRuleset();
+  noSafari.rules[3] = {
+    type: "required_status_checks",
+    parameters: { required_status_checks: [{ context: "test" }, { context: "check-label" }, { context: "e2e" }] },
+  };
+  stubGithub(rulesetRoutes(noSafari));
+  const rules = { ...RULES, requiredChecks: { "web-app": [{ context: "e2e-safari", when: "releases&!private" }] } };
+  const record = (/** @type {any} */ answers) => ({ ...RECORD, answers });
+  expect(await run("required-checks", {}, { rules, record: record({ releases: true, private: true }) })).toMatchObject({
+    status: "pass",
+  });
+  expect(
+    await run("required-checks", {}, { rules, record: record({ releases: false, private: false }) }),
+  ).toMatchObject({ status: "pass" });
+  expect(await run("required-checks", {}, { rules, record: record({ releases: true, private: false }) })).toMatchObject(
+    {
+      status: "fail",
+      reason: "`e2e-safari` isn't a required check",
+    },
+  );
+});
+
+test("a label whose when doesn't hold isn't expected", async () => {
+  stubGithub({ [`${R}/labels?per_page=100&page=1`]: [{ name: "release: none" }] });
+  const labels = [{ name: "release: none" }, { name: "release: minor", when: "releases" }];
+  const content = { ...RECORD, labels, answers: { releases: false } };
+  expect(
+    await run("labels-match-record", {}, { record: content, rules: { ...RULES, flagDefaults: { releases: true } } }),
+  ).toMatchObject({ status: "pass" });
+  expect(
+    await run(
+      "labels-match-record",
+      {},
+      { record: { ...content, answers: {} }, rules: { ...RULES, flagDefaults: { releases: true } } },
+    ),
+  ).toMatchObject({
+    status: "fail",
+    reason: "The `release: minor` label is missing",
+  });
+});
+
 test("a check required by classic branch protection counts", async () => {
   const none = liveRuleset();
   none.rules = none.rules.filter(r => r.type !== "required_status_checks");

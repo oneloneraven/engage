@@ -144,7 +144,7 @@ export const KINDS = {
     for (const module of modules)
       for (const check of ctx.rules.requiredChecks[module] ?? [])
         if (typeof check === "string") expected.add(check);
-        else if (whenHolds(check.when, answers)) expected.add(check.context);
+        else if (whenHolds(check.when, answers, ctx.rules.flagDefaults)) expected.add(check.context);
     const { status, rulesets } = await branchRulesets(ctx);
     if (status !== 200) return unreadable("rulesets", status, "Administration read");
     const required = new Set(rulesets.filter(r => r.enforcement === "active").flatMap(requiredContexts));
@@ -188,7 +188,11 @@ export const KINDS = {
       for (const label of body) live.add(String(label.name).toLowerCase());
       if (body.length < 100) break;
     }
-    const missing = ctx.record.labels.map(label => String(label.name)).filter(name => !live.has(name.toLowerCase()));
+    const { answers } = ctx.record;
+    const missing = ctx.record.labels
+      .filter(label => whenHolds(label.when, answers, ctx.rules.flagDefaults))
+      .map(label => String(label.name))
+      .filter(name => !live.has(name.toLowerCase()));
     return missing.length
       ? fail(
           missing.length === 1 ? `The \`${missing[0]}\` label is missing` : listed(missing, "", "labels are missing"),

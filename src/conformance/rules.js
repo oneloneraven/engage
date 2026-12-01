@@ -2,8 +2,8 @@ export const SUPPORTED_VERSION = 1;
 
 /**
  * @typedef {string | { context: string, when?: string | string[] }} RequiredCheck
- * @typedef {{ id: string, title: string, kind: string, modules: string[], step?: string, paths?: string[], names?: string[], workflow?: string }} Check
- * @typedef {{ version: number, checks: Check[], requiredChecks: Record<string, RequiredCheck[]> }} Rules
+ * @typedef {{ id: string, title: string, kind: string, modules: string[], step?: string, paths?: string[], names?: string[], workflow?: string, when?: string | string[] }} Check
+ * @typedef {{ version: number, flagDefaults: Record<string, unknown>, checks: Check[], requiredChecks: Record<string, RequiredCheck[]> }} Rules
  */
 
 export class RulesError extends Error {}
@@ -40,6 +40,7 @@ export function parseRules(text) {
       ...(strings(check.paths) && { paths: check.paths }),
       ...(strings(check.names) && { names: check.names }),
       ...(typeof check.workflow === "string" && { workflow: check.workflow }),
+      ...((typeof check.when === "string" || strings(check.when)) && { when: check.when }),
     };
   });
   if (new Set(checks.map((/** @type {Check} */ c) => c.id)).size !== checks.length)
@@ -48,17 +49,28 @@ export function parseRules(text) {
     raw.requiredChecks && typeof raw.requiredChecks === "object" && !Array.isArray(raw.requiredChecks)
       ? raw.requiredChecks
       : {};
-  return { version: raw.version, checks, requiredChecks };
+  const flagDefaults =
+    raw.flagDefaults && typeof raw.flagDefaults === "object" && !Array.isArray(raw.flagDefaults)
+      ? raw.flagDefaults
+      : {};
+  return { version: raw.version, flagDefaults, checks, requiredChecks };
 }
 
 /**
- * A bootstrap `when`: an answer key (truthy), `!key` (falsy), or an array of those, any of which holds.
+ * A bootstrap `when`, in the grammar its renderer uses: an answer key (truthy), `!key` (falsy), terms joined by `&`
+ * (all hold), or an array of those (any holds). An answer the repository's record lacks falls back to `defaults`.
  * @param {string | string[] | undefined} when
  * @param {Record<string, unknown>} answers
+ * @param {Record<string, unknown>} [defaults]
  */
-export function whenHolds(when, answers) {
+export function whenHolds(when, answers, defaults = {}) {
   if (when === undefined) return true;
-  const one = (/** @type {string} */ key) =>
-    key.startsWith("!") ? !answers[key.slice(1)] : Boolean(Object.hasOwn(answers, key) && answers[key]);
-  return Array.isArray(when) ? when.some(one) : one(when);
+  const value = (/** @type {string} */ key) => {
+    if (Object.hasOwn(answers, key) && answers[key] !== undefined && answers[key] !== null)
+      return Boolean(answers[key]);
+    return Object.hasOwn(defaults, key) && Boolean(defaults[key]);
+  };
+  const term = (/** @type {string} */ text) => (text.startsWith("!") ? !value(text.slice(1)) : value(text));
+  const condition = (/** @type {string} */ text) => text.split("&").every(term);
+  return Array.isArray(when) ? when.some(condition) : condition(when);
 }

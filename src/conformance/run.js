@@ -3,7 +3,7 @@ import { log } from "../lib/log.js";
 import { ReadError, reader } from "./github.js";
 import { KINDS } from "./kinds.js";
 import { readRecord, skippedReason } from "./record.js";
-import { parseRules, RulesError, SUPPORTED_VERSION } from "./rules.js";
+import { parseRules, RulesError, SUPPORTED_VERSION, whenHolds } from "./rules.js";
 
 const ORG = "oneloneraven";
 const RULES_REPO = `${ORG}/project-bootstrap`;
@@ -66,6 +66,8 @@ async function checkRepository({ read, repo, defaultBranch, rules, gated, engage
       else if (!record && check.kind !== "record-present")
         cell = { status: "n/a", reason: "Not checked: no bootstrap record", link: null };
       else if (record && check.modules.length && !check.modules.some(module => record?.modules.includes(module)))
+        cell = { status: "n/a", reason: "Doesn't apply", link: null };
+      else if (record && !whenHolds(check.when, record.answers, rules.flagDefaults))
         cell = { status: "n/a", reason: "Doesn't apply", link: null };
       else {
         const skipped = record && skippedReason(record, check.step);

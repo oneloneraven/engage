@@ -129,6 +129,50 @@ test("a run stores every repository's cell for every check, with the states the 
   ]);
 });
 
+test("a check whose when doesn't hold is not applicable, using flagDefaults for a missing answer", async () => {
+  const rules = {
+    version: 1,
+    flagDefaults: { releases: true },
+    checks: [
+      { id: "core-docs", title: "Core docs", kind: "files-present", modules: ["core"], paths: ["SECURITY.md"] },
+      { id: "gate", title: "Gate", kind: "files-present", modules: ["core"], paths: ["GATE.md"], when: "releases" },
+      {
+        id: "no-gate",
+        title: "No gate",
+        kind: "files-present",
+        modules: ["core"],
+        paths: ["SECURITY.md"],
+        when: "!releases",
+      },
+    ],
+    requiredChecks: {},
+  };
+  stub({
+    rules: contents(rules),
+    extra: {
+      ...accessToken,
+      "/repos/oneloneraven/deaftly/contents/.bootstrap/state.json?ref=main": contents({
+        modules: ["core"],
+        answers: { releases: false },
+      }),
+      "/repos/oneloneraven/deaftly/contents/.bootstrap/github/labels.json?ref=main": contents([]),
+      "/repos/oneloneraven/deaftly/contents/SECURITY.md?ref=main": {},
+      "/repos/oneloneraven/engage/contents/GATE.md?ref=main": { status: 404 },
+    },
+  });
+  await runConformance(testEnv(), NOW);
+  expect(await cells("oneloneraven/engage")).toEqual({
+    "core-docs": { status: "pass", reason: "" },
+    gate: { status: "fail", reason: "`GATE.md` is missing" },
+    "no-gate": { status: "n/a", reason: "Doesn't apply" },
+  });
+  expect(await cells("oneloneraven/deaftly")).toEqual({
+    "core-docs": { status: "pass", reason: "" },
+    gate: { status: "n/a", reason: "Doesn't apply" },
+    "no-gate": { status: "pass", reason: "" },
+  });
+});
+
 test("a registry repository the installation doesn't list gets a row of unknowns, and a vanished one is removed", async () => {
   await baseEnv.DB.exec(
     "INSERT INTO conformance_results (repo, check_id, status, reason, checked_at) VALUES ('oneloneraven/gone', 'core-docs', 'fail', 'x', '2026-11-01T00:00:00Z')",

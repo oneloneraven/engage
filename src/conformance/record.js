@@ -1,7 +1,7 @@
 import { ReadError } from "./github.js";
 
 /**
- * @typedef {{ modules: string[], skipped: Record<string, string>, answers: Record<string, unknown>, ruleset: any | null, settings: any | null, labels: { name: string }[] | null }} BootstrapRecord
+ * @typedef {{ modules: string[], skipped: Record<string, string>, answers: Record<string, unknown>, ruleset: any | null, settings: any | null, labels: { name: string, when?: string | string[] }[] | null }} BootstrapRecord
  */
 
 /** @param {string} text @param {string} path */
