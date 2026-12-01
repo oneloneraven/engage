@@ -3,11 +3,12 @@ import { failure, h, loading, replace } from "../dom.js";
 import { cellWord, checksFailing, formatTime } from "../format.js";
 
 const MARKS = { pass: "✓", fail: "✕", unknown: "?", skipped: "↷", "n/a": "–" };
-const RUN_ERRORS = {
-  "rules-unavailable": "Engage couldn't read bootstrap's rules",
-  "rules-malformed": "bootstrap's rules file isn't valid",
-  "repositories-unavailable": "Engage couldn't list the repositories",
-  "github-app-unavailable": "Engage's GitHub App isn't set up",
+const READ_ERRORS = {
+  "not-configured": "Guardian isn't connected",
+  unreachable: "Engage couldn't reach Guardian",
+  "guardian-shape": "Guardian's answer wasn't what Engage expected",
+  "guardian-401": "Guardian refused Engage's service token",
+  "guardian-403": "Guardian refused Engage's service token",
 };
 
 /**
@@ -20,28 +21,31 @@ const withCode = text => text.split("`").map((part, n) => (n % 2 ? h("code", nul
 const markOf = status => MARKS[/** @type {keyof typeof MARKS} */ (status)] ?? "?";
 
 /**
- * @param {import("../api.js").Conformance} conformance
+ * @param {string} error
  */
-function statusLine({ lastRun, lastError }) {
+function readError(error) {
+  if (Object.hasOwn(READ_ERRORS, error)) return READ_ERRORS[/** @type {keyof typeof READ_ERRORS} */ (error)];
+  return /^guardian-\d+$/.test(error) ? `Guardian answered ${error.slice("guardian-".length)}` : "something went wrong";
+}
+
+/**
+ * @param {import("../api.js").Guardian} guardian
+ */
+function statusLine({ refreshedAt, standard, stale, lastError }) {
   const lines = [];
-  if (!lastRun) lines.push("Engage hasn't checked repositories yet. The first check runs at 03:17 UTC.");
+  if (!refreshedAt) lines.push("Engage hasn't read Guardian's results yet. It reads them every five minutes.");
   else {
     lines.push(
-      `Checked ${formatTime(lastRun.finishedAt)} against bootstrap's rules${lastRun.rulesVersion === null ? "" : `, version ${lastRun.rulesVersion}`}.`,
+      `Guardian's results as of ${formatTime(refreshedAt)}${standard === null ? "" : `, against standard ${standard}`}.`,
     );
-    if (lastRun.stale) lines.push("That's over 36 hours ago, so these results may be out of date.");
+    if (stale) lines.push("That's over 30 minutes ago, so these results may be out of date.");
   }
-  if (lastError && (!lastRun || lastError.at > lastRun.finishedAt)) {
-    const said = Object.hasOwn(RUN_ERRORS, lastError.error)
-      ? RUN_ERRORS[/** @type {keyof typeof RUN_ERRORS} */ (lastError.error)]
-      : "something went wrong";
-    lines.push(`The last check, ${formatTime(lastError.at)}, didn't finish: ${said}.`);
-  }
+  if (lastError) lines.push(`The last read, ${formatTime(lastError.at)}, didn't work: ${readError(lastError.error)}.`);
   return h("p", { class: "muted run-line" }, lines.join(" "));
 }
 
 /**
- * Every repository against bootstrap's checks: a grid on wide screens, a card per repository on narrow ones.
+ * Every repository against Guardian's checks: a grid on wide screens, a card per repository on narrow ones.
  * @param {HTMLElement} container
  * @returns {import("../router.js").Page}
  */
@@ -53,26 +57,26 @@ export function repositoriesPage(container) {
       "div",
       { class: "page repositories" },
       h("h1", { class: "page-title" }, "Repositories"),
-      h("p", null, "Each repository against what bootstrap set up for it. Engage only reads; bootstrap fixes."),
+      h("p", null, "Each repository against the checks Guardian runs. Engage only shows them; Guardian watches."),
       body,
     ),
   );
   let alive = true;
 
   Promise.all([getRepositories(), getCounts()])
-    .then(([conformance, counts]) => {
+    .then(([guardian, counts]) => {
       if (!alive) return;
       const productName = (/** @type {string | null} */ slug) =>
         slug === null ? "No product" : (counts.byProduct[slug]?.name ?? slug);
       const detail = h("div", { class: "cell-detail", "aria-live": "polite" });
-      const { checks, repositories } = conformance;
+      const { checks, repositories } = guardian;
 
       /** @type {(string | null)[]} */
       const groups = [];
       for (const r of repositories) if (!groups.includes(r.product)) groups.push(r.product);
 
       /**
-       * @param {import("../api.js").Conformance["repositories"][number]} repository
+       * @param {import("../api.js").Guardian["repositories"][number]} repository
        * @param {{ id: string, title: string }} check
        */
       function cellButton(repository, check) {
@@ -95,7 +99,11 @@ export function repositoriesPage(container) {
               cell.reason ? [". ", ...withCode(cell.reason)] : ".",
             ),
             cell.link &&
-              h("p", null, h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Fix in GitHub")),
+              h(
+                "p",
+                null,
+                h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Where to fix it"),
+              ),
             h("p", { class: "muted" }, `Checked ${formatTime(repository.checkedAt)}.`),
           );
           /** @type {HTMLElement | null} */ (detail.querySelector("h2"))?.focus();
@@ -103,8 +111,15 @@ export function repositoriesPage(container) {
         return button;
       }
 
+      if (!guardian.connected) {
+        replace(
+          body,
+          h("p", { class: "empty run-line" }, "Guardian isn't connected yet, so there are no results to show."),
+        );
+        return;
+      }
       if (repositories.length === 0) {
-        replace(body, statusLine(conformance), h("p", { class: "empty" }, "No repositories have been checked yet."));
+        replace(body, statusLine(guardian), h("p", { class: "empty" }, "Guardian hasn't reported any results yet."));
         return;
       }
 
@@ -114,7 +129,7 @@ export function repositoriesPage(container) {
         h(
           "table",
           { class: "conformance-grid" },
-          h("caption", { class: "visually-hidden" }, "Each repository against bootstrap's checks"),
+          h("caption", { class: "visually-hidden" }, "Each repository against Guardian's checks"),
           h(
             "thead",
             null,
@@ -143,11 +158,13 @@ export function repositoriesPage(container) {
                     h(
                       "th",
                       { scope: "row" },
-                      h(
-                        "a",
-                        { href: `https://github.com/${repository.repo}`, target: "_blank", rel: "noopener noreferrer" },
-                        repository.name,
-                      ),
+                      repository.url
+                        ? h(
+                            "a",
+                            { href: repository.url, target: "_blank", rel: "noopener noreferrer" },
+                            repository.name,
+                          )
+                        : repository.name,
                       repository.failing > 0 && h("span", { class: "row-note" }, checksFailing(repository.failing)),
                       repository.stale &&
                         h("span", { class: "row-note" }, `Last checked ${formatTime(repository.checkedAt)}`),
@@ -196,7 +213,7 @@ export function repositoriesPage(container) {
                         withCode(cell.reason),
                         cell.link && [
                           " ",
-                          h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Fix in GitHub"),
+                          h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Where to fix it"),
                         ],
                       ),
                     );
@@ -206,7 +223,7 @@ export function repositoriesPage(container) {
         }),
       );
 
-      replace(body, statusLine(conformance), table, detail, cards);
+      replace(body, statusLine(guardian), table, detail, cards);
       const target = decodeURIComponent(location.hash.slice(1));
       if (target) document.getElementById(target)?.scrollIntoView({ block: "center" });
     })

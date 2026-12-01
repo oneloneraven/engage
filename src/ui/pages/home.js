@@ -100,8 +100,8 @@ function repositoryRow(repository) {
         "p",
         { class: "muted" },
         repository.stale
-          ? "It doesn't match what bootstrap set up. Last checked over 36 hours ago."
-          : "It doesn't match what bootstrap set up.",
+          ? "Guardian reports it failing. Last checked over 36 hours ago."
+          : "Guardian reports it failing.",
       ),
     ),
     h(
@@ -256,10 +256,11 @@ export function productCard(slug, product, needs) {
 }
 
 /**
- * The repositories that belong to no product, after the product cards: which have drifted from bootstrap.
+ * The repositories that belong to no product, after the product cards: which Guardian reports failing.
  * @param {import("../api.js").FailingRepository[]} failing
+ * @param {boolean} connected whether Engage can read Guardian's results
  */
-function repositoriesCard(failing) {
+function repositoriesCard(failing, connected) {
   return h(
     "li",
     null,
@@ -280,7 +281,11 @@ function repositoriesCard(failing) {
         h("h3", { class: "col-title" }, "Needs you"),
         failing.length
           ? h("ul", { class: "queue" }, failing.map(repositoryRow))
-          : h("p", { class: "quiet" }, "Every repository matches bootstrap."),
+          : h(
+              "p",
+              { class: "quiet" },
+              connected ? "Every repository passes Guardian's checks." : "Guardian isn't connected yet.",
+            ),
       ),
     ),
   );
@@ -354,7 +359,7 @@ export function homePage(container) {
                 "ul",
                 { class: "hub-cards", "aria-label": "Your products" },
                 products.map(({ slug, product, needs }) => productCard(slug, product, needs)),
-                repositoriesCard(unowned),
+                repositoriesCard(unowned, counts.guardianConnected !== false),
               ),
         );
       })

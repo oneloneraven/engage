@@ -73,10 +73,10 @@ test("cells and failing checks are named in words", () => {
   expect(checksFailing(3)).toBe("3 checks failing");
 });
 
-test("drifted repositories outside a product get their own sentence", () => {
+test("failing repositories outside a product get their own sentence", () => {
   expect(driftSummary([])).toBe("");
-  expect(driftSummary(["engage"])).toBe("engage has drifted from bootstrap.");
+  expect(driftSummary(["engage"])).toBe("engage is failing Guardian's checks.");
   expect(driftSummary(["engage", "project-bootstrap"])).toBe(
-    "engage and project-bootstrap have drifted from bootstrap.",
+    "engage and project-bootstrap are failing Guardian's checks.",
   );
 });
