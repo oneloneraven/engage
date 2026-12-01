@@ -562,7 +562,10 @@ describe("GET /api/products/:route", () => {
     const product = await (await call("GET", "/api/products/deaftly")).json();
     expect(product.slug).toBe("deaftly");
     expect(product.health).toMatchObject({ monitors: [] });
-    expect(product.usage.map((/** @type {any} */ m) => m.label)).toEqual(["Android downloads in the last 30 days"]);
+    expect(product.usage.map((/** @type {any} */ m) => m.label)).toEqual([
+      "Android downloads in the last 30 days",
+      "Website visits in the last 30 days",
+    ]);
     expect(product.gated.map((/** @type {any} */ g) => g.repo)).toEqual([
       "oneloneraven/deaftly",
       "oneloneraven/deaftly-website",

@@ -37,6 +37,7 @@ keeps only climb counts by status and discipline, storing nothing.
 | Web submitters' IP address and browser signals | Bot protection and rate limiting | Legitimate interests | Not stored by Engage; held by Cloudflare only as long as Turnstile and the rate limiter need | Cloudflare |
 | Blocked senders: an email address or domain | Keeping repeat spam out of the inbox | Legitimate interests | Kept indefinitely: there is no way to remove an entry yet | The owner |
 | Audit log: the owner's email, the action, the target's id and time | Accountability for every change | Legitimate interests | Kept indefinitely; never holds item content, and a deleted item leaves only its id | The owner |
+| Product signals: daily totals per product (active users, downloads, website visits) and each monitor's up or down state | Showing how each product is doing | Legitimate interests | Kept indefinitely; totals and states only, with no personal data | The owner |
 | Releases: the repository, environment, commit, run, the decision, the owner's email as the decider and an optional note | Gating deploys on the owner's approval | Legitimate interests | Kept indefinitely, like the audit log; holds no personal data about anyone but the owner | The owner |
 
 ## Gaps to settle
