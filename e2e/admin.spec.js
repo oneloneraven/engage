@@ -1316,7 +1316,7 @@ describe("product pages", () => {
 
   it("doesn't give other products Climbing Logbook's pages", async () => {
     await browser.url("/deaftly/climbs");
-    await expect($("h1.page-title")).toHaveText("Not found");
+    await expect($("h1.cs-title")).toHaveText("Not found");
   });
 });
 

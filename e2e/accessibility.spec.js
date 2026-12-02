@@ -29,7 +29,7 @@ const PAGES = [
   { name: "Health not set up", path: () => "/deaftly/health", ready: ".setup-state" },
   { name: "Climbs not set up", path: () => "/climbing-logbook/climbs", ready: ".setup-state" },
   { name: "Repositories", path: () => "/repositories", ready: ".run-line" },
-  { name: "Not found", path: () => "/no-such-page", ready: "h1.page-title" },
+  { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 
 async function violations() {

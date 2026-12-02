@@ -2,7 +2,6 @@
   --glow: rgb(184 74 0 / 8%);
   --control-radius: 12px;
   --row-radius: 14px;
-  --card-radius: 24px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -326,35 +325,6 @@ main:focus,
   }
 }
 
-.badge {
-  min-width: 1.5rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--ink);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  text-align: center;
-}
-
-.badge.attention {
-  background: var(--attention);
-  color: var(--on-attention);
-}
-
-main {
-  min-width: 0;
-  padding: 2rem clamp(1rem, 4vw, 3rem) 4rem;
-}
-
-.page {
-  max-width: 64rem;
-}
-
-.page > * + * {
-  margin-top: 2rem;
-}
-
 .home {
   display: flex;
   flex-direction: column;
@@ -419,22 +389,6 @@ main {
   font-size: var(--text-small);
 }
 
-.page-title {
-  font-family: var(--font-display);
-  font-size: 1.953rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-}
-
-.section-title {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  margin-bottom: 0.5rem;
-}
-
 .empty {
   color: var(--muted);
   padding: 1.5rem 0;
@@ -463,41 +417,6 @@ main {
 .grow {
   flex: 1;
   min-width: 0;
-}
-
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.625rem;
-}
-
-.counts a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0.5rem 1.125rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-  color: var(--text);
-  text-decoration: none;
-}
-
-.counts a:hover {
-  background: var(--raised);
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  height: 100%;
-  padding: 1.625rem;
-  background:
-    radial-gradient(26rem 14rem at 100% 0%, color-mix(in srgb, var(--product) 22%, transparent), transparent 70%),
-    var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--card-radius);
 }
 
 .quiet {

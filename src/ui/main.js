@@ -31,7 +31,7 @@ const router = createRouter({
   notFound: container => {
     document.title = "Not found – Engage";
     container.append(
-      h("h1", { class: "page-title" }, "Not found"),
+      h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Not found")),
       h(
         "p",
         { class: "empty" },
