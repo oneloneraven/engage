@@ -179,6 +179,14 @@ describe("reading releases", () => {
 });
 
 describe("the link to Coraxia", () => {
+  test("a listed waiting release carries its link too, and one with no attempt carries null", async () => {
+    const id = await seed({ runAttempt: 3 });
+    const listed = (await (await call("GET", "/api/releases?state=pending")).json()).releases;
+    expect(new URL(listed[0].approveUrl).searchParams.get("release")).toBe(id);
+    await baseEnv.DB.exec("UPDATE releases SET run_attempt = NULL");
+    expect((await (await call("GET", "/api/releases?state=pending")).json()).releases[0].approveUrl).toBeNull();
+  });
+
   test("a waiting release with an attempt links to Coraxia's page for exactly its run and attempt", async () => {
     const id = await seed({ runAttempt: 3 });
     stubGithub();

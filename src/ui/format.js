@@ -22,38 +22,14 @@ export function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** @typedef {{ replyOwed?: number, releasesWaiting?: number, healthFailing?: number, repositoriesFailing?: number }} Waiting */
-
-/** @param {Waiting} waiting */
-export function verdict({ replyOwed = 0, releasesWaiting = 0, healthFailing = 0, repositoriesFailing = 0 }) {
-  const total = replyOwed + releasesWaiting + healthFailing + repositoriesFailing;
-  if (total <= 0) return "All clear.";
-  return total === 1 ? "1 thing needs you." : `${total} things need you.`;
-}
-
-/** @param {string[]} parts */
-const listOf = parts => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
-
 /**
- * One sentence per hub: who needs you, then who's quiet. Empty when nothing needs you.
+ * Who needs you, most first, for the note under the Needs you figure.
  * @param {{ name: string, needs: number }[]} products
  */
-export function hubSummary(products) {
-  const busy = products.filter(product => product.needs > 0);
-  if (busy.length === 0) return "";
-  const quiet = products.filter(product => product.needs === 0);
-  const sentences = [`${listOf(busy.map(product => `${product.name} has ${product.needs}`))}.`];
-  if (quiet.length)
-    sentences.push(`${listOf(quiet.map(product => product.name))} ${quiet.length === 1 ? "is" : "are"} quiet.`);
-  return sentences.join(" ");
+export function splitText(products) {
+  const busy = products.filter(product => product.needs > 0).sort((a, b) => b.needs - a.needs);
+  return busy.length === 0 ? "Nothing waiting" : busy.map(product => `${product.name} ${product.needs}`).join(" · ");
 }
-
-/**
- * One sentence naming the repositories outside any product that Guardian reports failing. Empty when none are.
- * @param {string[]} names
- */
-export const driftSummary = names =>
-  names.length === 0 ? "" : `${listOf(names)} ${names.length === 1 ? "is" : "are"} failing Guardian's checks.`;
 
 const HEALTH_WORDS = {
   healthy: "Healthy",
@@ -91,6 +67,13 @@ export function waitedFor(iso, now = Date.now()) {
   const days = Math.floor(hours / 24);
   return days === 1 ? "1 day" : `${days} days`;
 }
+
+/**
+ * @param {string} iso
+ * @param {number} [now]
+ */
+export const agoText = (iso, now = Date.now()) =>
+  now - Date.parse(iso) < 60_000 ? "just now" : `${waitedFor(iso, now)} ago`;
 
 const TODAY = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",

@@ -400,7 +400,7 @@ function toolLinks(env) {
 /**
  * @param {ItemsEnv} env
  * @param {Date} [now]
- * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
+ * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, oldestReplyOwedAt: string | null, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
  */
 export async function counts(env, now = new Date()) {
   const [perProduct, owed, waiting, latest, signals, drift] = await Promise.all([
@@ -412,7 +412,9 @@ export async function counts(env, now = new Date()) {
       FROM products LEFT JOIN items ON items.product = products.slug
       GROUP BY products.slug, products.name, products.colour, products.route ORDER BY products.slug`,
     ).all(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE reply_owed_at IS NOT NULL AND junk = 0").first(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS n, MIN(reply_owed_at) AS oldest FROM items WHERE reply_owed_at IS NOT NULL AND junk = 0",
+    ).first(),
     env.DB.prepare("SELECT product, COUNT(*) AS n FROM releases WHERE state = 'pending' GROUP BY product").all(),
     env.DB.prepare(
       `SELECT product, id, ref, sha, environment, at FROM (
@@ -453,6 +455,9 @@ export async function counts(env, now = new Date()) {
     links: toolLinks(env),
     healthFailing: Object.values(signals).filter(s => ["failing", "degraded"].includes(s.health.status)).length,
     guardianConnected: drift.connected,
+    guardianStandard: drift.standard,
+    guardianRefreshedAt: drift.refreshedAt,
+    oldestReplyOwedAt: owed?.oldest == null ? null : String(owed.oldest),
     repositoriesFailing: drift.total,
     noProductRepositoriesFailing: drift.noProduct,
     byProduct,
