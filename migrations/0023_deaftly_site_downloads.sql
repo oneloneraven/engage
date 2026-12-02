@@ -1,0 +1,3 @@
+-- Deaftly counts downloads from deaftly.com in Analytics Engine; GitHub's count stays as a cross-check.
+UPDATE products SET engagement = '[{"source":"analytics-engine","metric":"site-downloads","label":"Downloads from deaftly.com in the last 30 days","dataset":"deaftly_downloads","primary":true},{"source":"web-visits","metric":"visits","label":"Website visits in the last 30 days","siteTag":"3e3c07946d22447ebbb71a4672c26f20"},{"source":"github-downloads","metric":"downloads","label":"All APK downloads from GitHub in the last 30 days","repo":"oneloneraven/deaftly","assetPattern":"\\.apk$"}]'
+WHERE slug = 'deaftly';
