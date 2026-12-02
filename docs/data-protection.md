@@ -17,8 +17,10 @@ personal data (ADR-0005 (in the vault)), so it
 isn't a processor.
 
 Engage reads Better Stack (monitor status and open incidents), Cloudflare Web
-Analytics (daily visits, with EU visitors excluded at the edge), Climbing
-Logbook's usage endpoint and GitHub Release download counts. It sends them no
+Analytics (daily visits, with EU visitors excluded at the edge), Workers
+Analytics Engine (daily counts a product's own Worker records, such as
+Deaftly's downloads), Climbing Logbook's usage endpoint and GitHub Release
+download counts. It sends them no
 personal data and stores only statuses and daily counts per product, which
 are aggregates kept indefinitely, so none of these is a processor for Engage.
 

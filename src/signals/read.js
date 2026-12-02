@@ -6,6 +6,7 @@ const USAGE_DAYS = 90;
 /** How each source's numbers add up: a flow sums over the window, a level is read as it stands, a total grows forever. */
 const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
   "web-visits": "flow",
+  "analytics-engine": "flow",
   "cl-usage": "level",
   "github-downloads": "total",
 });

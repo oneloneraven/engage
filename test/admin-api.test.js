@@ -576,8 +576,9 @@ describe("GET /api/products/:route", () => {
     expect(product.slug).toBe("deaftly");
     expect(product.health).toMatchObject({ monitors: [] });
     expect(product.usage.map((/** @type {any} */ m) => m.label)).toEqual([
-      "Android downloads in the last 30 days",
+      "Downloads from deaftly.com in the last 30 days",
       "Website visits in the last 30 days",
+      "All APK downloads from GitHub in the last 30 days",
     ]);
     expect(product.gated.map((/** @type {any} */ g) => g.repo)).toEqual([
       "oneloneraven/deaftly",

@@ -1,4 +1,5 @@
 import { log } from "../lib/log.js";
+import * as analyticsEngine from "./sources/analytics-engine.js";
 import * as clUsage from "./sources/cl-usage.js";
 import * as githubDownloads from "./sources/github-downloads.js";
 import * as webVisits from "./sources/web-visits.js";
@@ -12,12 +13,18 @@ const METRIC = /^[a-z0-9-]{1,40}$/;
  * @typedef {{ DB: import("../lib/db.js").Database, APP_ENV?: string, RELEASE_VERSION?: string }
  *   & import("./sources/web-visits.js").WebVisitsEnv
  *   & import("./sources/cl-usage.js").ClUsageEnv
- *   & import("./sources/github-downloads.js").DownloadsEnv} MetricsEnv
+ *   & import("./sources/github-downloads.js").DownloadsEnv
+ *   & import("./sources/analytics-engine.js").AnalyticsEngineEnv} MetricsEnv
  * @typedef {{ source: string, metric: string } & Record<string, unknown>} EngagementEntry
  */
 
 /** @type {Record<string, Source>} */
-const SOURCES = { "web-visits": webVisits, "cl-usage": clUsage, "github-downloads": githubDownloads };
+const SOURCES = {
+  "analytics-engine": analyticsEngine,
+  "web-visits": webVisits,
+  "cl-usage": clUsage,
+  "github-downloads": githubDownloads,
+};
 
 /** @param {Date} date */
 const dayOf = date => date.toISOString().slice(0, 10);
