@@ -10,7 +10,7 @@ import { sentenceFor } from "./errors.js";
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal | null, beta: BetaSignal | null }} Signals
  * @typedef {{ id: string, ref: string | null, sha: string, environment: string, at: string }} LatestRelease
  * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, releasesWaiting?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
- * @typedef {{ new: number, open: number, replyOwed: number, releasesWaiting: number, links?: { guardian?: string, coraxia?: string }, healthFailing?: number, guardianConnected?: boolean, repositoriesFailing?: number, noProductRepositoriesFailing?: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, ProductCounts> }} Counts
+ * @typedef {{ new: number, open: number, replyOwed: number, releasesWaiting: number, links?: { guardian?: string, coraxia?: string }, healthFailing?: number, guardianConnected?: boolean, guardianStandard?: string | null, guardianRefreshedAt?: string | null, oldestReplyOwedAt?: string | null, repositoriesFailing?: number, noProductRepositoriesFailing?: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, ProductCounts> }} Counts
  */
 
 class ApiError extends Error {
@@ -119,7 +119,7 @@ export const approveTestimonial = testimonialId =>
 export const withdrawTestimonial = testimonialId =>
   request("POST", `/api/testimonials/${encodeURIComponent(testimonialId)}/withdraw`);
 
-/** @typedef {import("../releases/store.js").Release} Release */
+/** @typedef {import("../releases/store.js").Release & { approveUrl?: string | null }} Release */
 /** @typedef {{ release: Release, approveUrl: string | null, pulls: { number: number, title: string, url: string }[], checks: { conclusion: "success" | "failure" | "pending" | "unknown", url: string | null } }} ReleaseDetail */
 
 /**

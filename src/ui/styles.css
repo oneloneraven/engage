@@ -448,61 +448,67 @@ main {
   margin-top: 2rem;
 }
 
-.verdict {
-  font-family: var(--font-display);
-  font-size: clamp(3rem, 7vw, 6.5rem);
-  font-weight: 750;
-  letter-spacing: -0.035em;
-  line-height: 1.12;
-}
-
-.verdict-text {
-  padding-bottom: 0.18em;
-  background-image: var(--fire);
-  background-repeat: no-repeat;
-  background-position: left bottom;
-  background-size: 100% 0.06em;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.verdict-text.sweep {
-  animation: sweep 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes sweep {
-  from {
-    background-size: 0 0.06em;
-  }
-}
-
 .home {
-  max-width: 74rem;
-}
-
-.home > * + * {
-  margin-top: 3rem;
-}
-
-.home-top {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--step-5);
+  min-width: 0;
+}
+
+.product-cell {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 8px;
+  font-weight: 600;
 }
 
-.home-top .muted {
-  font-size: 1rem;
+.product-cell a {
+  color: var(--text);
 }
 
-.hero > * + * {
-  margin-top: 1.25rem;
+.cs-table .what a,
+.cs-table .what span {
+  color: var(--text);
+  font-weight: 600;
 }
 
-.summary {
-  font-size: 1.25rem;
+.cs-table .muted {
   color: var(--muted);
+}
+
+.cs-table .quiet {
+  padding: var(--step-4) var(--step-3);
+  white-space: normal;
+}
+
+.row-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.cell-note {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.cs-table .cell-note {
+  max-width: 260px;
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.cs-table .sparkline {
+  width: 72px;
+  height: 18px;
+}
+
+.cs-table .beta-badge {
+  min-height: 22px;
+  padding: 0 var(--step-2);
+  font-size: var(--text-small);
 }
 
 .queue {

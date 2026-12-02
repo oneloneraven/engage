@@ -252,7 +252,7 @@ async function releasesList({ env, url }) {
     state: /** @type {import("../releases/store.js").ReleaseState | undefined} */ (state),
     product,
   });
-  return json({ releases });
+  return json({ releases: releases.map(release => ({ ...release, approveUrl: approvalLink(env, release) })) });
 }
 
 /** @param {RouteContext} context */

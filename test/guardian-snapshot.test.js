@@ -203,6 +203,34 @@ test("counts say Guardian isn't connected, and count no failures, until it is", 
   expect(result.noProductRepositoriesFailing).toEqual([]);
 });
 
+test("counts carry the standard and when Guardian's results were read, and nothing until it is connected", async () => {
+  answer();
+  await refreshGuardian(connected(), NOW);
+  const result = await counts(connected(), NOW);
+  expect(result.guardianStandard).toBe("v1.18.0");
+  expect(result.guardianRefreshedAt).toBe(NOW.toISOString());
+  const bare = await counts(makeEnv(), NOW);
+  expect(bare.guardianStandard).toBeNull();
+  expect(bare.guardianRefreshedAt).toBeNull();
+});
+
+test("counts carry when the oldest reply was first owed, or null when none is", async () => {
+  await baseEnv.DB.exec("DELETE FROM items");
+  expect((await counts(connected(), NOW)).oldestReplyOwedAt).toBeNull();
+  for (const [id, at, junk] of [
+    ["o1", "2026-11-25T09:00:00.000Z", 0],
+    ["o2", "2026-11-23T09:00:00.000Z", 0],
+    ["o3", "2026-11-20T09:00:00.000Z", 1],
+  ])
+    await baseEnv.DB.prepare(
+      "INSERT INTO items (id, product, kind, source, reply_owed_at, junk, created_at, last_activity_at) VALUES (?, 'cl', 'feedback', 'web', ?, ?, ?, ?)",
+    )
+      .bind(id, at, junk, at, at)
+      .run();
+  expect((await counts(connected(), NOW)).oldestReplyOwedAt).toBe("2026-11-23T09:00:00.000Z");
+  await baseEnv.DB.exec("DELETE FROM items");
+});
+
 const adminEnv = (/** @type {Record<string, unknown>} */ over = {}) =>
   makeEnv({
     APP_ENV: "e2e",

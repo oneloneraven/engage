@@ -1,38 +1,23 @@
 import { expect, test } from "vitest";
-import {
-  betaText,
-  cellWord,
-  driftSummary,
-  changeText,
-  checksFailing,
-  healthWord,
-  hubSummary,
-  verdict,
-} from "../src/ui/format.js";
+import { betaText, cellWord, agoText, changeText, checksFailing, healthWord, splitText } from "../src/ui/format.js";
 
-test("unhealthy products count towards the verdict", () => {
-  expect(verdict({ healthFailing: 1 })).toBe("1 thing needs you.");
-  expect(verdict({ healthFailing: 1, replyOwed: 1, releasesWaiting: 1 })).toBe("3 things need you.");
-  expect(verdict({})).toBe("All clear.");
+test("the split says who needs you, most first", () => {
+  expect(
+    splitText([
+      { name: "Deaftly", needs: 1 },
+      { name: "Climbing Logbook", needs: 3 },
+      { name: "Beyond Borders", needs: 0 },
+    ]),
+  ).toBe("Climbing Logbook 3 · Deaftly 1");
+  expect(splitText([{ name: "Deaftly", needs: 0 }])).toBe("Nothing waiting");
+  expect(splitText([])).toBe("Nothing waiting");
 });
 
-test("the hub summary says who needs you, then who's quiet", () => {
-  expect(
-    hubSummary([
-      { name: "Climbing Logbook", needs: 3 },
-      { name: "Deaftly", needs: 1 },
-      { name: "Beyond Borders", needs: 0 },
-    ]),
-  ).toBe("Climbing Logbook has 3 and Deaftly has 1. Beyond Borders is quiet.");
-  expect(hubSummary([{ name: "Climbing Logbook", needs: 2 }])).toBe("Climbing Logbook has 2.");
-  expect(
-    hubSummary([
-      { name: "Climbing Logbook", needs: 1 },
-      { name: "Deaftly", needs: 0 },
-      { name: "Beyond Borders", needs: 0 },
-    ]),
-  ).toBe("Climbing Logbook has 1. Deaftly and Beyond Borders are quiet.");
-  expect(hubSummary([{ name: "Deaftly", needs: 0 }])).toBe("");
+test("how long ago, in the largest whole unit", () => {
+  const now = Date.parse("2026-12-02T12:00:00Z");
+  expect(agoText("2026-12-02T11:59:40Z", now)).toBe("just now");
+  expect(agoText("2026-12-02T11:56:00Z", now)).toBe("4 minutes ago");
+  expect(agoText("2026-11-29T12:00:00Z", now)).toBe("3 days ago");
 });
 
 test("health words", () => {
@@ -60,23 +45,10 @@ test("the beta badge says how far ahead beta is", () => {
   );
 });
 
-test("failing repositories count towards the verdict, once each", () => {
-  expect(verdict({ repositoriesFailing: 2 })).toBe("2 things need you.");
-  expect(verdict({ repositoriesFailing: 1, replyOwed: 1 })).toBe("2 things need you.");
-});
-
 test("cells and failing checks are named in words", () => {
   expect(cellWord("n/a")).toBe("Doesn't apply");
   expect(cellWord("fail")).toBe("Fail");
   expect(cellWord("other")).toBe("Unknown");
   expect(checksFailing(1)).toBe("1 check failing");
   expect(checksFailing(3)).toBe("3 checks failing");
-});
-
-test("failing repositories outside a product get their own sentence", () => {
-  expect(driftSummary([])).toBe("");
-  expect(driftSummary(["engage"])).toBe("engage is failing Guardian's checks.");
-  expect(driftSummary(["engage", "project-bootstrap"])).toBe(
-    "engage and project-bootstrap are failing Guardian's checks.",
-  );
 });

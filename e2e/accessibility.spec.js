@@ -7,7 +7,7 @@ const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
 const PAGES = [
-  { name: "Home", path: () => "/", ready: "h1.verdict" },
+  { name: "Home", path: () => "/", ready: "#products-title" },
   { name: "Product overview", path: () => "/climbing-logbook", ready: ".hub-card" },
   { name: "Core Suite overview", path: () => "/core", ready: ".hub-card" },
   { name: "Core Suite releases", path: () => "/core/releases", ready: "#waiting-title" },
@@ -78,6 +78,88 @@ for (const colorScheme of ["light", "dark"])
           expect(await violations()).toEqual([]);
           await browser.mockRestoreAll();
         });
+
+      it("Home with every kind of row waiting has no WCAG 2.2 AA violations", async () => {
+        const now = Date.now();
+        const signals = {
+          health: {
+            status: "failing",
+            reason: "The app is down",
+            link: "https://uptime.example/1",
+            checkedAt: new Date(now).toISOString(),
+          },
+          engagement: {
+            label: "Visits",
+            value: 12,
+            series: [
+              { day: "a", value: 1 },
+              { day: "b", value: 3 },
+            ],
+            change: -4,
+          },
+          beta: { version: "v2", production: "v1", since: new Date(now - 9 * 86_400_000).toISOString(), amber: true },
+        };
+        const counts = await browser.mock(api("/api/counts"));
+        await counts.respond({
+          new: 1,
+          open: 1,
+          replyOwed: 1,
+          releasesWaiting: 1,
+          guardianConnected: true,
+          guardianStandard: "v1.18.0",
+          guardianRefreshedAt: new Date(now).toISOString(),
+          oldestReplyOwedAt: new Date(now - 3_600_000).toISOString(),
+          repositoriesFailing: 2,
+          noProductRepositoriesFailing: [{ repo: "oneloneraven/engage", name: "engage", failing: 2, stale: true }],
+          byProduct: {
+            cl: {
+              name: "Climbing Logbook",
+              route: "climbing-logbook",
+              colour: "gold",
+              new: 1,
+              open: 1,
+              replyOwed: 1,
+              releasesWaiting: 1,
+              signals,
+              repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: false }],
+            },
+          },
+        });
+        const items = await browser.mock(api("/api/items*"));
+        await items.respond({
+          items: [
+            {
+              id: "i1",
+              product: "cl",
+              kind: "feedback",
+              subject: "x".repeat(60),
+              contactName: null,
+              replyOwedAt: new Date(now - 3_600_000).toISOString(),
+            },
+          ],
+          next: null,
+        });
+        const releases = await browser.mock(api("/api/releases*"));
+        await releases.respond({
+          releases: [
+            {
+              id: "r1",
+              product: "cl",
+              repo: "oneloneraven/cl",
+              ref: "v2",
+              sha: "abcdef1234",
+              environment: "production",
+              state: "pending",
+              createdAt: new Date(now - 3_600_000).toISOString(),
+              approveUrl: "https://coraxia.example/approve",
+            },
+          ],
+        });
+        await browser.url("/");
+        await $("tr[data-kind=release]").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
 
       it("the release page recorded before approvals moved to Coraxia has no WCAG 2.2 AA violations", async () => {
         const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
