@@ -23,7 +23,7 @@ function notFound(container) {
   document.title = "Not found – Engage";
   replace(
     container,
-    h("h1", { class: "page-title" }, "Not found"),
+    h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Not found")),
     h("p", { class: "empty" }, "That page doesn't exist. ", h("a", { href: "/", "data-link": "" }, "Go to Home"), "."),
   );
 }
