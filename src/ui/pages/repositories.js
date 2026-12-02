@@ -1,8 +1,17 @@
 import { getCounts, getRepositories } from "../api.js";
+import { fact, panel } from "../components.js";
 import { failure, h, loading, replace } from "../dom.js";
 import { cellWord, checksFailing, formatTime } from "../format.js";
 
 const MARKS = { pass: "✓", fail: "✕", unknown: "?", skipped: "↷", "n/a": "–" };
+const STATE_CLASS = { fail: " cs-fail", unknown: " cs-unknown", "n/a": " cs-na", skipped: " cs-na" };
+const LEGEND = [
+  ["pass", "Pass"],
+  ["fail", "Fail"],
+  ["unknown", "Unknown"],
+  ["n/a", "Doesn't apply"],
+  ["skipped", "Skipped"],
+];
 const READ_ERRORS = {
   "not-configured": "Guardian isn't connected",
   unreachable: "Engage couldn't reach Guardian",
@@ -16,6 +25,9 @@ const READ_ERRORS = {
  * @param {string} text
  */
 const withCode = text => text.split("`").map((part, n) => (n % 2 ? h("code", null, part) : part));
+
+/** @param {string} status */
+const stateClass = status => STATE_CLASS[/** @type {keyof typeof STATE_CLASS} */ (status)] ?? "";
 
 /** @param {string} status */
 const markOf = status => MARKS[/** @type {keyof typeof MARKS} */ (status)] ?? "?";
@@ -45,19 +57,24 @@ function statusLine({ refreshedAt, standard, stale, lastError }) {
 }
 
 /**
- * Every repository against Guardian's checks: a grid on wide screens, a card per repository on narrow ones.
+ * Every repository against Guardian's checks: a grid with the selected result beside it on wide screens, a card per repository on narrow ones.
  * @param {HTMLElement} container
  * @returns {import("../router.js").Page}
  */
 export function repositoriesPage(container) {
   document.title = "Repositories – Engage";
-  const body = h("div", null, loading());
+  const body = h("div", { class: "repositories-body" }, loading());
+  const context = h("span", { class: "cs-context" });
   container.append(
     h(
       "div",
-      { class: "page repositories" },
-      h("h1", { class: "page-title" }, "Repositories"),
-      h("p", null, "Each repository against the checks Guardian runs. Engage only shows them; Guardian watches."),
+      { class: "repositories" },
+      h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Repositories"), context),
+      h(
+        "p",
+        { class: "muted" },
+        "Each repository against the checks Guardian runs. Engage only shows them; Guardian watches.",
+      ),
       body,
     ),
   );
@@ -68,8 +85,16 @@ export function repositoriesPage(container) {
       if (!alive) return;
       const productName = (/** @type {string | null} */ slug) =>
         slug === null ? "No product" : (counts.byProduct[slug]?.name ?? slug);
-      const detail = h("div", { class: "cell-detail", "aria-live": "polite" });
+      const productColour = (/** @type {string | null} */ slug) =>
+        slug === null ? null : counts.byProduct[slug]?.colour;
       const { checks, repositories } = guardian;
+      const side = h(
+        "aside",
+        { class: "cs-side", "aria-label": "Selected result", "aria-live": "polite" },
+        h("p", { class: "muted" }, "Choose a result to see why it has that state."),
+      );
+      /** @type {HTMLButtonElement | null} */
+      let selected = null;
 
       /** @type {(string | null)[]} */
       const groups = [];
@@ -83,30 +108,41 @@ export function repositoriesPage(container) {
         const cell = repository.cells[check.id] ?? { status: "unknown", reason: "Not checked yet", link: null };
         const button = h(
           "button",
-          { type: "button", class: "cell", "data-status": cell.status },
-          h("span", { class: "mark", "aria-hidden": "true" }, markOf(cell.status)),
-          h("span", { class: "cell-word" }, cellWord(cell.status)),
-          h("span", { class: "visually-hidden" }, `: ${check.title}, ${repository.name}`),
+          {
+            type: "button",
+            class: `cs-check${stateClass(cell.status)}`,
+            "data-status": cell.status,
+            "aria-label": `${repository.name}, ${check.title}: ${cellWord(cell.status)}`,
+            "aria-pressed": "false",
+          },
+          markOf(cell.status),
         );
         button.addEventListener("click", () => {
+          selected?.setAttribute("aria-pressed", "false");
+          button.setAttribute("aria-pressed", "true");
+          selected = button;
           replace(
-            detail,
-            h("h2", { class: "section-title", tabindex: "-1" }, `${repository.name}: ${check.title}`),
+            side,
+            h("h2", { class: "cs-heading", tabindex: "-1" }, `${repository.name}: ${check.title}`),
+            cell.reason && h("p", null, withCode(cell.reason)),
             h(
-              "p",
-              null,
-              h("strong", null, cellWord(cell.status)),
-              cell.reason ? [". ", ...withCode(cell.reason)] : ".",
+              "dl",
+              { class: "cs-kv" },
+              fact("State", `${markOf(cell.status)} ${cellWord(cell.status)}`),
+              fact("Checked", formatTime(repository.checkedAt)),
             ),
             cell.link &&
               h(
-                "p",
+                "div",
                 null,
-                h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Where to fix it"),
+                h(
+                  "a",
+                  { class: "cs-button cs-small", href: cell.link, target: "_blank", rel: "noopener noreferrer" },
+                  "Where to fix it",
+                ),
               ),
-            h("p", { class: "muted" }, `Checked ${formatTime(repository.checkedAt)}.`),
           );
-          /** @type {HTMLElement | null} */ (detail.querySelector("h2"))?.focus();
+          /** @type {HTMLElement | null} */ (side.querySelector("h2"))?.focus();
         });
         return button;
       }
@@ -123,57 +159,68 @@ export function repositoriesPage(container) {
         return;
       }
 
-      const table = h(
-        "div",
-        { class: "grid-scroll" },
+      const failing = repositories.filter(r => r.failing > 0).length;
+      context.textContent = `${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"} · ${failing} failing`;
+
+      const grid = h(
+        "table",
+        { class: "cs-table check-grid" },
         h(
-          "table",
-          { class: "conformance-grid" },
-          h("caption", { class: "visually-hidden" }, "Each repository against Guardian's checks"),
+          "thead",
+          null,
           h(
-            "thead",
+            "tr",
+            null,
+            h("th", { scope: "col" }, "Repository"),
+            checks.map(check => h("th", { scope: "col" }, check.title)),
+          ),
+        ),
+        groups.map(group =>
+          h(
+            "tbody",
             null,
             h(
               "tr",
-              null,
-              h("th", { scope: "col" }, "Repository"),
-              checks.map(check => h("th", { scope: "col" }, check.title)),
-            ),
-          ),
-          groups.map(group =>
-            h(
-              "tbody",
-              null,
+              { class: "group" },
               h(
-                "tr",
-                { class: "group" },
-                h("th", { scope: "colgroup", colspan: String(checks.length + 1) }, productName(group)),
-              ),
-              repositories
-                .filter(r => r.product === group)
-                .map(repository =>
-                  h(
-                    "tr",
-                    { id: repository.repo, "data-failing": String(repository.failing) },
-                    h(
-                      "th",
-                      { scope: "row" },
-                      repository.url
-                        ? h(
-                            "a",
-                            { href: repository.url, target: "_blank", rel: "noopener noreferrer" },
-                            repository.name,
-                          )
-                        : repository.name,
-                      repository.failing > 0 && h("span", { class: "row-note" }, checksFailing(repository.failing)),
-                      repository.stale &&
-                        h("span", { class: "row-note" }, `Last checked ${formatTime(repository.checkedAt)}`),
-                    ),
-                    checks.map(check => h("td", null, cellButton(repository, check))),
-                  ),
+                "th",
+                { scope: "colgroup", colspan: String(checks.length + 1) },
+                h(
+                  "span",
+                  { class: "product-cell" },
+                  h("span", { class: "cs-swatch", "data-colour": productColour(group) ?? "", "aria-hidden": "true" }),
+                  productName(group),
                 ),
+              ),
             ),
+            repositories
+              .filter(r => r.product === group)
+              .map(repository =>
+                h(
+                  "tr",
+                  { id: repository.repo, "data-failing": String(repository.failing) },
+                  h(
+                    "th",
+                    { scope: "row", class: "cs-truncate", title: repository.name },
+                    repository.url
+                      ? h("a", { href: repository.url, target: "_blank", rel: "noopener noreferrer" }, repository.name)
+                      : repository.name,
+                    repository.failing > 0 && h("span", { class: "row-note" }, checksFailing(repository.failing)),
+                    repository.stale &&
+                      h("span", { class: "row-note" }, `Last checked ${formatTime(repository.checkedAt)}`),
+                  ),
+                  checks.map(check => h("td", null, cellButton(repository, check))),
+                ),
+              ),
           ),
+        ),
+      );
+
+      const legend = h(
+        "ul",
+        { class: "cs-legend", "aria-label": "Key" },
+        LEGEND.map(([status, word]) =>
+          h("li", { class: status === "fail" ? "cs-fail" : null }, `${markOf(status)} ${word}`),
         ),
       );
 
@@ -186,10 +233,10 @@ export function repositoriesPage(container) {
           );
           return h(
             "li",
-            { class: "card", "data-repo": repository.repo },
+            { "data-repo": repository.repo },
             h(
               "h2",
-              { class: "repo-card-title" },
+              { class: "cs-heading" },
               repository.name,
               h("span", { class: "muted" }, ` ${productName(repository.product)}`),
             ),
@@ -223,7 +270,17 @@ export function repositoriesPage(container) {
         }),
       );
 
-      replace(body, statusLine(guardian), table, detail, cards);
+      replace(
+        body,
+        statusLine(guardian),
+        h(
+          "div",
+          { class: "cs-split" },
+          panel("checks-title", "Checks", [h("div", { class: "cs-scroll" }, grid), legend], { scroll: false }),
+          side,
+        ),
+        cards,
+      );
       const target = decodeURIComponent(location.hash.slice(1));
       if (target) document.getElementById(target)?.scrollIntoView({ block: "center" });
     })

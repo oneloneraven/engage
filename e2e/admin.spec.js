@@ -1069,29 +1069,106 @@ describe("repositories", () => {
     ],
   };
 
-  it("lists every repository against each check, with a word in every cell", async () => {
+  const LONG_NAME = "a-repository-with-a-name-that-keeps-going-well-past-the-column";
+  const GROUPED = {
+    ...FAILING,
+    repositories: [
+      ...FAILING.repositories,
+      {
+        repo: `oneloneraven/${LONG_NAME}`,
+        name: LONG_NAME,
+        url: null,
+        product: null,
+        checkedAt: "2026-11-24T03:20:00.000Z",
+        stale: true,
+        failing: 0,
+        cells: {
+          ruleset: { status: "pass", reason: "", link: null },
+          labels: { status: "unknown", reason: "Not checked yet", link: null },
+        },
+      },
+    ],
+  };
+
+  it("lists every repository against each check as a button with its state in the name", async () => {
+    await browser.setViewport({ width: 1280, height: 900 });
     await browser.url("/repositories");
     await expect($('a[href="/repositories"][aria-current="page"]')).toBeExisting();
+    await expect($("h1.cs-title")).toHaveText("Repositories");
     const row = $('tr[id="oneloneraven/engage"]');
     await row.waitForExist();
-    const words = await row.$$(".cell .cell-word").map(cell => cell.getText());
-    expect(words).toEqual(["Pass", "Pass"]);
+    const names = await row.$$("button.cs-check").map(cell => cell.getAttribute("aria-label"));
+    expect(names).toEqual(["engage, Default branch ruleset: Pass", "engage, Labels: Pass"]);
+    await expect($(".cs-legend")).toHaveText(expect.stringContaining("Doesn't apply"));
     await expect($(".run-line")).toHaveText(expect.stringContaining("against standard v1.18.0."));
   });
 
-  it("opens a failing cell's reason and where to fix it", async () => {
+  it("opens a failing cell's reason and where to fix it beside the grid", async () => {
+    await browser.setViewport({ width: 1280, height: 900 });
     await browser.mock(api("/api/repositories")).then(mock => mock.respond(FAILING));
     await browser.url("/repositories");
-    await $('tr[id="oneloneraven/climbing-logbook"] .cell[data-status="fail"]').click();
-    await expect($(".cell-detail h2")).toHaveText("climbing-logbook: Default branch ruleset");
-    await expect($(".cell-detail code")).toHaveText("e2e");
-    await expect($(".cell-detail a")).toHaveAttribute(
+    const failing = $('tr[id="oneloneraven/climbing-logbook"] button.cs-check.cs-fail');
+    await failing.click();
+    await expect(failing).toHaveAttribute("aria-pressed", "true");
+    await expect($(".cs-split > .cs-side h2")).toHaveText("climbing-logbook: Default branch ruleset");
+    await expect($(".cs-side code")).toHaveText("e2e");
+    await expect($(".cs-side a")).toHaveAttribute(
       "href",
       "https://github.com/oneloneraven/climbing-logbook/settings/rules",
     );
-    await expect($('tr[id="oneloneraven/climbing-logbook"] .cell[data-status="n/a"] .cell-word')).toHaveText(
-      "Doesn't apply",
+    await expect($(".cs-side")).toHaveText(expect.stringContaining("Checked"));
+    const inapplicable = $('tr[id="oneloneraven/climbing-logbook"] button.cs-check.cs-na');
+    await expect(inapplicable).toHaveAttribute("aria-label", "climbing-logbook, Labels: Doesn't apply");
+    await inapplicable.click();
+    await expect($(".cs-side")).toHaveText(expect.stringContaining("Doesn't apply"));
+    await expect(failing).toHaveAttribute("aria-pressed", "false");
+    const places = await browser.execute(() => {
+      const grid = document.querySelector(".cs-split > :first-child")?.getBoundingClientRect();
+      const side = document.querySelector(".cs-split > .cs-side")?.getBoundingClientRect();
+      return { gridRight: grid?.right ?? 0, sideLeft: side?.left ?? 0 };
+    });
+    expect(places.sideLeft).toBeGreaterThanOrEqual(places.gridRight);
+    await browser.mockRestoreAll();
+  });
+
+  it("groups by product, says when a repository is stale, and truncates a long name", async () => {
+    await browser.setViewport({ width: 1280, height: 900 });
+    await browser.mock(api("/api/repositories")).then(mock => mock.respond(GROUPED));
+    await browser.url("/repositories");
+    const long = $(`tr[id="oneloneraven/${LONG_NAME}"]`);
+    await long.waitForExist();
+    const groups = await $$(".check-grid tr.group th").map(th => th.getText());
+    expect(groups).toEqual(["Climbing Logbook", "No product"]);
+    await expect(long.$("th")).toHaveText(expect.stringContaining("Last checked"));
+    await expect(long.$("button.cs-check.cs-unknown")).toHaveAttribute("aria-label", `${LONG_NAME}, Labels: Unknown`);
+    const clipped = await browser.execute(id => {
+      const cell = document.getElementById(id)?.querySelector("th");
+      return cell ? cell.scrollWidth > cell.clientWidth : false;
+    }, `oneloneraven/${LONG_NAME}`);
+    expect(clipped).toBe(true);
+    await expect($('tr[id="oneloneraven/climbing-logbook"] th a')).toHaveAttribute(
+      "href",
+      "https://github.com/oneloneraven/climbing-logbook",
     );
+    await browser.mockRestoreAll();
+  });
+
+  it("at 375px swaps the grid for a card per repository, without scrolling sideways", async () => {
+    await browser.setViewport({ width: 375, height: 812 });
+    await browser.mock(api("/api/repositories")).then(mock => mock.respond(GROUPED));
+    await browser.url("/repositories");
+    await $(".repo-cards > li:first-child").waitForExist();
+    await expect($(".cs-split")).not.toBeDisplayed();
+    expect((await $$(".repo-cards > li")).length).toBe(2);
+    const card = $('.repo-cards > li[data-repo="oneloneraven/climbing-logbook"]');
+    await expect(card).toHaveText(expect.stringContaining("Default branch ruleset: Fail."));
+    await expect(card.$("a=Where to fix it")).toHaveAttribute(
+      "href",
+      "https://github.com/oneloneraven/climbing-logbook/settings/rules",
+    );
+    const overflow = await browser.execute(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(overflow).toBe(false);
+    await browser.setViewport({ width: 1280, height: 900 });
     await browser.mockRestoreAll();
   });
 
