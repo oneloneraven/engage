@@ -62,7 +62,7 @@ import { readSignals } from "../signals/read.js";
 
 /** @typedef {{ read?: boolean, starred?: boolean, archived?: boolean, junk?: boolean, replyOwed?: false }} FlagChange */
 
-/** @typedef {{ DB: import("../lib/db.js").Database }} ItemsEnv */
+/** @typedef {{ DB: import("../lib/db.js").Database, GUARDIAN_ADMIN_URL?: string, CORAXIA_URL?: string }} ItemsEnv */
 /** @typedef {ItemsEnv & { ATTACHMENTS: { delete: (key: string) => Promise<unknown> } }} DeleteEnv */
 /** @typedef {ItemsEnv & { ATTACHMENTS: { delete: (keys: string[]) => Promise<unknown> } }} BulkDeleteEnv */
 
@@ -389,8 +389,18 @@ const latestOf = row =>
 
 /**
  * @param {ItemsEnv} env
+ * @returns {{ guardian?: string, coraxia?: string }}
+ */
+function toolLinks(env) {
+  const guardian = env.GUARDIAN_ADMIN_URL?.trim();
+  const coraxia = env.CORAXIA_URL?.trim();
+  return { ...(guardian && { guardian }), ...(coraxia && { coraxia }) };
+}
+
+/**
+ * @param {ItemsEnv} env
  * @param {Date} [now]
- * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, healthFailing: number, guardianConnected: boolean, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
+ * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
  */
 export async function counts(env, now = new Date()) {
   const [perProduct, owed, waiting, latest, signals, drift] = await Promise.all([
@@ -403,7 +413,7 @@ export async function counts(env, now = new Date()) {
       GROUP BY products.slug, products.name, products.colour, products.route ORDER BY products.slug`,
     ).all(),
     env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE reply_owed_at IS NOT NULL AND junk = 0").first(),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM releases WHERE state = 'pending'").first(),
+    env.DB.prepare("SELECT product, COUNT(*) AS n FROM releases WHERE state = 'pending' GROUP BY product").all(),
     env.DB.prepare(
       `SELECT product, id, ref, sha, environment, at FROM (
         SELECT product, id, ref, sha, environment, decided_at AS at,
@@ -414,7 +424,7 @@ export async function counts(env, now = new Date()) {
     readSignals(env, now),
     failingRepositories(env, now),
   ]);
-  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
+  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
   const byProduct = {};
   let totalNew = 0;
   let totalOpen = 0;
@@ -426,6 +436,7 @@ export async function counts(env, now = new Date()) {
       new: Number(row.new_count),
       open: Number(row.open_count),
       replyOwed: Number(row.owed_count),
+      releasesWaiting: Number(waiting.results.find(release => release.product === row.slug)?.n ?? 0),
       latestRelease: latestOf(latest.results.find(release => release.product === row.slug)),
       repositoriesFailing: drift.byProduct[String(row.slug)] ?? [],
       signals: signals[String(row.slug)] ?? null,
@@ -438,7 +449,8 @@ export async function counts(env, now = new Date()) {
     new: totalNew,
     open: totalOpen,
     replyOwed: Number(owed?.n ?? 0),
-    releasesWaiting: Number(waiting?.n ?? 0),
+    releasesWaiting: waiting.results.reduce((total, release) => total + Number(release.n), 0),
+    links: toolLinks(env),
     healthFailing: Object.values(signals).filter(s => ["failing", "degraded"].includes(s.health.status)).length,
     guardianConnected: drift.connected,
     repositoriesFailing: drift.total,

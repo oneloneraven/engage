@@ -48,6 +48,7 @@ import { refreshVersions } from "./signals/versions.js";
  *   ACCESS_RELEASES_AUD?: string,
  *   RELEASES_CLIENT_ID?: string,
  *   CORAXIA_URL?: string,
+ *   GUARDIAN_ADMIN_URL?: string,
  *   CORAXIA_CLIENT_ID?: string,
  *   CORAXIA_CLIENT_SECRET?: string,
  *   GUARDIAN_RESULTS_URL?: string,

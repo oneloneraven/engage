@@ -125,7 +125,10 @@ describe("reading releases", () => {
     expect(listed.releases[0]).toMatchObject({ repo: REPO, productName: "Climbing Logbook", state: "pending" });
     expect((await (await call("GET", "/api/releases?state=approved")).json()).releases).toEqual([]);
     expect((await call("GET", "/api/releases?state=bogus")).status).toBe(400);
-    expect((await (await call("GET", "/api/counts")).json()).releasesWaiting).toBe(1);
+    const counts = await (await call("GET", "/api/counts")).json();
+    expect(counts.releasesWaiting).toBe(1);
+    expect(counts.byProduct.cl.releasesWaiting).toBe(1);
+    expect(counts.byProduct.deaftly.releasesWaiting).toBe(0);
   });
 
   test("filters by product, and each product's latest release out is in the counts", async () => {

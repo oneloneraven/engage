@@ -1,103 +1,211 @@
 import { getCounts } from "./api.js";
 import { h, icon, replace } from "./dom.js";
+import { markSprite } from "./mark.js";
+import { navigate } from "./router.js";
 
 const SEARCH_ICON = ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "m20 20-3.5-3.5"];
-
-/** @type {{ slug: string, route: string, name: string, colour: string }[]} */
-let products = [];
+const MENU_ICON = ["M4 7h16", "M4 12h16", "M4 17h16"];
+const UNHEALTHY = ["failing", "degraded"];
 
 /**
- * Builds the page frame, a full-width top bar over the page, and returns the element the router renders
- * into.
- * @returns {{ main: HTMLElement, highlight: (path: string) => void }}
+ * @typedef {{ slug: string, route: string, name: string, colour: string, needs: number }} NavProduct
+ * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: number, repositories: number } }} ShellState
  */
-export function mountShell() {
-  const app = /** @type {HTMLElement} */ (document.getElementById("app"));
-  const switcher = h("div", { class: "switcher-slot" });
-  const repositories = h("a", { class: "bar-link", href: "/repositories", "data-link": "" }, "Repositories");
-  const main = h("main", { id: "main", tabindex: "-1" });
-  app.append(
-    h("a", { class: "skip", href: "#main" }, "Skip to content"),
+
+/** @type {ShellState} */
+const EMPTY = { links: {}, products: [], counts: { home: 0, repositories: 0 } };
+
+/**
+ * @param {import("./api.js").Counts} counts
+ * @returns {ShellState}
+ */
+export function stateFrom(counts) {
+  const products = Object.entries(counts.byProduct).map(([slug, product]) => ({
+    slug,
+    route: product.route ?? slug,
+    name: product.name,
+    colour: product.colour ?? "",
+    needs:
+      (UNHEALTHY.includes(product.signals?.health.status ?? "") ? 1 : 0) +
+      (product.releasesWaiting ?? 0) +
+      product.replyOwed +
+      (product.repositoriesFailing?.length ?? 0),
+  }));
+  return {
+    links: counts.links ?? {},
+    products,
+    counts: {
+      home:
+        products.reduce((total, product) => total + product.needs, 0) +
+        (counts.noProductRepositoriesFailing?.length ?? 0),
+      repositories: counts.repositoriesFailing ?? 0,
+    },
+  };
+}
+
+/**
+ * @param {string} letter
+ * @param {boolean} small
+ */
+function markIcon(letter, small) {
+  const span = h("span", { class: small ? "cs-mark cs-mark-small" : "cs-mark" });
+  span.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#mark-${letter}" /></svg>`;
+  return span;
+}
+
+/**
+ * @param {number} count
+ * @param {string} meaning
+ * @param {boolean} [danger]
+ */
+const countBadge = (count, meaning, danger = false) =>
+  count > 0 &&
+  h(
+    "span",
+    { class: `cs-nav-count${danger ? " cs-danger" : ""}` },
+    String(count),
+    h("span", { class: "visually-hidden" }, ` ${meaning}`),
+  );
+
+/**
+ * Builds the Core Suite shell: the top bar over the left navigation and the main area pages render into.
+ * @param {ShellState} [initial]
+ * @returns {{ root: HTMLElement, main: HTMLElement, update: (state: ShellState) => void, highlight: (path: string) => void }}
+ */
+export function renderShell(initial = EMPTY) {
+  let state = initial;
+  let path = "/";
+  const suite = h("nav", { class: "cs-suite", "aria-label": "Core Suite" });
+  const nav = h("nav", { class: "cs-nav", id: "main-nav", "aria-label": "Main" });
+  const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
+  const body = h("div", { class: "cs-body" }, nav, main);
+  const menu = h(
+    "button",
+    {
+      class: "cs-menu",
+      type: "button",
+      "aria-label": "Menu",
+      "aria-expanded": "false",
+      "aria-controls": "main-nav",
+      onclick: () => setOpen(menu.getAttribute("aria-expanded") !== "true"),
+    },
+    icon(...MENU_ICON),
+  );
+  const input = h("input", {
+    type: "search",
+    name: "q",
+    "aria-label": "Search messages",
+    placeholder: "Search messages",
+  });
+  const root = h(
+    "div",
+    { class: "cs-app" },
     h(
-      "div",
-      { class: "frame" },
+      "header",
+      { class: "cs-topbar" },
+      menu,
+      h("a", { class: "cs-brand", href: "/", "data-link": "" }, markIcon("e", false), "Engage"),
+      suite,
       h(
-        "header",
-        { class: "bar" },
-        h("a", { class: "brand", href: "/", "data-link": "" }, "Engage"),
-        switcher,
-        repositories,
+        "div",
+        { class: "cs-topbar-end" },
         h(
-          "a",
-          { class: "button search-link", href: "/search", "data-link": "", "aria-label": "Search messages" },
+          "form",
+          {
+            class: "cs-search",
+            role: "search",
+            onsubmit: (/** @type {Event} */ event) => {
+              event.preventDefault();
+              const q = input.value.trim();
+              navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
+            },
+          },
           icon(...SEARCH_ICON),
-          h("span", { class: "search-label" }, "Search messages"),
+          input,
         ),
       ),
-      main,
     ),
+    body,
   );
-  let lastPath = "/";
-  getCounts()
-    .then(counts => {
-      products = Object.entries(counts.byProduct).map(([slug, product]) => ({
-        slug,
-        route: product.route ?? slug,
-        name: product.name,
-        colour: product.colour ?? "",
-      }));
-      draw(lastPath);
-    })
-    .catch(() => {});
 
-  /** @param {string} path */
-  function draw(path) {
-    lastPath = path;
-    if (path === "/repositories") repositories.setAttribute("aria-current", "page");
-    else repositories.removeAttribute("aria-current");
+  /** @param {boolean} open */
+  function setOpen(open) {
+    menu.setAttribute("aria-expanded", String(open));
+    body.toggleAttribute("data-nav-open", open);
+  }
+
+  /**
+   * @param {string} href
+   * @param {boolean} current
+   * @param {...import("./dom.js").Child} children
+   */
+  const item = (href, current, ...children) =>
+    h("a", { class: "cs-nav-item", href, "data-link": "", ...(current && { "aria-current": "page" }) }, ...children);
+
+  function draw() {
     const route = path.split("/")[1] ?? "";
-    const current = products.find(product => product.route === route);
     replace(
-      switcher,
-      current &&
+      suite,
+      state.links.guardian &&
+        h("a", { class: "cs-suite-link", href: state.links.guardian }, markIcon("g", true), "Guardian"),
+      state.links.coraxia &&
+        h("a", { class: "cs-suite-link", href: state.links.coraxia }, markIcon("c", true), "Coraxia"),
+    );
+    suite.hidden = !state.links.guardian && !state.links.coraxia;
+    replace(
+      nav,
+      item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
+      item(
+        "/repositories",
+        path === "/repositories",
+        h("span", { class: "cs-nav-text" }, "Repositories"),
+        countBadge(state.counts.repositories, "failing", true),
+      ),
+      item("/search", path === "/search", h("span", { class: "cs-nav-text" }, "Search")),
+      state.products.length > 0 &&
         h(
-          "details",
-          { class: "switcher", "data-colour": current.colour },
-          h(
-            "summary",
-            null,
-            h("span", { class: "swatch", "aria-hidden": "true" }),
-            current.name,
-            h("span", { class: "visually-hidden" }, ", switch product"),
-          ),
-          h(
-            "ul",
-            null,
-            products.map(product =>
-              h(
-                "li",
-                { "data-colour": product.colour },
-                h(
-                  "a",
-                  {
-                    href: `/${encodeURIComponent(product.route)}`,
-                    "data-link": "",
-                    ...(product === current && { "aria-current": "page" }),
-                    onclick: (/** @type {Event} */ event) => {
-                      /** @type {HTMLDetailsElement | null} */ (
-                        /** @type {Element} */ (event.currentTarget).closest("details")
-                      )?.removeAttribute("open");
-                    },
-                  },
-                  h("span", { class: "swatch", "aria-hidden": "true" }),
-                  product.name,
-                ),
-              ),
+          "div",
+          { class: "cs-nav-group" },
+          h("span", { class: "cs-nav-label" }, "Products"),
+          state.products.map(product =>
+            item(
+              `/${encodeURIComponent(product.route)}`,
+              route === product.route,
+              h("span", { class: "cs-swatch", "data-colour": product.colour }),
+              h("span", { class: "cs-nav-text" }, product.name),
+              countBadge(product.needs, "need you"),
             ),
           ),
         ),
     );
   }
-  draw("/");
-  return { main, highlight: path => draw(path) };
+
+  draw();
+  return {
+    root,
+    main,
+    update(next) {
+      state = next;
+      draw();
+    },
+    highlight(next) {
+      path = next;
+      setOpen(false);
+      draw();
+    },
+  };
+}
+
+/**
+ * Mounts the shell into `#app` and fills the navigation and tool links from the counts.
+ * @returns {{ main: HTMLElement, highlight: (path: string) => void }}
+ */
+export function mountShell() {
+  const app = /** @type {HTMLElement} */ (document.getElementById("app"));
+  const shell = renderShell();
+  app.append(h("a", { class: "skip", href: "#main" }, "Skip to content"), markSprite(), shell.root);
+  getCounts()
+    .then(counts => shell.update(stateFrom(counts)))
+    .catch(() => {});
+  return { main: shell.main, highlight: shell.highlight };
 }
