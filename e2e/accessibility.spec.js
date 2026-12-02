@@ -18,8 +18,8 @@ const PAGES = [
     path: () => "/climbing-logbook/inbox?q=no-such-message",
     ready: ".status .empty",
   },
-  { name: "Item", path: ids => `/items/${ids.hostile}`, ready: ".item-title" },
-  { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-title" },
+  { name: "Item", path: ids => `/items/${ids.hostile}`, ready: ".item-header .cs-title" },
+  { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-header .cs-title" },
   { name: "Junk", path: () => "/climbing-logbook/inbox?state=junk", ready: "ul.rows li:first-child" },
   { name: "Search", path: () => "/search?q=export", ready: ".search-results li:first-child" },
   { name: "Releases", path: () => "/climbing-logbook/releases", ready: "tr[data-id]" },
@@ -271,7 +271,7 @@ for (const colorScheme of ["light", "dark"])
       it("the item page has none with the reply composer, issue draft and formatted view open", async () => {
         const ids = idsFor(String(browser.capabilities.browserName));
         await browser.url(`/items/${ids.email}`);
-        await $(".item-title").waitForExist();
+        await $(".item-header .cs-title").waitForExist();
         await $(".toolbar").$("button=Reply").click();
         expect(await violations()).toEqual([]);
         await $(".toolbar").$("button=Create GitHub issue").click();

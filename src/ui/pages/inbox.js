@@ -48,9 +48,12 @@ function queryString(filters) {
  */
 function field(name, label, options) {
   const id = `filter-${name}`;
-  const element = h("select", { id, name });
+  const element = h("select", { id, name, class: "cs-input" });
   setOptions(element, options);
-  return { element, wrapper: h("div", { class: "field" }, h("label", { for: id }, label), element) };
+  return {
+    element,
+    wrapper: h("div", { class: "cs-field" }, h("label", { class: "cs-label", for: id }, label), element),
+  };
 }
 
 /**
@@ -95,13 +98,13 @@ export function inboxPage(container, context, { product, base }) {
   const title = h("h2", { class: "visually-hidden" }, "Inbox");
   const list = h("ul", { class: "rows" });
   const listStatus = h("div", { class: "status" });
-  const more = h("button", { type: "button", class: "secondary", hidden: true }, "Show more");
+  const more = h("button", { type: "button", class: "cs-button more", hidden: true }, "Show more");
   const filterForm = h("form", { class: "filters", role: "search", "aria-label": "Filter the inbox" });
   const detail = h("section", { class: "detail-pane", "aria-label": "Item" });
   const split = h(
     "div",
     { class: "split" },
-    h("section", { class: "list-pane", "aria-label": "Items" }, title, filterForm, listStatus, list, more),
+    h("section", { class: "cs-panel list-pane", "aria-label": "Items" }, title, filterForm, listStatus, list, more),
     detail,
   );
   container.append(split);
@@ -142,7 +145,7 @@ export function inboxPage(container, context, { product, base }) {
             h(
               "span",
               { class: "row-title" },
-              unread && h("span", { class: "dot unread-dot", "aria-hidden": "true" }),
+              unread && h("span", { class: "cs-dot unread-dot", "aria-hidden": "true" }),
               unread && h("span", { class: "visually-hidden" }, "Unread: "),
               title,
             ),
@@ -261,7 +264,7 @@ export function inboxPage(container, context, { product, base }) {
 
   const kindField = field("kind", "Kind", KINDS);
   const stateField = field("state", "Show", STATES);
-  const search = h("input", { id: "filter-q", name: "q", type: "search", autocomplete: "off" });
+  const search = h("input", { id: "filter-q", name: "q", type: "search", autocomplete: "off", class: "cs-input" });
   const controls = { kind: kindField.element, state: stateField.element, q: search };
   for (const [name, control] of Object.entries(controls)) {
     if (name === "q") continue;
@@ -273,7 +276,7 @@ export function inboxPage(container, context, { product, base }) {
   });
   filterForm.addEventListener("submit", event => event.preventDefault());
 
-  const chips = h("div", { class: "filter-chips", role: "group", "aria-label": "Show" });
+  const chips = h("div", { class: "cs-segmented", role: "group", "aria-label": "Show" });
   const moreFilters = h(
     "div",
     { id: "more-filters", class: "more-filters", hidden: true },
@@ -284,7 +287,7 @@ export function inboxPage(container, context, { product, base }) {
     "button",
     {
       type: "button",
-      class: "icon-button secondary",
+      class: "cs-button icon-button",
       title: "More filters",
       "aria-expanded": "false",
       "aria-controls": "more-filters",
@@ -303,7 +306,7 @@ export function inboxPage(container, context, { product, base }) {
       { class: "search-row" },
       h(
         "div",
-        { class: "field" },
+        { class: "cs-field" },
         h("label", { class: "visually-hidden", for: "filter-q" }, "Search messages"),
         search,
       ),
@@ -318,20 +321,9 @@ export function inboxPage(container, context, { product, base }) {
    * @param {string} label
    * @param {boolean} pressed
    * @param {() => void} onPress
-   * @param {string} [colour]
    */
-  function chip(label, pressed, onPress, colour) {
-    const button = h(
-      "button",
-      {
-        type: "button",
-        class: "chip",
-        "aria-pressed": String(pressed),
-        ...(colour !== undefined && { "data-colour": colour }),
-      },
-      colour !== undefined && h("span", { class: "swatch", "aria-hidden": "true" }),
-      label,
-    );
+  function chip(label, pressed, onPress) {
+    const button = h("button", { type: "button", "aria-pressed": String(pressed) }, label);
     button.addEventListener("click", onPress);
     return button;
   }
