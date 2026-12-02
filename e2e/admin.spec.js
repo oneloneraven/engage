@@ -24,11 +24,53 @@ const DEAFTLY_INBOX = "/deaftly/inbox";
 /** Opens an item through its old address, which sends you to it inside its product's hub. */
 async function openItem(id) {
   await browser.url(`/items/${id}`);
-  await $(".item-title").waitForExist();
+  await $(".item-header .cs-title").waitForExist();
 }
 
 const decide = () => $('section[aria-labelledby="decide-title"]');
 const toolbarButton = name => $(".toolbar").$(`button=${name}`);
+const LONG_SUBJECT = "A very long subject that keeps going well past the cell width";
+
+const pageOverflow = () =>
+  browser.execute(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const isClipped = async element => browser.execute(el => el.scrollWidth > el.clientWidth, await element);
+const sizeOf = async element => {
+  const { width, height } = await element.getSize();
+  return { width: Math.round(width), height: Math.round(height) };
+};
+
+function longItem(overrides = {}) {
+  const at = new Date(Date.now() - 3_600_000).toISOString();
+  return {
+    id: "long",
+    product: "cl",
+    productName: "Climbing Logbook",
+    kind: "feedback",
+    source: "web",
+    subject: LONG_SUBJECT,
+    contactEmail: "sam@example.test",
+    contactName: "Sam Lee",
+    readAt: null,
+    starred: false,
+    junk: false,
+    suspectedSpam: false,
+    archivedAt: null,
+    replyOwedAt: null,
+    issueNumber: null,
+    issueUrl: null,
+    messageCount: 1,
+    createdAt: at,
+    lastActivityAt: at,
+    preview: "I could not find the export button anywhere in the app",
+    ...overrides,
+  };
+}
+
+async function mockList(items) {
+  const { counts } = hubMocks();
+  await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+  await browser.mock(api("/api/items*")).then(mock => mock.respond({ items, next: null }));
+}
 
 afterEach(async () => {
   await browser.mockRestoreAll();
@@ -122,8 +164,8 @@ describe("shell", () => {
 
   it("opens deep links inside the shell with the right item current", async () => {
     await browser.url(`/items/${SHARED_OWED}`);
-    await $(".item-title").waitForExist();
-    await expect($(".cs-app .cs-main .item-title")).toBeExisting();
+    await $(".item-header .cs-title").waitForExist();
+    await expect($(".cs-app .cs-main .item-header .cs-title")).toBeExisting();
     await expect(navItem("Climbing Logbook")).toHaveAttribute("aria-current", "page");
     await browser.url(`/releases/${SHARED_RELEASE}`);
     await $("#release-title").waitForExist();
@@ -400,6 +442,7 @@ describe("home", () => {
     });
     await browser.setViewport({ width: 1280, height: 900 });
     await browser.url("/");
+    await needsRow("reply").waitForExist();
     const link = needsRow("reply").$(`a[href="${CL_INBOX}/long"]`);
     await expect(link).toHaveText(subject);
     const cell = await browser.execute(
@@ -440,6 +483,9 @@ describe("home", () => {
     await browser.url("/");
     await expect(stat("Releases waiting").$(".cs-stat-value")).toHaveText("2");
     await expect(stat("Releases waiting").$(".cs-stat-note")).toHaveText("Oldest 2 hours");
+    await browser.waitUntil(
+      async () => (await $$('[aria-labelledby="needs-title"] tr[data-kind="release"]')).length === 2,
+    );
     const rows = await $$('[aria-labelledby="needs-title"] tr[data-kind="release"]');
     await expect(rows[0].$("a*=Approve release")).toHaveAttribute("href", "https://coraxia.example/approve?release=r1");
     await expect(rows[0].$("a*=Approve release")).toHaveElementClass("cs-attention");
@@ -1148,7 +1194,7 @@ describe("product admin links", () => {
     const climb = $('.product-admin a[href="https://admin.climbinglogbook.com/entries/e-42"]');
     await expect(climb).toHaveText(expect.stringContaining("Open this climb in Climbing Logbook admin"));
     await browser.url(`${CL_INBOX}/${hostile}`);
-    await $(".item-title").waitForExist();
+    await $(".item-header .cs-title").waitForExist();
     await expect($(".product-admin a")).not.toBeExisting();
   });
 });
@@ -1198,6 +1244,107 @@ describe("product pages", () => {
 });
 
 describe("inbox", () => {
+  it("shows dense rows: a 32px avatar, subject, time, a one-line preview and small tags", async () => {
+    await mockList([longItem({ starred: true, replyOwedAt: new Date().toISOString() })]);
+    await browser.setViewport({ width: 1280, height: 900 });
+    await browser.url(CL_INBOX);
+    await row("long").waitForExist();
+    const link = row("long").$("a.row-link");
+    expect(await sizeOf(row("long").$(".avatar"))).toEqual({ width: 32, height: 32 });
+    await expect(row("long").$(".avatar")).toHaveText("S");
+    await expect(row("long").$(".row-title")).toHaveText(expect.stringContaining(LONG_SUBJECT));
+    await expect(row("long").$(".row-time")).toBeDisplayed();
+    await expect(row("long").$(".row-preview")).toHaveText("I could not find the export button anywhere in the app");
+    const tags = await row("long")
+      .$$(".tag")
+      .map(tag => tag.getText());
+    expect(tags).toEqual(["Feedback", "Reply owed", "Starred"]);
+    expect((await sizeOf(link)).height).toBeLessThanOrEqual(76);
+    expect(await browser.execute(el => getComputedStyle(el).fontSize, await row("long").$(".row-title"))).toBe("13px");
+    expect(await browser.execute(el => getComputedStyle(el).whiteSpace, await row("long").$(".row-preview"))).toBe(
+      "nowrap",
+    );
+    await browser.mockRestoreAll();
+  });
+
+  it("truncates a 60-character subject in the list and keeps the time visible", async () => {
+    await mockList([longItem()]);
+    await browser.setViewport({ width: 1280, height: 900 });
+    await browser.url(CL_INBOX);
+    await row("long").waitForExist();
+    expect(await isClipped(row("long").$(".row-title"))).toBe(true);
+    await expect(row("long").$(".row-time")).toBeDisplayedInViewport();
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url(CL_INBOX);
+      await row("long").waitForExist();
+      expect(await isClipped(row("long").$(".row-title"))).toBe(true);
+      await expect(row("long").$(".row-time")).toBeDisplayedInViewport();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+      await browser.mockRestoreAll();
+    }
+  });
+
+  it("puts the open row on --raised", async () => {
+    const { star } = ids();
+    await browser.url(`${CL_INBOX}/${star}`);
+    await listLoaded();
+    const open = row(star).$("a");
+    await expect(open).toHaveAttribute("aria-current", "true");
+    const colours = await browser.execute(
+      el => {
+        const probe = document.createElement("div");
+        probe.style.background = "var(--raised)";
+        document.body.append(probe);
+        const raised = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return [getComputedStyle(el).backgroundColor, raised];
+      },
+      await open,
+    );
+    expect(colours[0]).toBe(colours[1]);
+  });
+
+  it("filters with a field, a segmented control and an icon button", async () => {
+    await browser.url(CL_INBOX);
+    await listLoaded();
+    await expect($("#filter-q")).toHaveElementClass("cs-input");
+    await expect($(".cs-segmented")).toHaveAttribute("aria-label", "Show");
+    await expect($(".cs-segmented").$("button=All")).toHaveAttribute("aria-pressed", "true");
+    await expect($(".cs-segmented").$("button=Reply owed")).toHaveAttribute("aria-pressed", "false");
+    const more = $(".search-row").$("button=More filters");
+    await expect(more).toHaveElementClass("cs-button");
+    await expect(more).toHaveAttribute("title", "More filters");
+    expect(await sizeOf(more)).toEqual({ width: 32, height: 32 });
+    await more.click();
+    await expect($("#filter-kind")).toHaveElementClass("cs-input");
+  });
+
+  it("shows two panes from 768px, and one pane below with a way back", async () => {
+    const { star } = ids();
+    await browser.setViewport({ width: 768, height: 900 });
+    try {
+      await browser.url(`${CL_INBOX}/${star}`);
+      await $(".item-header .cs-title").waitForExist();
+      await expect($(".list-pane")).toBeDisplayed();
+      await expect($(".detail-pane")).toBeDisplayed();
+      await browser.setViewport({ width: 767, height: 900 });
+      await expect($(".list-pane")).not.toBeDisplayed();
+      await expect($(".detail-pane")).toBeDisplayed();
+      await $(".detail-pane").$("a=Back to the inbox").click();
+      await expect($(".list-pane")).toBeDisplayed();
+      await expect($(".detail-pane")).not.toBeDisplayed();
+      await row(star).$("a").click();
+      await expect($(".list-pane")).not.toBeDisplayed();
+      await expect($(".detail-pane")).toBeDisplayed();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+
   it("shows the first line of what they wrote under each row, as text", async () => {
     const { noEmail, hostile } = ids();
     await browser.url(CL_INBOX);
@@ -1236,7 +1383,7 @@ describe("inbox", () => {
     await browser.url(CL_INBOX);
     await listLoaded();
     await expect(row(noEmail)).toBeExisting();
-    await $(".filter-chips").$("button=Reply owed").click();
+    await $(".cs-segmented").$("button=Reply owed").click();
     await browser.waitUntil(async () => !(await row(noEmail).isExisting()));
     await expect(row(SHARED_OWED)).toBeExisting();
     expect(await browser.getUrl()).toContain(`${CL_INBOX}?state=reply-owed`);
@@ -1256,7 +1403,7 @@ describe("inbox", () => {
     await expect(result).toHaveAttribute("href", `${CL_INBOX}/${noEmail}`);
     await expect(result).toHaveText(expect.stringContaining("Climbing Logbook"));
     await result.click();
-    await expect($(".item-title")).toHaveText(`No email ${browser.capabilities.browserName}`);
+    await expect($(".item-header .cs-title")).toHaveText(`No email ${browser.capabilities.browserName}`);
     await expect($(".cs-tabs [aria-current=page]")).toHaveText("Inbox");
   });
 
@@ -1271,7 +1418,7 @@ describe("inbox", () => {
     await browser.url(`${CL_INBOX}?q=${search}`);
     await expect(row(unread)).toHaveAttribute("data-unread", "true");
     await row(unread).$("a").click();
-    await expect($(".item-title")).toHaveText(`Unread subject ${browser.capabilities.browserName}`);
+    await expect($(".item-header .cs-title")).toHaveText(`Unread subject ${browser.capabilities.browserName}`);
     await browser.waitUntil(async () => (await row(unread).getAttribute("data-unread")) === null);
     await browser.url(`${CL_INBOX}?state=new&q=${search}`);
     await listLoaded();
@@ -1279,7 +1426,102 @@ describe("inbox", () => {
   });
 });
 
+describe("search", () => {
+  it("lists results as a dense list with the product's swatch, and truncates a 60-character subject", async () => {
+    await mockList([longItem()]);
+    await browser.setViewport({ width: 1280, height: 900 });
+    await browser.url("/search?q=export");
+    await row("long").waitForExist();
+    await expect(row("long").$(".cs-swatch")).toHaveAttribute("data-colour", "gold");
+    expect(await sizeOf(row("long").$(".cs-swatch"))).toEqual({ width: 10, height: 10 });
+    await expect(row("long").$(".row-meta")).toHaveText("Climbing Logbook");
+    await expect(row("long").$("a")).toHaveAttribute("href", `${CL_INBOX}/long`);
+    await expect($('section[aria-labelledby="results-title"] h2')).toHaveText("Results");
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url("/search?q=export");
+      await row("long").waitForExist();
+      expect(await isClipped(row("long").$(".row-title"))).toBe(true);
+      await expect(row("long").$(".row-time")).toBeDisplayedInViewport();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+      await browser.mockRestoreAll();
+    }
+  });
+
+  it("has a page title and a search field", async () => {
+    await browser.url("/search");
+    await expect($(".cs-page-header h1.cs-title")).toHaveText("Search");
+    await expect($("#search-q")).toHaveElementClass("cs-input");
+  });
+});
+
 describe("item", () => {
+  it("shows chips, then the 20px title, then the toolbar", async () => {
+    await openItem(ids().email);
+    const order = await browser.execute(() => {
+      const parts = [".item-chips", ".item-header .cs-title", ".toolbar"].map(selector =>
+        document.querySelector(selector),
+      );
+      return parts
+        .slice(1)
+        .every((part, n) => parts[n]?.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(order).toBe(true);
+    await expect($(".item-chips li")).toHaveElementClass("cs-pill");
+    expect(await browser.execute(el => getComputedStyle(el).fontSize, await $(".item-header .cs-title"))).toBe("20px");
+  });
+
+  it("has a toolbar of 32px cs-button icons with Delete at the far end, named and with tooltips", async () => {
+    await openItem(ids().email);
+    const controls = await $(".toolbar").$$("button, a");
+    const names = [];
+    for (const control of controls) {
+      await expect(control).toHaveElementClass("cs-button");
+      expect(await sizeOf(control)).toEqual({ width: 32, height: 32 });
+      const title = await control.getAttribute("title");
+      expect(title).toBeTruthy();
+      expect(await control.$(".visually-hidden").getText()).toBe(title);
+      names.push(title);
+    }
+    expect(names).toEqual(["Reply", "Create GitHub issue", "Star", "Archive", "Quote", "Delete"]);
+    await expect(controls[0]).toHaveElementClass("cs-primary");
+    await expect(controls[5]).toHaveElementClass("cs-destructive");
+    const edge = await browser.execute(
+      (last, group) => last.getBoundingClientRect().right >= group.getBoundingClientRect().right - 1,
+      await controls[5],
+      await $(".toolbar"),
+    );
+    expect(edge).toBe(true);
+  });
+
+  it("makes the toolbar buttons 44px on a coarse pointer", async () => {
+    await openItem(ids().email);
+    const widths = await browser.execute(() => {
+      const found = [];
+      const visit = rules => {
+        for (const rule of rules) {
+          if (rule.media?.mediaText.includes("pointer: coarse") && rule.cssRules) {
+            for (const inner of rule.cssRules) {
+              if (inner.selectorText?.includes("icon-button")) found.push(inner.style.width);
+            }
+          }
+        }
+      };
+      for (const sheet of document.styleSheets) visit(sheet.cssRules);
+      return found;
+    });
+    expect(widths).toContain("44px");
+  });
+
+  it("shows Details as facts in a panel", async () => {
+    await openItem(ids().email);
+    const details = $('section[aria-labelledby="details-title"]');
+    await expect(details.$("h2")).toHaveText("Details");
+    await expect(details.$("dl.cs-kv").$$("dt")[0]).toHaveText("Received");
+  });
+
   it("renders hostile message text literally, and fences it in the issue draft", async () => {
     await openItem(ids().hostile);
     await expect($(".message-body")).toHaveText(HOSTILE_MESSAGE);
@@ -1342,7 +1584,7 @@ describe("item", () => {
 
   it("shows the formatted version only on request, in a sandbox that runs nothing", async () => {
     const page = await browser.url(`/items/${ids().email}`);
-    await $(".item-title").waitForExist();
+    await $(".item-header .cs-title").waitForExist();
     await expect($(".formatted iframe")).not.toBeExisting();
     await $("button=Show formatted").click();
     await expect($(".formatted iframe")).toHaveAttribute("sandbox", "");
@@ -1403,7 +1645,7 @@ describe("item", () => {
     await toolbarButton("Star").click();
     await browser.waitUntil(async () => (await toolbarButton("Star").getAttribute("aria-pressed")) === "true");
     await browser.refresh();
-    await $(".item-title").waitForExist();
+    await $(".item-header .cs-title").waitForExist();
     await expect(toolbarButton("Star")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -1431,7 +1673,7 @@ describe("item", () => {
     await $("button=Delete for good").click();
     await browser.waitUntil(async () => new URL(await browser.getUrl()).pathname === CL_INBOX);
     await expect(row(remove)).not.toBeExisting();
-    await expect($(".item-title")).not.toBeExisting();
+    await expect($(".item-header .cs-title")).not.toBeExisting();
     await expect($(".split")).not.toHaveElementClass("has-item");
     await expect($(".detail-pane .empty")).toBeExisting();
     const status = await browser.execute(async id => (await fetch(`/api/items/${id}`)).status, remove);
@@ -1440,17 +1682,51 @@ describe("item", () => {
 });
 
 describe("junk", () => {
-  it("lists junk and moves an item back", async () => {
+  it("lists junk in a panel and moves an item back", async () => {
     const { junk } = ids();
     await browser.url(CL_INBOX);
     await listLoaded();
-    await $(".filter-chips").$("button=Junk").click();
+    await $(".cs-segmented").$("button=Junk").click();
     await expect($(".hub-body h2")).toHaveText("Junk");
+    await expect($('section[aria-labelledby="junk-title"] ul.rows')).toBeExisting();
     await expect(row(junk)).toBeExisting();
     await expect($("button=Show more")).not.toBeDisplayed();
     await row(junk).$("button=Not junk").click();
     await browser.waitUntil(async () => !(await row(junk).isExisting()));
     await browser.url(`${CL_INBOX}?q=${encodeURIComponent(`Cheap pills ${browser.capabilities.browserName}`)}`);
     await expect(row(junk)).toBeExisting();
+  });
+
+  it("deletes a junk item for good only after the inline confirmation", async () => {
+    const { junkRemove } = ids();
+    await browser.url(`${CL_INBOX}?state=junk`);
+    await row(junkRemove).waitForExist();
+    await expect(row(junkRemove).$("button=Not junk")).toHaveElementClass("cs-button");
+    await row(junkRemove).$("button=Delete for good").click();
+    await expect(row(junkRemove).$(".confirm")).toHaveText(expect.stringContaining("Delete this for good?"));
+    await row(junkRemove).$("button=Keep it").click();
+    await expect(row(junkRemove).$(".confirm")).not.toBeExisting();
+    await row(junkRemove).$("button=Delete for good").click();
+    await row(junkRemove).$(".confirm").$("button=Delete for good").click();
+    await browser.waitUntil(async () => !(await row(junkRemove).isExisting()));
+    const status = await browser.execute(async id => (await fetch(`/api/items/${id}`)).status, junkRemove);
+    expect(status).toBe(404);
+  });
+
+  it("truncates a 60-character subject and keeps both actions in view at 375px", async () => {
+    const { counts } = hubMocks();
+    await mockHome({ counts, items: { items: [longItem({ junk: true })], next: null } });
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url(`${CL_INBOX}?state=junk`);
+      await row("long").waitForExist();
+      expect(await isClipped(row("long").$(".row-title"))).toBe(true);
+      await expect(row("long").$("button=Not junk")).toBeDisplayedInViewport();
+      await expect(row("long").$("button=Delete for good")).toBeDisplayedInViewport();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+      await browser.mockRestoreAll();
+    }
   });
 });

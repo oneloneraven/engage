@@ -9,6 +9,7 @@ import {
   sendReply,
   withdrawTestimonial,
 } from "../api.js";
+import { fact, panel } from "../components.js";
 import { failure, guarded, h, icon, loading, replace } from "../dom.js";
 import { formatSize, formatTime, itemHeading, kindLabel, sourceLabel } from "../format.js";
 
@@ -30,8 +31,8 @@ const REPLY_MAX = 10_000;
  * @param {() => void} onClick
  * @param {string} [variant]
  */
-function button(text, onClick, variant = "secondary") {
-  const element = h("button", { type: "button", class: variant }, text);
+function button(text, onClick, variant = "") {
+  const element = h("button", { type: "button", class: `cs-button${variant}` }, text);
   element.addEventListener("click", onClick);
   return element;
 }
@@ -60,10 +61,10 @@ function githubMark() {
  * @param {string[] | SVGElement} paths
  * @param {string} [variant]
  */
-const iconButton = (label, paths, variant = "secondary") =>
+const iconButton = (label, paths, variant = "") =>
   h(
     "button",
-    { type: "button", class: `icon-button ${variant}`, title: label },
+    { type: "button", class: `cs-button icon-button${variant}`, title: label },
     Array.isArray(paths) ? icon(...paths) : paths,
     h("span", { class: "visually-hidden" }, label),
   );
@@ -73,7 +74,8 @@ const iconButton = (label, paths, variant = "secondary") =>
  * @param {string} label
  * @param {HTMLElement} control
  */
-const labelled = (id, label, control) => h("div", { class: "field" }, h("label", { for: id }, label), control);
+const labelled = (id, label, control) =>
+  h("div", { class: "cs-field" }, h("label", { class: "cs-label", for: id }, label), control);
 
 /**
  * @param {Record<string, string>} authResult
@@ -118,16 +120,14 @@ export function mountItem(pane, id, hooks) {
     const productAdmin = h("div", { class: "product-admin" });
     const actionError = h("div", { class: "status" });
     const banner = h("div", { class: "banner-slot" });
-    const panels = h("div", { class: "panels" });
-    const details = h("div", { class: "details" });
-    const quotes = h("section", { class: "quotes", "aria-labelledby": "quotes-title" });
+    const details = h("div");
+    const quotes = h("div");
     const thread = h("ol", { class: "thread", "aria-label": "Messages" });
-    const attachments = h("section", { class: "attachments", "aria-labelledby": "attachments-title" });
+    const attachments = h("div");
 
     const replyPanel = replyComposer(refresh, () => closePanel(replyPanel.root));
     const draftPanel = issueDraftPanel(refresh, () => closePanel(draftPanel.root));
     const quotePanel = quoteComposer(refresh, () => closePanel(quotePanel.root));
-    panels.append(replyPanel.root, draftPanel.root, quotePanel.root);
 
     replace(
       pane,
@@ -138,7 +138,9 @@ export function mountItem(pane, id, hooks) {
       productAdmin,
       actionError,
       banner,
-      panels,
+      replyPanel.root,
+      draftPanel.root,
+      quotePanel.root,
       thread,
       attachments,
       quotes,
@@ -223,7 +225,7 @@ export function mountItem(pane, id, hooks) {
     function drawToolbar() {
       if (!item) return;
       const current = item;
-      const reply = iconButton("Reply", REPLY_ICON, "primary");
+      const reply = iconButton("Reply", REPLY_ICON, " cs-primary");
       reply.setAttribute("aria-expanded", String(!replyPanel.root.hidden));
       reply.addEventListener("click", () => togglePanel(replyPanel.root, reply));
       const issueLabel = `View GitHub issue #${current.issueNumber}`;
@@ -231,7 +233,7 @@ export function mountItem(pane, id, hooks) {
         ? h(
             "a",
             {
-              class: "button icon-button secondary",
+              class: "cs-button icon-button",
               href: current.issueUrl,
               target: "_blank",
               rel: "noopener noreferrer",
@@ -262,7 +264,7 @@ export function mountItem(pane, id, hooks) {
         run(async () => adopt(await patchItem(id, { archived: !current.archivedAt }))),
       );
       const consented = current.kind === "feedback" && current.quoteConsent;
-      const remove = iconButton("Delete", DELETE_ICON, "danger");
+      const remove = iconButton("Delete", DELETE_ICON, " cs-destructive");
       remove.addEventListener("click", () => {
         confirmingDelete = true;
         drawToolbar();
@@ -282,13 +284,15 @@ export function mountItem(pane, id, hooks) {
     }
 
     function deleteConfirmation() {
-      const confirm = guarded(h("button", { type: "button", class: "danger solid" }, "Delete for good"), () =>
-        run(async () => {
-          await deleteItem(id);
-          hooks.onGone();
-        }),
+      const confirm = guarded(
+        h("button", { type: "button", class: "cs-button cs-destructive" }, "Delete for good"),
+        () =>
+          run(async () => {
+            await deleteItem(id);
+            hooks.onGone();
+          }),
       );
-      const keep = h("button", { type: "button", class: "secondary", "data-keep": "" }, "Keep it");
+      const keep = h("button", { type: "button", class: "cs-button", "data-keep": "" }, "Keep it");
       keep.addEventListener("click", () => {
         confirmingDelete = false;
         drawToolbar();
@@ -305,7 +309,7 @@ export function mountItem(pane, id, hooks) {
     function drawHeader() {
       if (!item) return;
       const current = item;
-      const heading = h("h2", { class: "item-title", tabindex: "-1" }, itemHeading(current));
+      const heading = h("h2", { class: "cs-title", tabindex: "-1" }, itemHeading(current));
       replace(
         header,
         h(
@@ -313,7 +317,7 @@ export function mountItem(pane, id, hooks) {
           { class: "item-chips", "aria-label": "About this item" },
           h(
             "li",
-            null,
+            { class: "cs-pill" },
             current.source === "email"
               ? kindLabel(current.kind)
               : `${kindLabel(current.kind)} from the ${sourceLabel(current.source).toLowerCase()}`,
@@ -333,9 +337,9 @@ export function mountItem(pane, id, hooks) {
           h(
             "div",
             { class: "banner" },
-            h("span", { class: "dot attention", "aria-hidden": "true" }),
+            h("span", { class: "cs-dot cs-dot-attention", "aria-hidden": "true" }),
             h("span", { class: "grow" }, "Reply owed: this person is waiting to hear back."),
-            guarded(h("button", { type: "button", class: "secondary" }, "Dismiss"), () =>
+            guarded(h("button", { type: "button", class: "cs-button cs-small" }, "Dismiss"), () =>
               run(async () => adopt(await patchItem(id, { replyOwed: false }))),
             ),
           ),
@@ -379,7 +383,7 @@ export function mountItem(pane, id, hooks) {
      * @param {string} messageId
      */
     function formattedView(messageId) {
-      const toggle = h("button", { type: "button", class: "secondary" });
+      const toggle = h("button", { type: "button", class: "cs-button cs-small" });
       const wrapper = h("div", { class: "formatted" }, toggle);
       const frame = () =>
         h(
@@ -414,28 +418,31 @@ export function mountItem(pane, id, hooks) {
       const current = item;
       replace(
         attachments,
-        current.attachments.length > 0 && [
-          h("h2", { id: "attachments-title", class: "section-title" }, "Attachments"),
-          h(
-            "ul",
-            { class: "plain" },
-            current.attachments.map(attachment =>
-              h(
-                "li",
-                null,
+        current.attachments.length > 0 &&
+          panel(
+            "attachments-title",
+            "Attachments",
+            h(
+              "ul",
+              { class: "panel-list" },
+              current.attachments.map(attachment =>
                 h(
-                  "a",
-                  {
-                    href: `/api/items/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment.id)}`,
-                    download: "",
-                  },
-                  attachment.filename ?? "Attachment",
+                  "li",
+                  null,
+                  h(
+                    "a",
+                    {
+                      href: `/api/items/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment.id)}`,
+                      download: "",
+                    },
+                    attachment.filename ?? "Attachment",
+                  ),
+                  h("span", { class: "muted" }, ` (${formatSize(attachment.size)})`),
                 ),
-                h("span", { class: "muted" }, ` (${formatSize(attachment.size)})`),
               ),
             ),
+            { scroll: false },
           ),
-        ],
       );
     }
 
@@ -444,45 +451,52 @@ export function mountItem(pane, id, hooks) {
       const current = item;
       replace(
         quotes,
-        current.testimonials.length > 0 && [
-          h("h2", { id: "quotes-title", class: "section-title" }, "Quotes"),
-          h(
-            "ul",
-            { class: "plain" },
-            current.testimonials.map(testimonial => {
-              const withdrawn = testimonial.withdrawnAt !== null;
-              const approved = testimonial.approvedAt !== null && !withdrawn;
-              const status = approved ? "Approved" : withdrawn ? "Withdrawn" : "Waiting for approval";
-              const action = approved
-                ? guarded(h("button", { type: "button", class: "secondary" }, "Withdraw"), () =>
-                    run(async () => {
-                      await withdrawTestimonial(testimonial.id);
-                      await refresh();
-                    }),
-                  )
-                : guarded(
-                    h("button", { type: "button", class: "primary" }, withdrawn ? "Approve again" : "Approve"),
-                    () =>
+        current.testimonials.length > 0 &&
+          panel(
+            "quotes-title",
+            "Quotes",
+            h(
+              "ul",
+              { class: "panel-list" },
+              current.testimonials.map(testimonial => {
+                const withdrawn = testimonial.withdrawnAt !== null;
+                const approved = testimonial.approvedAt !== null && !withdrawn;
+                const status = approved ? "Approved" : withdrawn ? "Withdrawn" : "Waiting for approval";
+                const action = approved
+                  ? guarded(h("button", { type: "button", class: "cs-button" }, "Withdraw"), () =>
                       run(async () => {
-                        await approveTestimonial(testimonial.id);
+                        await withdrawTestimonial(testimonial.id);
                         await refresh();
                       }),
-                  );
-              return h(
-                "li",
-                { class: "quote", "data-status": approved ? "approved" : withdrawn ? "withdrawn" : "waiting" },
-                h("blockquote", null, testimonial.excerpt),
-                h(
-                  "p",
-                  { class: "muted" },
-                  `${testimonial.attribution} · `,
-                  h("strong", { class: "quote-status" }, status),
-                ),
-                action,
-              );
-            }),
+                    )
+                  : guarded(
+                      h(
+                        "button",
+                        { type: "button", class: "cs-button cs-primary" },
+                        withdrawn ? "Approve again" : "Approve",
+                      ),
+                      () =>
+                        run(async () => {
+                          await approveTestimonial(testimonial.id);
+                          await refresh();
+                        }),
+                    );
+                return h(
+                  "li",
+                  { class: "quote", "data-status": approved ? "approved" : withdrawn ? "withdrawn" : "waiting" },
+                  h("blockquote", null, testimonial.excerpt),
+                  h(
+                    "p",
+                    { class: "muted" },
+                    `${testimonial.attribution} · `,
+                    h("strong", { class: "quote-status" }, status),
+                  ),
+                  action,
+                );
+              }),
+            ),
+            { scroll: false },
           ),
-        ],
       );
     }
 
@@ -494,7 +508,7 @@ export function mountItem(pane, id, hooks) {
         adminLinks.map(({ field, url, label }) =>
           h(
             "a",
-            { class: "button", href: url, target: "_blank", rel: "noopener noreferrer" },
+            { class: "cs-button", href: url, target: "_blank", rel: "noopener noreferrer" },
             label ? `Open this ${label} in ${productName} admin` : `Open in ${productName} admin`,
             h("span", { class: "visually-hidden" }, ` for ${String(context?.[field] ?? "")}`),
           ),
@@ -525,14 +539,17 @@ export function mountItem(pane, id, hooks) {
       const shown = rows.filter(([, value]) => value);
       replace(
         details,
-        shown.length > 0 && [
-          h("h2", { class: "section-title" }, "Details"),
-          h(
-            "dl",
-            { class: "meta" },
-            shown.flatMap(([name, value]) => [h("dt", null, name), h("dd", null, value)]),
+        shown.length > 0 &&
+          panel(
+            "details-title",
+            "Details",
+            h(
+              "dl",
+              { class: "cs-kv" },
+              shown.flatMap(([name, value]) => fact(name, value)),
+            ),
+            { scroll: false },
           ),
-        ],
       );
     }
 
@@ -551,7 +568,9 @@ export function mountItem(pane, id, hooks) {
     drawHeader()?.focus();
     draw();
     if (hooks.openReply) {
-      const opener = /** @type {HTMLButtonElement | null} */ (toolbar.querySelector("button.primary[aria-expanded]"));
+      const opener = /** @type {HTMLButtonElement | null} */ (
+        toolbar.querySelector("button.cs-primary[aria-expanded]")
+      );
       if (opener && !opener.disabled) togglePanel(replyPanel.root, opener);
     }
   }
@@ -562,8 +581,14 @@ export function mountItem(pane, id, hooks) {
    */
   function replyComposer(refresh, close) {
     const error = h("div", { class: "status" });
-    const text = h("textarea", { id: "reply-text", name: "text", rows: "6", maxlength: String(REPLY_MAX) });
-    const send = guarded(h("button", { type: "button", class: "primary" }, "Send reply"), async () => {
+    const text = h("textarea", {
+      id: "reply-text",
+      name: "text",
+      class: "cs-input",
+      rows: "6",
+      maxlength: String(REPLY_MAX),
+    });
+    const send = guarded(h("button", { type: "button", class: "cs-button cs-primary" }, "Send reply"), async () => {
       replace(error);
       if (!text.value.trim()) {
         replace(error, failure("Write something to send first."));
@@ -580,7 +605,7 @@ export function mountItem(pane, id, hooks) {
     });
     const root = h(
       "section",
-      { class: "panel", hidden: true, "aria-label": "Reply" },
+      { class: "composer", hidden: true, "aria-label": "Reply" },
       labelled("reply-text", "Your reply", text),
       h("p", { class: "muted" }, "Plain text, sent to the person's email address."),
       error,
@@ -595,11 +620,24 @@ export function mountItem(pane, id, hooks) {
    */
   function issueDraftPanel(refresh, close) {
     const error = h("div", { class: "status" });
-    const repo = h("input", { id: "draft-repo", name: "repo", type: "text", autocomplete: "off" });
-    const title = h("input", { id: "draft-title", name: "title", type: "text", maxlength: "256", autocomplete: "off" });
-    const body = h("textarea", { id: "draft-body", name: "body", rows: "12" });
-    const labels = h("input", { id: "draft-labels", name: "labels", type: "text", autocomplete: "off" });
-    const create = guarded(h("button", { type: "button", class: "primary" }, "Create issue"), async () => {
+    const repo = h("input", { id: "draft-repo", name: "repo", class: "cs-input", type: "text", autocomplete: "off" });
+    const title = h("input", {
+      id: "draft-title",
+      name: "title",
+      class: "cs-input",
+      type: "text",
+      maxlength: "256",
+      autocomplete: "off",
+    });
+    const body = h("textarea", { id: "draft-body", name: "body", class: "cs-input", rows: "12" });
+    const labels = h("input", {
+      id: "draft-labels",
+      name: "labels",
+      class: "cs-input",
+      type: "text",
+      autocomplete: "off",
+    });
+    const create = guarded(h("button", { type: "button", class: "cs-button cs-primary" }, "Create issue"), async () => {
       replace(error);
       try {
         await createIssue(id, {
@@ -634,7 +672,7 @@ export function mountItem(pane, id, hooks) {
     );
     const root = h(
       "section",
-      { class: "panel", hidden: true, "aria-label": "GitHub issue draft" },
+      { class: "composer", hidden: true, "aria-label": "GitHub issue draft" },
       loading("Loading the draft…"),
     );
     let loaded = false;
@@ -667,21 +705,24 @@ export function mountItem(pane, id, hooks) {
     const error = h("div", { class: "status" });
     const preview = h("blockquote", { class: "preview" });
     const hint = h("p", { class: "muted" }, "Select the words to quote in the message, then save them.");
-    const save = guarded(h("button", { type: "button", class: "primary", disabled: true }, "Save quote"), async () => {
-      replace(error);
-      try {
-        await createExcerpt(id, selectedText);
-        selectedText = "";
-        window.getSelection()?.removeAllRanges();
-        close();
-        await refresh();
-      } catch (caught) {
-        replace(error, failure(/** @type {Error} */ (caught).message));
-      }
-    });
+    const save = guarded(
+      h("button", { type: "button", class: "cs-button cs-primary", disabled: true }, "Save quote"),
+      async () => {
+        replace(error);
+        try {
+          await createExcerpt(id, selectedText);
+          selectedText = "";
+          window.getSelection()?.removeAllRanges();
+          close();
+          await refresh();
+        } catch (caught) {
+          replace(error, failure(/** @type {Error} */ (caught).message));
+        }
+      },
+    );
     const root = h(
       "section",
-      { class: "panel", hidden: true, "aria-label": "Quote" },
+      { class: "composer", hidden: true, "aria-label": "Quote" },
       hint,
       preview,
       error,
