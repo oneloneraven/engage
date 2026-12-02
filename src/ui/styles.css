@@ -1,13 +1,6 @@
 :root {
-  --glow: rgb(184 74 0 / 8%);
   --control-radius: 12px;
   --row-radius: 14px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --glow: #3a1708;
-  }
 }
 
 [data-colour] {
@@ -48,7 +41,6 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(75rem 37.5rem at 85% -10%, var(--glow), transparent 60%) no-repeat, var(--ink);
   color: var(--text);
   font-family: var(--font-text);
   font-size: 1rem;
