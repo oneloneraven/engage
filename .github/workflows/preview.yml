@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+      packages: read
       id-token: write
       pull-requests: write
     env:
@@ -104,6 +105,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+      packages: read
       id-token: write
     steps:
       - name: Get a Cloudflare credential

@@ -32,6 +32,19 @@ afterEach(async () => {
   await browser.mockRestoreAll();
 });
 
+describe("core suite styles", () => {
+  it("loads the Core Suite styles and favicon", async () => {
+    await browser.url("/");
+    await expect(await browser.execute(() => getComputedStyle(document.body).fontFamily)).toContain(
+      "Atkinson Hyperlegible Next",
+    );
+    const icon = await browser.execute(() => document.querySelector('link[rel="icon"]')?.href ?? "");
+    await expect(icon.endsWith("/marks/e-32.png")).toBe(true);
+    const status = await browser.execute(async url => (await fetch(url)).status, icon);
+    await expect(status).toBe(200);
+  });
+});
+
 describe("home", () => {
   it("says what needs you, from the real data", async () => {
     await browser.url("/");
