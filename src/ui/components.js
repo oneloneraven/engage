@@ -1,0 +1,153 @@
+import { h, link } from "./dom.js";
+import { betaText, healthTone, healthWord } from "./format.js";
+
+export const BLANK = "–";
+
+/**
+ * @typedef {import("./dom.js").Child} Child
+ * @typedef {import("./format.js").Tone} Tone
+ */
+
+/**
+ * A status as a word beside a dot.
+ * @param {Tone} tone
+ * @param {string} text
+ * @param {Record<string, string>} [attributes]
+ */
+export const pill = (tone, text, attributes = {}) =>
+  h(
+    "span",
+    { class: "cs-pill", ...attributes },
+    h("span", { class: `cs-dot${tone ? ` cs-dot-${tone}` : ""}`, "aria-hidden": "true" }),
+    text,
+  );
+
+/** @param {{ status: string }} health */
+export const healthPill = health =>
+  pill(healthTone(health.status), healthWord(health.status), { "data-health": health.status });
+
+/**
+ * @param {string} label
+ * @param {string | number} value
+ * @param {string} note
+ * @param {boolean} [attention]
+ */
+export const statTile = (label, value, note, attention = false) =>
+  h(
+    "div",
+    { class: `cs-stat${attention ? " cs-attention" : ""}` },
+    h("span", { class: "cs-stat-label" }, label),
+    h("span", { class: "cs-stat-value" }, String(value)),
+    h("span", { class: "cs-stat-note" }, note),
+  );
+
+/**
+ * A titled panel around a table or other content.
+ * @param {string} id the heading's id, which names the panel
+ * @param {string} title
+ * @param {Child | Child[]} body
+ * @param {{ meta?: string | null, rule?: boolean, scroll?: boolean, focusable?: boolean }} [options] `scroll` lets a wide table scroll inside the panel, and `focusable` lets a script move focus to the heading
+ */
+export const panel = (id, title, body, { meta = null, rule = false, scroll = true, focusable = false } = {}) =>
+  h(
+    "section",
+    { class: "cs-panel", "aria-labelledby": id },
+    h(
+      "div",
+      { class: "cs-panel-header" },
+      rule && h("span", { class: "cs-fire-rule", "aria-hidden": "true" }),
+      h("h2", { class: "cs-heading", id, tabindex: focusable ? "-1" : null }, title),
+      meta && h("span", { class: "cs-panel-meta" }, meta),
+    ),
+    scroll ? h("div", { class: "cs-scroll" }, body) : body,
+  );
+
+/**
+ * @param {{ text: string, class?: string }[]} columns
+ * @param {Child | Child[]} body the rows
+ * @param {string} [className]
+ */
+export const table = (columns, body, className = "") =>
+  h(
+    "table",
+    { class: `cs-table${className ? ` ${className}` : ""}` },
+    h(
+      "thead",
+      null,
+      h(
+        "tr",
+        null,
+        columns.map(column => h("th", { scope: "col", class: column.class }, column.text)),
+      ),
+    ),
+    h("tbody", null, body),
+  );
+
+/**
+ * @param {number} columns
+ * @param {string} text
+ */
+export const emptyRow = (columns, text) =>
+  h("tr", { "data-kind": "empty" }, h("td", { class: "quiet", colspan: columns }, text));
+
+/**
+ * @param {string} name
+ * @param {string} href
+ * @param {string | null | undefined} colour
+ */
+export const productCell = (name, href, colour) =>
+  h(
+    "td",
+    null,
+    h(
+      "span",
+      { class: "product-cell" },
+      h("span", { class: "cs-swatch", "data-colour": colour ?? "", "aria-hidden": "true" }),
+      link(href, name),
+    ),
+  );
+
+/**
+ * A small button-styled link for a table row.
+ * @param {string} href
+ * @param {string} label
+ * @param {string} [about] read out after the label, to tell identical buttons apart
+ * @param {string} [extra]
+ */
+export const action = (href, label, about, extra = "") =>
+  h(
+    "a",
+    { class: `cs-button cs-small${extra}`, href, "data-link": "" },
+    label,
+    about && h("span", { class: "visually-hidden" }, ` ${about}`),
+  );
+
+/** @param {import("./api.js").BetaSignal} beta */
+export const betaBadge = beta => h("span", { class: `beta-badge${beta.amber ? " amber" : ""}` }, betaText(beta));
+
+/**
+ * @param {string} hub the product's hub path
+ * @param {import("./api.js").LatestRelease} latest
+ */
+export const latestReleaseLink = (hub, latest) =>
+  link(
+    `${hub}/releases/${encodeURIComponent(latest.id)}`,
+    `${latest.ref ?? latest.sha.slice(0, 7)} to ${latest.environment}`,
+  );
+
+/**
+ * @param {string} inbox the product's inbox path
+ * @param {{ new: number, open: number }} counts
+ */
+export const inboxLinks = (inbox, counts) => [
+  link(`${inbox}?state=new`, `${counts.new} new`),
+  h("span", { class: "muted" }, " · "),
+  link(`${inbox}?state=open`, `${counts.open} open`),
+];
+
+/**
+ * A term and its description for a `cs-kv` list.
+ * @param {string} label
+ * @param {...Child | Child[]} value
+ */
+export const fact = (label, ...value) => [h("dt", null, label), h("dd", null, ...value)];

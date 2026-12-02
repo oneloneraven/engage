@@ -43,6 +43,82 @@ export const releaseDetail = (state, approveUrl = null) => ({
   checks: { conclusion: "success", url: null },
 });
 
+const HOUR_MS = 3_600_000;
+
+/**
+ * `GET /api/counts` for a hub: Climbing Logbook, healthy, with 420 active users, a beta nine days ahead, a release
+ * waiting and a reply owed, with the items and releases that go with it.
+ * @param {Record<string, unknown>} [product] what to change on the product
+ */
+export function hubMocks(product = {}) {
+  const now = Date.now();
+  const iso = ago => new Date(now - ago).toISOString();
+  const owed = {
+    id: "long",
+    product: "cl",
+    kind: "feedback",
+    subject: "A very long subject that keeps going well past the cell width",
+    contactName: null,
+    replyOwedAt: iso(3 * HOUR_MS),
+  };
+  const release = {
+    id: "r1",
+    product: "cl",
+    productName: "Climbing Logbook",
+    repo: "oneloneraven/climbing-logbook",
+    ref: "v2.0.0",
+    sha: "abcdef1234567",
+    environment: "production",
+    state: "pending",
+    createdAt: iso(2 * HOUR_MS),
+    approveUrl: "https://coraxia.example/approve?release=r1",
+  };
+  return {
+    counts: {
+      new: 2,
+      open: 3,
+      replyOwed: 1,
+      releasesWaiting: 1,
+      oldestReplyOwedAt: owed.replyOwedAt,
+      byProduct: {
+        cl: {
+          name: "Climbing Logbook",
+          route: "climbing-logbook",
+          colour: "gold",
+          new: 2,
+          open: 3,
+          replyOwed: 1,
+          releasesWaiting: 1,
+          latestRelease: {
+            id: "r0",
+            ref: "v1.13.0",
+            sha: "0123456789",
+            environment: "production",
+            at: iso(30 * 24 * HOUR_MS),
+          },
+          signals: {
+            health: { status: "healthy", reason: "All monitors up", link: null, checkedAt: iso(HOUR_MS) },
+            engagement: {
+              label: "Visits in the last 30 days",
+              value: 420,
+              series: [
+                { day: "a", value: 1 },
+                { day: "b", value: 3 },
+                { day: "c", value: 2 },
+              ],
+              change: 40,
+            },
+            beta: { version: "v1.15.0", production: "v1.14.0", since: iso(9 * 24 * HOUR_MS), amber: true },
+          },
+          ...product,
+        },
+      },
+    },
+    items: { items: [owed], next: null },
+    releases: { releases: [release] },
+  };
+}
+
 /** @param {string} browserName */
 export function idsFor(browserName) {
   const prefix = `e2e-${browserName.toLowerCase()}`;

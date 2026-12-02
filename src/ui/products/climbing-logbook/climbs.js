@@ -1,4 +1,5 @@
 import { getProductPage } from "../../api.js";
+import { emptyRow, panel, statTile, table } from "../../components.js";
 import { failure, h, loading, replace, setupState } from "../../dom.js";
 import { formatCount } from "../../format.js";
 
@@ -29,31 +30,30 @@ function shareBar(percent) {
  * One split of every climb, each part with its share as a bar.
  * @param {string} id
  * @param {string} title
+ * @param {string} heading what the parts are, for the first column
  * @param {import("../../../products/climbing-logbook.js").Share[]} shares
  * @param {Record<string, string>} labels
  * @param {number} total
  */
-function split(id, title, shares, labels, total) {
-  return h(
-    "section",
-    { class: "card split-card", "aria-labelledby": id },
-    h("h3", { id, class: "col-title" }, title),
-    shares.length === 0
-      ? h("p", { class: "quiet" }, "No climbs yet.")
-      : h(
-          "ul",
-          { class: "shares" },
-          shares.map(share => {
+function split(id, title, heading, shares, labels, total) {
+  return panel(
+    id,
+    title,
+    table(
+      [{ text: heading }, { text: "Climbs", class: "cs-num" }, { text: "Share", class: "cs-num" }],
+      shares.length === 0
+        ? emptyRow(3, "No climbs yet.")
+        : shares.map(share => {
             const percent = total ? Math.round((share.climbs / total) * 100) : 0;
             return h(
-              "li",
+              "tr",
               null,
-              h("span", { class: "share-label" }, labelOf(labels, share.key)),
-              h("span", { class: "share-figure" }, `${percent}%, ${formatCount(share.climbs)}`),
-              shareBar(percent),
+              h("td", null, labelOf(labels, share.key)),
+              h("td", { class: "cs-num" }, formatCount(share.climbs)),
+              h("td", { class: "cs-num" }, h("span", { class: "share" }, `${percent}%`, shareBar(percent))),
             );
           }),
-        ),
+    ),
   );
 }
 
@@ -62,15 +62,8 @@ function split(id, title, shares, labels, total) {
  * @type {import("../pages.js").PageMount}
  */
 export function climbsPage(container, { product }) {
-  const body = h("div", null, loading());
-  container.append(
-    h(
-      "section",
-      { class: "page signal-page", "aria-labelledby": "climbs-title" },
-      h("h2", { id: "climbs-title", class: "visually-hidden" }, "Climbs"),
-      body,
-    ),
-  );
+  const body = h("div", { class: "signal-page" }, loading());
+  container.append(body);
   let alive = true;
   getProductPage(product.route, "climbs")
     .then((/** @type {import("../../api.js").Climbs} */ climbs) => {
@@ -90,16 +83,15 @@ export function climbsPage(container, { product }) {
       replace(
         body,
         h(
-          "p",
-          { class: "metric climbs-total" },
-          h("span", { class: "numeral" }, formatCount(climbs.climbs)),
-          h("span", { class: "muted" }, "Climbs logged, not counting internal accounts"),
+          "div",
+          { class: "cs-stats climbs-total" },
+          statTile("Climbs", formatCount(climbs.climbs), "Climbs logged, not counting internal accounts"),
         ),
         h(
           "div",
           { class: "splits" },
-          split("climbs-status", "By status", climbs.statuses, STATUSES, climbs.climbs),
-          split("climbs-discipline", "By discipline", climbs.disciplines, DISCIPLINES, climbs.climbs),
+          split("climbs-status", "By status", "Status", climbs.statuses, STATUSES, climbs.climbs),
+          split("climbs-discipline", "By discipline", "Discipline", climbs.disciplines, DISCIPLINES, climbs.climbs),
         ),
         h(
           "p",

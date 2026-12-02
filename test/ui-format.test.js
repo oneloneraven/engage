@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { betaText, cellWord, agoText, changeText, checksFailing, healthWord, splitText } from "../src/ui/format.js";
+import {
+  agoText,
+  betaText,
+  cellWord,
+  changeText,
+  checksFailing,
+  healthTone,
+  healthWord,
+  monitorTone,
+  splitText,
+} from "../src/ui/format.js";
 
 test("the split says who needs you, most first", () => {
   expect(
@@ -51,4 +61,24 @@ test("cells and failing checks are named in words", () => {
   expect(cellWord("other")).toBe("Unknown");
   expect(checksFailing(1)).toBe("1 check failing");
   expect(checksFailing(3)).toBe("3 checks failing");
+});
+
+test("a health status and a monitor status each pick the colour of their dot", () => {
+  expect(["healthy", "degraded", "failing", "unmonitored", "unknown", "odd"].map(healthTone)).toEqual([
+    "",
+    "attention",
+    "danger",
+    "muted",
+    "muted",
+    "muted",
+  ]);
+  expect(["up", "recovering", "incident", "down", "paused", "pending", "odd"].map(monitorTone)).toEqual([
+    "",
+    "attention",
+    "attention",
+    "danger",
+    "muted",
+    "muted",
+    "muted",
+  ]);
 });

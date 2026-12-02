@@ -42,6 +42,25 @@ const HEALTH_WORDS = {
 /** @param {string} status */
 export const healthWord = status => HEALTH_WORDS[/** @type {keyof typeof HEALTH_WORDS} */ (status)] ?? "Unknown";
 
+/**
+ * The colour of a status dot: the default for fine, then attention, danger, or muted for anything not known.
+ * @typedef {"" | "attention" | "danger" | "muted"} Tone
+ */
+
+/**
+ * @param {Record<string, Tone>} tones
+ * @param {string} status
+ * @returns {Tone}
+ */
+const toneOf = (tones, status) => (Object.hasOwn(tones, status) ? tones[status] : "muted");
+
+/** @param {string} status */
+export const healthTone = status => toneOf({ healthy: "", degraded: "attention", failing: "danger" }, status);
+
+/** @param {string} status */
+export const monitorTone = status =>
+  toneOf({ up: "", recovering: "attention", incident: "attention", down: "danger" }, status);
+
 /** @param {number | null} change */
 export function changeText(change) {
   if (change === null) return "";
