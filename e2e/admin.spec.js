@@ -865,7 +865,10 @@ describe("releases", () => {
     await $("#release-note").setValue("Not today");
     await decide().$("button=Reject").click();
     await $("button=Reject release").click();
-    await browser.waitUntil(async () => reject.calls.length > 0);
+    // The mock records the call before it attaches the request body.
+    await browser.waitUntil(async () => reject.calls[0]?.postData !== undefined, {
+      timeoutMsg: "the reject request never carried a body",
+    });
     expect(reject.calls[0].postData).toBe(JSON.stringify({ note: "Not today" }));
     await browser.mockRestoreAll();
   });
