@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "dev": "pnpm build && wrangler dev --port 5173",
-    "build": "vite build",
+    "build": "node scripts/copy-marks.mjs && vite build",
     "preview": "pnpm build && wrangler dev --env e2e",
     "test:e2e": "wdio run wdio.conf.js",
     "e2e:server": "pnpm build && wrangler dev --env e2e --port 4173"
@@ -34,8 +34,7 @@
     "wrangler": "^4.169.0"
   },
   "dependencies": {
-    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@oneloneraven/core-suite-ui": "0.5.0",
     "postal-mime": "^4.2.1",
     "valibot": "^1.5.0"
   }

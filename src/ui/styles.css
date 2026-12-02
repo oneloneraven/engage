@@ -1,48 +1,5 @@
-@font-face {
-  font-family: "Bricolage Grotesque";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url("../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2")
-    format("woff2-variations");
-}
-
-@font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 200 800;
-  src: url("../../node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2")
-    format("woff2-variations");
-}
-
 :root {
-  color-scheme: light dark;
-  --ink: #f4f4f4;
-  --surface: #ffffff;
-  --raised: #ebebeb;
-  --line: #d6d6d6;
-  --text: #141414;
-  --muted: #595959;
-  --accent: #a34a00;
-  --attention: #b84a00;
-  --attention-text: #9c3f00;
-  --on-attention: #ffffff;
-  --danger: #c42b1c;
-  --primary: #141414;
-  --on-primary: #ffffff;
-  --gold: #8a6100;
-  --gold-text: #7a5500;
-  --flame: #c7341a;
-  --flame-text: #b02e17;
-  --ember: #a8232b;
-  --ember-text: #9a1f28;
-  --amber: #9a5800;
-  --amber-text: #8a4f00;
   --glow: rgb(184 74 0 / 8%);
-  --fire: linear-gradient(90deg, #ff3d1f, #ff8a1a, #ffd23f);
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-text: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, sans-serif;
   --control-radius: 12px;
   --row-radius: 14px;
   --panel-radius: 20px;
@@ -51,27 +8,6 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #101010;
-    --surface: #1a1a1a;
-    --raised: #242424;
-    --line: rgb(255 255 255 / 8%);
-    --text: #f5f5f5;
-    --muted: #a8a8a8;
-    --accent: #ffb23f;
-    --attention: #ff7a1a;
-    --attention-text: #ffb27a;
-    --on-attention: #1a1206;
-    --danger: #ff6b5e;
-    --primary: #f5f5f5;
-    --on-primary: #101010;
-    --gold: #ffc93c;
-    --gold-text: #ffe08a;
-    --flame: #ff4d2e;
-    --flame-text: #ff9a85;
-    --ember: #e8454f;
-    --ember-text: #ff9aa0;
-    --amber: #ffa21f;
-    --amber-text: #ffc577;
     --glow: #3a1708;
   }
 }

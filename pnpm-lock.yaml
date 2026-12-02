@@ -185,12 +185,9 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/atkinson-hyperlegible-next':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@oneloneraven/core-suite-ui':
+        specifier: 0.5.0
+        version: 0.5.0
       postal-mime:
         specifier: ^4.2.1
         version: 4.2.1
@@ -209,16 +206,16 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       '@wdio/cli':
         specifier: ^10.1.0
-        version: 10.2.0(@types/node@26.6.6)(bare-buffer@3.7.1)(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))
+        version: 10.2.0(@types/node@26.6.6)(bare-buffer@3.7.1)(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)
       '@wdio/globals':
         specifier: ^10.1.0
         version: 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/local-runner':
         specifier: ^10.1.0
-        version: 10.2.0(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
+        version: 10.2.0(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/mocha-framework':
         specifier: ^10.1.0
-        version: 10.2.0
+        version: 10.2.0(supports-color@8.1.1)
       '@wdio/spec-reporter':
         specifier: ^10.1.0
         version: 10.2.0
@@ -897,6 +894,9 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.9':
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
+
+  '@oneloneraven/core-suite-ui@0.5.0':
+    resolution: {integrity: sha512-sRRqZd+4WATBthrr79OKiqwlFPtTzFP5R++LKbhPeSKhnULlJYrdMbego+Sa2z1kEdx5z+p9j+HyWgvzXS+Wew==, tarball: https://npm.pkg.github.com/download/@oneloneraven/core-suite-ui/0.5.0/26d742d488a1ed666f1f890b40514e764d30c88a}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -3327,6 +3327,11 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@oneloneraven/core-suite-ui@0.5.0':
+    dependencies:
+      '@fontsource-variable/atkinson-hyperlegible-next': 5.3.0
+      '@fontsource-variable/bricolage-grotesque': 5.3.0
+
   '@oxc-project/types@0.160.0': {}
 
   '@poppinss/colors@4.1.6':
@@ -3580,16 +3585,16 @@ snapshots:
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
 
-  '@wdio/cli@10.2.0(@types/node@26.6.6)(bare-buffer@3.7.1)(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))':
+  '@wdio/cli@10.2.0(@types/node@26.6.6)(bare-buffer@3.7.1)(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)':
     dependencies:
       '@vitest/snapshot': 5.1.0
-      '@wdio/config': 10.2.0
+      '@wdio/config': 10.2.0(supports-color@8.1.1)
       '@wdio/globals': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/logger': 10.2.0
       '@wdio/protocols': 10.2.0
-      '@wdio/session': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
+      '@wdio/session': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       async-exit-hook: 2.0.1
       chalk: 6.0.1
       chokidar: 6.0.0
@@ -3621,11 +3626,11 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  '@wdio/config@10.2.0':
+  '@wdio/config@10.2.0(supports-color@8.1.1)':
     dependencies:
       '@wdio/logger': 10.2.0
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       deepmerge-ts: 8.0.2
       glob: 14.0.4
       import-meta-resolve: 4.2.0
@@ -3651,14 +3656,14 @@ snapshots:
       expect-webdriverio: 8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       webdriverio: 10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)
 
-  '@wdio/local-runner@10.2.0(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
+  '@wdio/local-runner@10.2.0(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
     dependencies:
       '@types/node': 22.20.5
       '@types/split2': 4.2.3
       '@wdio/display-server': 10.2.0
       '@wdio/logger': 10.2.0
       '@wdio/repl': 10.2.0
-      '@wdio/runner': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
+      '@wdio/runner': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/types': 10.2.0
       exit-hook: 5.1.0
       expect-webdriverio: 8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
@@ -3685,13 +3690,13 @@ snapshots:
       safe-regex2: 5.1.2
       strip-ansi: 7.2.0
 
-  '@wdio/mocha-framework@10.2.0':
+  '@wdio/mocha-framework@10.2.0(supports-color@8.1.1)':
     dependencies:
       '@types/mocha': 10.0.10
       '@types/node': 22.20.5
       '@wdio/logger': 10.2.0
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       mocha: 12.0.3
     transitivePeerDependencies:
       - proxy-agent
@@ -3711,16 +3716,16 @@ snapshots:
       diff: 9.0.0
       object-inspect: 1.13.4
 
-  '@wdio/runner@10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
+  '@wdio/runner@10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
     dependencies:
       '@types/node': 22.20.5
-      '@wdio/config': 10.2.0
+      '@wdio/config': 10.2.0(supports-color@8.1.1)
       '@wdio/dot-reporter': 10.2.0
       '@wdio/globals': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/logger': 10.2.0
-      '@wdio/session': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
+      '@wdio/session': 10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       deepmerge-ts: 8.0.2
       expect-webdriverio: 8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       webdriver: 10.2.0(supports-color@8.1.1)
@@ -3737,15 +3742,15 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  '@wdio/session@10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
+  '@wdio/session@10.2.0(expect-webdriverio@8.1.0(@wdio/types@10.2.0)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)))(supports-color@8.1.1)(tsx@4.23.15)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
     dependencies:
       '@types/node': 22.20.5
-      '@wdio/config': 10.2.0
+      '@wdio/config': 10.2.0(supports-color@8.1.1)
       '@wdio/display-server': 10.2.0
       '@wdio/logger': 10.2.0
-      '@wdio/snapshot': 10.2.0(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
+      '@wdio/snapshot': 10.2.0(supports-color@8.1.1)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       acorn: 8.19.0
       get-port: 7.2.0
       image-size: 2.1.0
@@ -3761,9 +3766,9 @@ snapshots:
       - supports-color
       - yauzl
 
-  '@wdio/snapshot@10.2.0(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
+  '@wdio/snapshot@10.2.0(supports-color@8.1.1)(webdriverio@10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1))':
     dependencies:
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       webdriverio: 10.2.0(bare-buffer@3.7.1)(supports-color@8.1.1)
     transitivePeerDependencies:
       - proxy-agent
@@ -3782,7 +3787,7 @@ snapshots:
     dependencies:
       '@types/node': 22.20.5
 
-  '@wdio/utils@10.2.0':
+  '@wdio/utils@10.2.0(supports-color@8.1.1)':
     dependencies:
       '@puppeteer/browsers': 3.2.6
       '@types/split2': 4.2.3
@@ -3800,7 +3805,7 @@ snapshots:
       mitt: 3.0.1
       safaridriver: 3.0.0
       split2: 4.2.0
-      wait-port: 1.1.0
+      wait-port: 1.1.0(supports-color@8.1.1)
     transitivePeerDependencies:
       - proxy-agent
       - supports-color
@@ -5126,7 +5131,7 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
-  wait-port@1.1.0:
+  wait-port@1.1.0(supports-color@8.1.1):
     dependencies:
       chalk: 4.1.2
       commander: 9.5.0
@@ -5145,11 +5150,11 @@ snapshots:
     dependencies:
       '@types/node': 22.20.5
       '@types/ws': 8.18.2
-      '@wdio/config': 10.2.0
+      '@wdio/config': 10.2.0(supports-color@8.1.1)
       '@wdio/logger': 10.2.0
       '@wdio/protocols': 10.2.0
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       deepmerge-ts: 8.0.2
       https-proxy-agent: 9.1.0(supports-color@8.1.1)
       undici: 8.12.4
@@ -5166,12 +5171,12 @@ snapshots:
     dependencies:
       '@types/node': 22.20.5
       '@types/sinonjs__fake-timers': 15.0.1
-      '@wdio/config': 10.2.0
+      '@wdio/config': 10.2.0(supports-color@8.1.1)
       '@wdio/logger': 10.2.0
       '@wdio/protocols': 10.2.0
       '@wdio/repl': 10.2.0
       '@wdio/types': 10.2.0
-      '@wdio/utils': 10.2.0
+      '@wdio/utils': 10.2.0(supports-color@8.1.1)
       archiver: 8.0.0(bare-buffer@3.7.1)
       aria-query: 5.3.2
       cheerio: 1.2.0

@@ -1,3 +1,5 @@
+import "@oneloneraven/core-suite-ui/index.css";
+import "./styles.css";
 import { h } from "./dom.js";
 import { homePage } from "./pages/home.js";
 import {
