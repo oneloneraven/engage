@@ -574,7 +574,7 @@ describe("GET /api/products/:route", () => {
   test("returns a product's health, usage and gated repositories by its route", async () => {
     const product = await (await call("GET", "/api/products/deaftly")).json();
     expect(product.slug).toBe("deaftly");
-    expect(product.health).toMatchObject({ monitors: [] });
+    expect(product.health.monitors.map((/** @type {any} */ m) => m.name)).toEqual(["Deaftly website"]);
     expect(product.usage.map((/** @type {any} */ m) => m.label)).toEqual([
       "Downloads from deaftly.com in the last 30 days",
       "Website visits in the last 30 days",

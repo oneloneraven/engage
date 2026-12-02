@@ -1,0 +1,4 @@
+-- Each product's Better Stack monitor, declared in its own infra/uptime.tf (Bootstrap's uptime option).
+UPDATE products SET health_sources = '{"betterStack":{"monitors":[{"id":"5343176","name":"Deaftly website","url":"https://incidents.betterstack.com/team/t611911/monitors/5343176"}]}}' WHERE slug = 'deaftly';
+UPDATE products SET health_sources = '{"betterStack":{"monitors":[{"id":"5343174","name":"Engage","url":"https://incidents.betterstack.com/team/t611911/monitors/5343174"},{"id":"5343212","name":"Coraxia","url":"https://incidents.betterstack.com/team/t611911/monitors/5343212"},{"id":"5343206","name":"Guardian","url":"https://incidents.betterstack.com/team/t611911/monitors/5343206"}]}}' WHERE slug = 'core';
+UPDATE products SET health_sources = '{"betterStack":{"monitors":[{"id":"5343175","name":"Beyond Borders","url":"https://incidents.betterstack.com/team/t611911/monitors/5343175"}]}}' WHERE slug = 'beyond-borders';
