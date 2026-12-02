@@ -13,7 +13,8 @@
     "beta": false,
     "d1": true,
     "owner_org": true,
-    "turnstile": true
+    "turnstile": true,
+    "uptime": true
   },
   "skipped": {},
   "exceptions": []
