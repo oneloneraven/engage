@@ -6,6 +6,7 @@ import {
   SHARED_OWED,
   SHARED_RELEASE,
   api,
+  hubMocks,
   idsFor,
   releaseDetail,
 } from "./fixtures.js";
@@ -26,6 +27,7 @@ async function openItem(id) {
   await $(".item-title").waitForExist();
 }
 
+const decide = () => $('section[aria-labelledby="decide-title"]');
 const toolbarButton = name => $(".toolbar").$(`button=${name}`);
 
 afterEach(async () => {
@@ -124,8 +126,8 @@ describe("shell", () => {
     await expect($(".cs-app .cs-main .item-title")).toBeExisting();
     await expect(navItem("Climbing Logbook")).toHaveAttribute("aria-current", "page");
     await browser.url(`/releases/${SHARED_RELEASE}`);
-    await $("h2.item-title").waitForExist();
-    await expect($(".cs-app .cs-main h2.item-title")).toBeExisting();
+    await $("#release-title").waitForExist();
+    await expect($(".cs-app .cs-main #release-title")).toBeExisting();
     await expect(navItem("Climbing Logbook")).toHaveAttribute("aria-current", "page");
     await browser.url("/inbox?product=deaftly");
     await browser.waitUntil(async () => (await browser.getUrl()).includes("/deaftly"));
@@ -448,6 +450,186 @@ describe("home", () => {
   });
 });
 
+const tabNames = () => $$(".cs-tabs a.cs-tab").map(a => a.getText());
+const panelOf = id => $(`section[aria-labelledby="${id}"]`);
+const hubRow = kind => panelOf("needs-title").$(`tr[data-kind="${kind}"]`);
+
+async function mockHub(product = {}, extra = {}) {
+  const { counts, items, releases } = hubMocks(product);
+  await mockHome({ counts, items: extra.items ?? items, releases: extra.releases ?? releases });
+}
+
+describe("product hub", () => {
+  it("follows the route: each tab is current on its own page", async () => {
+    for (const [path, tab] of [
+      ["/climbing-logbook/inbox", "Inbox"],
+      ["/climbing-logbook/releases", "Releases"],
+      ["/climbing-logbook/health", "Health"],
+      ["/climbing-logbook/usage", "Usage"],
+    ]) {
+      await browser.url(path);
+      await expect($('.cs-tabs [aria-current="page"]')).toHaveText(tab);
+      await expect($("h1.cs-title")).toHaveText("Climbing Logbook");
+    }
+  });
+
+  it("has the swatch, name, health pill and tabs, with the current one underlined in the product colour", async () => {
+    await mockHub();
+    await browser.url("/climbing-logbook");
+    const title = $("h1.cs-title");
+    await expect(title).toHaveText("Climbing Logbook");
+    await expect(title.$(".cs-swatch")).toHaveAttribute("data-colour", "gold");
+    await expect($(".cs-page-header .cs-pill")).toHaveText("Healthy");
+    expect(await tabNames()).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs"]);
+    await expect($(".cs-tabs")).toHaveAttribute("aria-label", "Climbing Logbook pages");
+    await expect($(".cs-tabs").$("a=Overview")).toHaveAttribute("aria-current", "page");
+    await expect($$('.cs-tabs [aria-current="page"]')).toBeElementsArrayOfSize(1);
+    const look = await browser.execute(() => {
+      const current = document.querySelector('.cs-tab[aria-current="page"]');
+      const swatch = document.querySelector("h1 .cs-swatch");
+      const style = getComputedStyle(current);
+      return {
+        height: current.getBoundingClientRect().height,
+        underline: style.borderBottomColor,
+        width: style.borderBottomWidth,
+        swatch: getComputedStyle(swatch).backgroundColor,
+        fallback: getComputedStyle(document.documentElement).getPropertyValue("--muted"),
+      };
+    });
+    expect(look.height).toBe(36);
+    expect(look.width).toBe("2px");
+    expect(look.underline).toBe(look.swatch);
+    await expect($(".hub-title, .hub-tabs, .health-pill")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("falls back to muted for a product with no colour and no data", async () => {
+    await mockHome({
+      counts: {
+        ...PRODUCT_COUNTS,
+        releasesWaiting: 0,
+        byProduct: { cl: { name: "Climbing Logbook", route: "climbing-logbook", colour: null, ...PRODUCT_COUNTS } },
+      },
+    });
+    await browser.url("/climbing-logbook");
+    await expect($("h1.cs-title")).toHaveText("Climbing Logbook");
+    await expect($(".cs-page-header .cs-pill")).not.toBeExisting();
+    await expect(panelOf("needs-title")).toHaveText(expect.stringContaining("Nothing needs you here."));
+    await expect(panelOf("doing-title")).toHaveText(expect.stringContaining("No usage figures yet."));
+    const colours = await browser.execute(() => {
+      const current = getComputedStyle(document.querySelector('.cs-tab[aria-current="page"]'));
+      const other = getComputedStyle(document.querySelector('.cs-tab:not([aria-current="page"])'));
+      return { underline: current.borderBottomColor, muted: other.color };
+    });
+    expect(colours.underline).toBe(colours.muted);
+    await browser.mockRestoreAll();
+  });
+
+  it("shows what needs you here as a table, without the Product column", async () => {
+    await mockHub();
+    await browser.url("/climbing-logbook");
+    await expect(panelOf("needs-title").$("h2")).toHaveText("Needs you");
+    const headings = await panelOf("needs-title")
+      .$$("thead th")
+      .map(th => th.getText());
+    expect(headings).toEqual(["What", "Detail", "Waiting", "Action"]);
+    const reply = hubRow("reply");
+    await expect(reply.$(`a[href="${CL_INBOX}/long"]`)).toHaveText(
+      "A very long subject that keeps going well past the cell width",
+    );
+    await expect(reply.$(`a[href="${CL_INBOX}/long?reply"]`)).toHaveText(expect.stringContaining("Reply"));
+    await expect(reply.$(".cs-num")).toHaveText(expect.stringMatching(/^\d+ hours?$/));
+    const release = hubRow("release");
+    await expect(release.$('.what a[href="/climbing-logbook/releases/r1"]')).toHaveText(
+      "v2.0.0 is waiting to go to production",
+    );
+    await expect(release.$("a*=Review")).toHaveAttribute("href", "/climbing-logbook/releases/r1");
+    await expect(release.$("a*=Approve release")).toHaveAttribute("href", "https://coraxia.example/approve?release=r1");
+    await expect(release.$("a*=Approve release")).toHaveElementClass("cs-attention");
+    await expect($(".queue, .chips, .hub-card")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("links to the rest of the replies, and says why a failing product and a failing repository need you", async () => {
+    await mockHub(
+      {
+        replyOwed: 5,
+        repositoriesFailing: [
+          { repo: "oneloneraven/climbing-logbook", name: "climbing-logbook", failing: 2, stale: true },
+        ],
+        signals: {
+          health: {
+            status: "failing",
+            reason: "Climbing Logbook app is down",
+            link: "https://uptime.example/monitors/1",
+            checkedAt: new Date().toISOString(),
+          },
+          engagement: null,
+          beta: null,
+        },
+      },
+      {},
+    );
+    await browser.url("/climbing-logbook");
+    await expect($(".cs-page-header .cs-pill")).toHaveText("Failing");
+    await expect($(".cs-page-header .cs-pill .cs-dot")).toHaveElementClass("cs-dot-danger");
+    await expect(hubRow("more").$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText(
+      "See all 5 replies owed in the inbox",
+    );
+    const health = hubRow("health");
+    await expect(health).toHaveText(expect.stringContaining("Climbing Logbook is failing"));
+    await expect(health).toHaveText(expect.stringContaining("Climbing Logbook app is down"));
+    await expect(health.$("a*=Open in Better Stack")).toHaveAttribute("href", "https://uptime.example/monitors/1");
+    await expect(health.$("a*=Open in Better Stack")).toHaveAttribute("rel", "noopener noreferrer");
+    const repository = hubRow("repository");
+    await expect(repository.$(".what a")).toHaveText("climbing-logbook has 2 checks failing");
+    await expect(repository).toHaveText(expect.stringContaining("Last checked over 36 hours ago."));
+    await expect(repository.$("a*=Review")).toHaveAttribute("href", "/repositories#oneloneraven/climbing-logbook");
+    await expect(panelOf("doing-title").$(".health-reason")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("shows how it's doing: usage with its line, health, beta, latest release and the inbox counts", async () => {
+    await mockHub();
+    await browser.url("/climbing-logbook");
+    const doing = panelOf("doing-title");
+    await expect(doing.$("h2")).toHaveText("How it's doing");
+    await expect(doing.$(".figure")).toHaveText("420");
+    await expect(doing.$(".change")).toHaveText("Up 40% on last month");
+    await expect(doing).toHaveText(expect.stringContaining("Visits in the last 30 days"));
+    await expect(doing.$("svg.sparkline")).toBeExisting();
+    await expect(doing.$(".health-reason")).toHaveText("All monitors up");
+    await expect(doing.$(".beta-badge.amber")).toHaveText("Beta v1.15.0, 9 days ahead of production");
+    await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
+    await expect(doing.$(`a[href="${CL_INBOX}?state=new"]`)).toHaveText("2 new");
+    await expect(doing.$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
+    await browser.mockRestoreAll();
+  });
+
+  it("at 375px the tabs become one menu button naming the current page", async () => {
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url("/climbing-logbook");
+      await $("h1.cs-title").waitForExist();
+      await expect($(".cs-tabs")).not.toBeDisplayed();
+      const menu = $(".hub-menu summary");
+      await expect(menu).toBeDisplayed();
+      await expect(menu).toHaveText("Overview");
+      await menu.click();
+      await $(".hub-menu").$("a=Health").click();
+      await expect($(".hub-menu summary")).toHaveText("Health");
+      await expect($(".hub-menu")).not.toHaveAttribute("open");
+      expect(new URL(await browser.getUrl()).pathname).toBe("/climbing-logbook/health");
+      const overflow = await browser.execute(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+});
+
 /** @param {number} statusCode @param {unknown} body */
 async function mockApproval(statusCode, body) {
   const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
@@ -462,14 +644,140 @@ describe("releases", () => {
     const title = needsRow("release").$(`.what a[href="/climbing-logbook/releases/${SHARED_RELEASE}"]`);
     await expect(title).toHaveText("v1.14.0 is waiting to go to production");
     await title.click();
-    await expect($("h2.item-title")).toHaveText("v1.14.0 to production");
-    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
-    await expect($(`.list-pane li[data-id="${SHARED_RELEASE}"] a`)).toHaveAttribute("aria-current", "true");
+    await expect($("#release-title")).toHaveText("v1.14.0 to production");
+    await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
+    await expect($(`[aria-labelledby="waiting-title"] tr[data-id="${SHARED_RELEASE}"] a`)).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  it("lists the waiting and earlier releases as tables", async () => {
+    const at = ago => new Date(Date.now() - ago).toISOString();
+    const release = (id, state, createdAt) => ({
+      id,
+      product: "cl",
+      repo: "oneloneraven/climbing-logbook",
+      ref: `v${id}`,
+      sha: "abcdef1234567",
+      environment: "production",
+      state,
+      createdAt,
+    });
+    await browser.mock(api("/api/releases*")).then(mock =>
+      mock.respond({
+        releases: [
+          release("2.0.0", "pending", at(2 * 3_600_000)),
+          release("1.9.0", "approved", at(5 * 86_400_000)),
+          release("1.8.0", "rejected", at(9 * 86_400_000)),
+        ],
+      }),
+    );
+    await browser.url("/climbing-logbook/releases");
+    const waiting = $('section[aria-labelledby="waiting-title"]');
+    await expect(waiting.$("h2")).toHaveText("Waiting");
+    expect(await waiting.$$("thead th").map(th => th.getText())).toEqual(["Release", "Repository", "Waiting"]);
+    const first = waiting.$('tr[data-id="2.0.0"]');
+    await expect(first.$("a")).toHaveText("v2.0.0 to production");
+    await expect(first.$("a")).toHaveAttribute("href", "/climbing-logbook/releases/2.0.0");
+    await expect(first).toHaveText(expect.stringContaining("oneloneraven/climbing-logbook"));
+    await expect(first.$(".cs-num")).toHaveText("2 hours");
+    const earlier = $('section[aria-labelledby="earlier-title"]');
+    await expect(earlier.$("h2")).toHaveText("Earlier");
+    expect(await earlier.$$("thead th").map(th => th.getText())).toEqual(["Release", "Repository", "State", "Date"]);
+    await expect(earlier.$('tr[data-id="1.9.0"]')).toHaveText(expect.stringContaining("Went out"));
+    await expect(earlier.$('tr[data-id="1.8.0"]')).toHaveText(expect.stringContaining("Rejected"));
+    await expect($(".release-detail")).toHaveText(expect.stringContaining("Pick a release from the list"));
+    await browser.mockRestoreAll();
+  });
+
+  it("says nothing is waiting, and leaves out Earlier when there is none", async () => {
+    await browser.mock(api("/api/releases*")).then(mock =>
+      mock.respond({
+        releases: [
+          {
+            id: "1.9.0",
+            product: "cl",
+            repo: "oneloneraven/climbing-logbook",
+            ref: "v1.9.0",
+            sha: "abcdef1234567",
+            environment: "production",
+            state: "approved",
+            createdAt: "2026-11-20T10:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    await browser.url("/climbing-logbook/releases");
+    await expect($('section[aria-labelledby="waiting-title"]')).toHaveText(
+      expect.stringContaining("Nothing is waiting to go out."),
+    );
+    await expect($('section[aria-labelledby="earlier-title"] tr[data-id="1.9.0"]')).toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("shows the open release in panels: its facts, what's going out and the decision", async () => {
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    await detail.respond({
+      ...releaseDetail("pending"),
+      pulls: [
+        { number: 12, title: "Add offline mode", url: "https://github.com/oneloneraven/climbing-logbook/pull/12" },
+      ],
+      checks: { conclusion: "failure", url: "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242" },
+    });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    const facts = $('section[aria-labelledby="release-title"]');
+    await expect(facts.$("h2#release-title")).toHaveText("v1.14.0 to production");
+    await expect($("#release-title")).toBeFocused();
+    await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("oneloneraven/climbing-logbook"));
+    await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("e2e0000"));
+    await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("Checks failed"));
+    await expect(facts.$("dl.cs-kv time")).toHaveAttribute("datetime", "2026-11-28T10:00:00.000Z");
+    await expect(facts.$("a=Open the run on GitHub")).toHaveAttribute(
+      "href",
+      "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242",
+    );
+    const pulls = $('section[aria-labelledby="pulls-title"]');
+    await expect(pulls.$("h2")).toHaveText("What's going out");
+    await expect(pulls.$("tbody tr a")).toHaveText("#12");
+    await expect(pulls.$("tbody tr a")).toHaveAttribute(
+      "href",
+      "https://github.com/oneloneraven/climbing-logbook/pull/12",
+    );
+    await expect(pulls.$("tbody tr")).toHaveText(expect.stringContaining("Add offline mode"));
+    await expect(decide().$("button=Reject")).toHaveElementClass("cs-destructive");
+    await browser.mockRestoreAll();
+  });
+
+  it("says when no pull requests are going out, and what became of a decided release", async () => {
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    await detail.respond(releaseDetail("rejected"));
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($('section[aria-labelledby="pulls-title"]')).toHaveText(
+      expect.stringContaining("No pull requests found since the last release to this environment."),
+    );
+    await expect($("main")).toHaveText(expect.stringContaining("This release was rejected."));
+    await expect(decide()).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("at 375px shows the release or the list, with a way back", async () => {
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+      await $("#release-title").waitForExist();
+      await expect($('section[aria-labelledby="waiting-title"]')).not.toBeDisplayed();
+      await $("a=Back to releases").click();
+      await expect($('section[aria-labelledby="waiting-title"]')).toBeDisplayed();
+      await expect($("#release-title")).not.toBeExisting();
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
   });
 
   it("sends the old release links from Discord to the release in its product's hub", async () => {
     await browser.url(`/releases/${SHARED_RELEASE}`);
-    await expect($("h2.item-title")).toHaveText("v1.14.0 to production");
+    await expect($("#release-title")).toHaveText("v1.14.0 to production");
     expect(new URL(await browser.getUrl()).pathname).toBe(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await browser.url("/releases");
     await $("h1.cs-title=Home").waitForExist();
@@ -481,11 +789,11 @@ describe("releases", () => {
       .mock(api(`/api/releases/${SHARED_RELEASE}/reject`), { method: "post" })
       .then(mock => mock.respond({ error: "release-expired" }, { statusCode: 409 }));
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    await $(".panel").$("button=Reject").click();
+    await decide().$("button=Reject").click();
     await expect($(".confirm")).toHaveText(expect.stringContaining("Reject this release?"));
     await $("button=Keep it waiting").click();
-    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
-    await $(".panel").$("button=Reject").click();
+    await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
+    await decide().$("button=Reject").click();
     await $("button=Reject release").click();
     await expect($(".error")).toHaveText("GitHub no longer waits on this run: start it again.");
     await browser.mockRestoreAll();
@@ -498,7 +806,7 @@ describe("releases", () => {
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await expect($("label[for=release-note]")).toHaveText("Note (optional, sent to GitHub with a rejection)");
     await $("#release-note").setValue("Not today");
-    await $(".panel").$("button=Reject").click();
+    await decide().$("button=Reject").click();
     await $("button=Reject release").click();
     await browser.waitUntil(async () => reject.calls.length > 0);
     expect(reject.calls[0].postData).toBe(JSON.stringify({ note: "Not today" }));
@@ -508,7 +816,7 @@ describe("releases", () => {
   it("a pending release links to Coraxia with its run and attempt", async () => {
     await mockApproval(409, { error: "release-not-approved-in-coraxia" });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    const link = $(".panel").$("a=Approve in Coraxia");
+    const link = decide().$("a=Approve in Coraxia");
     await expect(link).toBeExisting();
     const url = new URL(await link.getAttribute("href"));
     expect(url.pathname).toBe("/approve");
@@ -533,7 +841,7 @@ describe("releases", () => {
     );
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await browser.waitUntil(async () => approve.calls.length === 1);
-    await expect($(".panel")).not.toBeExisting();
+    await expect(decide()).not.toBeExisting();
     await expect($("main")).toHaveText(expect.stringContaining("This release was approved."));
     expect(approve.calls).toHaveLength(1);
     await browser.mockRestoreAll();
@@ -542,11 +850,11 @@ describe("releases", () => {
   it("a release Coraxia hasn't approved stays pending, with no error", async () => {
     const approve = await mockApproval(409, { error: "release-not-approved-in-coraxia" });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    await $(".panel").$("a=Approve in Coraxia").waitForExist();
+    await decide().$("a=Approve in Coraxia").waitForExist();
     await browser.waitUntil(async () => approve.calls.length === 1);
     await browser.pause(300);
     await expect($(".error")).not.toBeExisting();
-    await expect($(".panel").$("a=Approve in Coraxia")).toBeExisting();
+    await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
     expect(approve.calls).toHaveLength(1);
     await browser.mockRestoreAll();
   });
@@ -580,12 +888,12 @@ describe("releases", () => {
     const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
     await detail.respond(releaseDetail("pending"));
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    await expect($(".panel")).toHaveText(
+    await expect(decide()).toHaveText(
       expect.stringContaining(
         "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
       ),
     );
-    await expect($(".panel").$("a=Approve in Coraxia")).not.toExist();
+    await expect(decide().$("a=Approve in Coraxia")).not.toExist();
     await browser.pause(300);
     expect(approve.calls).toHaveLength(0);
     await browser.mockRestoreAll();
@@ -595,17 +903,67 @@ describe("releases", () => {
 describe("health and usage", () => {
   it("lists each monitor with its status", async () => {
     await browser.url("/climbing-logbook/health");
-    const monitor = $('.monitors li[data-status="up"]');
+    await expect($("#monitors-title")).toHaveText("Monitors");
+    const monitor = $('table.monitors tr[data-status="up"]');
     await expect(monitor.$(".monitor-name")).toHaveText("Climbing Logbook app");
     await expect(monitor.$(".monitor-status")).toHaveText("Up");
+    await expect(monitor.$(".monitor-status .cs-dot")).not.toHaveElementClass("cs-dot-danger");
+    await expect(monitor.$("a*=Open in Better Stack")).toHaveAttribute("href", "https://uptime.example/monitors/101");
   });
 
-  it("shows each usage figure with its 90-day line", async () => {
-    await browser.url("/climbing-logbook/usage");
-    await expect($(".usage .engagement .metric .muted")).toHaveText(
-      "Visits in the last 30 days, excluding EU visitors",
+  it("says why a product isn't healthy and when it was checked, with each monitor's state", async () => {
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock =>
+      mock.respond({
+        slug: "cl",
+        health: {
+          status: "failing",
+          reason: "Climbing Logbook app is down",
+          link: "https://uptime.example/monitors/1",
+          checkedAt: "2026-11-28T10:00:00.000Z",
+          monitors: [
+            { name: "App", url: "https://uptime.example/monitors/1", status: "down" },
+            { name: "API", url: "https://uptime.example/monitors/2", status: "incident" },
+            { name: "Docs", url: "https://uptime.example/monitors/3", status: "paused" },
+          ],
+        },
+        usage: [],
+        gated: [],
+      }),
     );
-    await expect($(".usage svg.sparkline")).toBeExisting();
+    await browser.url("/climbing-logbook/health");
+    const summary = $('[aria-labelledby="status-title"]');
+    await expect(summary).toHaveText(expect.stringContaining("Climbing Logbook app is down"));
+    await expect(summary.$("time")).toHaveAttribute("datetime", "2026-11-28T10:00:00.000Z");
+    await expect($('.monitors tr[data-status="down"] .cs-dot')).toHaveElementClass("cs-dot-danger");
+    await expect($('.monitors tr[data-status="incident"] .cs-dot')).toHaveElementClass("cs-dot-attention");
+    await expect($('.monitors tr[data-status="incident"] .monitor-status')).toHaveText("Open incident");
+    await expect($('.monitors tr[data-status="paused"] .cs-dot')).toHaveElementClass("cs-dot-muted");
+    await browser.mockRestoreAll();
+  });
+
+  it("shows each usage figure as a card with its 90-day line", async () => {
+    await browser.url("/climbing-logbook/usage");
+    const card = $(".usage .cs-stat");
+    await expect(card.$(".cs-stat-label")).toHaveText("Visits in the last 30 days, excluding EU visitors");
+    await expect(card.$(".cs-stat-value")).toHaveText("420");
+    await expect(card.$(".change")).toHaveText("Up 40% on last month");
+    await expect(card.$("svg.sparkline")).toBeExisting();
+    await expect(card).toHaveText(expect.stringContaining("The line shows each day of the last 90."));
+  });
+
+  it("says when a usage figure has no data yet, with no line", async () => {
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock =>
+      mock.respond({
+        slug: "cl",
+        health: { status: "unmonitored", reason: null, link: null, checkedAt: null, monitors: [] },
+        usage: [{ label: "Visits", value: null, series: [], change: null }],
+        gated: [],
+      }),
+    );
+    await browser.url("/climbing-logbook/usage");
+    await expect($(".usage .cs-stat-value")).toHaveText("No data yet");
+    await expect($(".usage svg.sparkline")).not.toBeExisting();
+    await browser.mockRestoreAll();
   });
 
   it("shows every foundation page for a product with nothing set up, saying how to turn it on", async () => {
@@ -627,7 +985,7 @@ describe("health and usage", () => {
       await expect($(".setup-state")).toHaveText(expect.stringContaining(text));
       await expect($(".setup-state a")).toHaveAttribute("href", expect.stringContaining("/docs/runbooks/"));
     }
-    const tabs = await $$(".hub-tabs a").map(a => a.getText());
+    const tabs = await $$(".cs-tabs a").map(a => a.getText());
     expect(tabs).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage"]);
     await browser.mockRestoreAll();
   });
@@ -809,15 +1167,16 @@ describe("product pages", () => {
       }),
     );
     await browser.url("/climbing-logbook/climbs");
-    await expect($(".climbs-total .numeral")).toHaveText("200");
-    const tabs = await $$(".hub-tabs a").map(a => a.getText());
+    await expect($(".climbs-total .cs-stat-value")).toHaveText("200");
+    await expect($(".climbs-total .cs-stat-note")).toHaveText("Climbs logged, not counting internal accounts");
+    const tabs = await $$(".cs-tabs a").map(a => a.getText());
     expect(tabs).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs"]);
-    await expect($('.hub-tabs a[href="/climbing-logbook/climbs"]')).toHaveAttribute("aria-current", "page");
-    const statuses = await $$('[aria-labelledby="climbs-status"] .shares li').map(li => li.getText());
-    expect(statuses.map(text => text.replace(/\s+/g, " "))).toEqual([
-      "Send / Redpoint 75%, 150",
-      "Flash / Onsight 25%, 50",
-    ]);
+    await expect($('.cs-tabs a[href="/climbing-logbook/climbs"]')).toHaveAttribute("aria-current", "page");
+    await expect($("h2#climbs-status")).toHaveText("By status");
+    const rows = async id =>
+      (await $$(`[aria-labelledby="${id}"] tbody tr`).map(tr => tr.getText())).map(text => text.replace(/\s+/g, " "));
+    expect(await rows("climbs-status")).toEqual(["Send / Redpoint 150 75%", "Flash / Onsight 50 25%"]);
+    expect(await rows("climbs-discipline")).toEqual(["Boulder 200 100%"]);
     await expect($("a=Open Usage in Climbing Logbook's admin")).toHaveAttribute(
       "href",
       "https://admin.climbinglogbook.com/usage",
@@ -898,7 +1257,7 @@ describe("inbox", () => {
     await expect(result).toHaveText(expect.stringContaining("Climbing Logbook"));
     await result.click();
     await expect($(".item-title")).toHaveText(`No email ${browser.capabilities.browserName}`);
-    await expect($(".hub-tabs [aria-current=page]")).toHaveText("Inbox");
+    await expect($(".cs-tabs [aria-current=page]")).toHaveText("Inbox");
   });
 
   it("shows not found for a product nobody has", async () => {

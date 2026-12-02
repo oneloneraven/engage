@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { $, browser, expect } from "@wdio/globals";
-import { SHARED_RELEASE, api, idsFor, releaseDetail } from "./fixtures.js";
+import { SHARED_RELEASE, api, hubMocks, idsFor, releaseDetail } from "./fixtures.js";
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
 const PAGES = [
   { name: "Home", path: () => "/", ready: "#products-title" },
-  { name: "Product overview", path: () => "/climbing-logbook", ready: ".hub-card" },
-  { name: "Core Suite overview", path: () => "/core", ready: ".hub-card" },
+  { name: "Product overview", path: () => "/climbing-logbook", ready: "#doing-title" },
+  { name: "Core Suite overview", path: () => "/core", ready: "#doing-title" },
   { name: "Core Suite releases", path: () => "/core/releases", ready: "#waiting-title" },
-  { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: ".hub-card" },
+  { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#doing-title" },
   { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "ul.rows li:first-child" },
   {
     name: "Inbox filtered to nothing",
@@ -22,9 +22,9 @@ const PAGES = [
   { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-title" },
   { name: "Junk", path: () => "/climbing-logbook/inbox?state=junk", ready: "ul.rows li:first-child" },
   { name: "Search", path: () => "/search?q=export", ready: ".search-results li:first-child" },
-  { name: "Releases", path: () => "/climbing-logbook/releases", ready: "ul.rows li:first-child" },
-  { name: "Release", path: () => `/climbing-logbook/releases/${SHARED_RELEASE}`, ready: "h2.item-title" },
-  { name: "Health", path: () => "/climbing-logbook/health", ready: ".monitors li" },
+  { name: "Releases", path: () => "/climbing-logbook/releases", ready: "tr[data-id]" },
+  { name: "Release", path: () => `/climbing-logbook/releases/${SHARED_RELEASE}`, ready: "#release-title" },
+  { name: "Health", path: () => "/climbing-logbook/health", ready: ".monitors tbody tr" },
   { name: "Usage", path: () => "/climbing-logbook/usage", ready: ".usage svg.sparkline" },
   { name: "Health not set up", path: () => "/deaftly/health", ready: ".setup-state" },
   { name: "Climbs not set up", path: () => "/climbing-logbook/climbs", ready: ".setup-state" },
@@ -71,7 +71,7 @@ for (const colorScheme of ["light", "dark"])
           const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
           await mock.respond(body, { statusCode: status });
           await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-          await $(".panel").$("a=Approve in Coraxia").waitForExist();
+          await $('section[aria-labelledby="decide-title"]').$("a=Approve in Coraxia").waitForExist();
           await browser.waitUntil(async () => mock.calls.length === 1);
           if (status !== 409 || body.error !== "release-not-approved-in-coraxia")
             await $("button=Check again").waitForExist();
@@ -161,12 +161,109 @@ for (const colorScheme of ["light", "dark"])
         await browser.mockRestoreAll();
       });
 
+      it("a product overview with every kind of row waiting has no WCAG 2.2 AA violations", async () => {
+        const { counts, items, releases } = hubMocks({
+          replyOwed: 4,
+          repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: true }],
+          signals: {
+            health: { status: "failing", reason: "The app is down", link: "https://uptime.example/1", checkedAt: null },
+            engagement: {
+              label: "Visits",
+              value: 12,
+              series: [
+                { day: "a", value: 1 },
+                { day: "b", value: 3 },
+              ],
+              change: -4,
+            },
+            beta: {
+              version: "v2",
+              production: "v1",
+              since: new Date(Date.now() - 9 * 86_400_000).toISOString(),
+              amber: true,
+            },
+          },
+        });
+        await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+        await browser.mock(api("/api/items*")).then(mock => mock.respond(items));
+        await browser.mock(api("/api/releases*")).then(mock => mock.respond(releases));
+        await browser.url("/climbing-logbook");
+        await $("tr[data-kind=release]").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
+
+      it("the health page with a reason and every kind of monitor has no WCAG 2.2 AA violations", async () => {
+        await browser.mock(api("/api/products/climbing-logbook")).then(mock =>
+          mock.respond({
+            slug: "cl",
+            health: {
+              status: "failing",
+              reason: "The app is down",
+              link: "https://uptime.example/1",
+              checkedAt: "2026-11-28T10:00:00.000Z",
+              monitors: ["down", "incident", "up", "paused"].map(status => ({
+                name: `Monitor ${status}`,
+                url: "https://uptime.example/1",
+                status,
+              })),
+            },
+            usage: [],
+            gated: [],
+          }),
+        );
+        await browser.url("/climbing-logbook/health");
+        await $(".monitors tbody tr:first-child").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
+
+      it("the release lists and the climbs page with figures have no WCAG 2.2 AA violations", async () => {
+        const at = ago => new Date(Date.now() - ago).toISOString();
+        const release = (id, state, createdAt) => ({
+          id,
+          product: "cl",
+          repo: "oneloneraven/climbing-logbook",
+          ref: `v${id}`,
+          sha: "abcdef1234567",
+          environment: "production",
+          state,
+          createdAt,
+        });
+        await browser.mock(api("/api/releases*")).then(mock =>
+          mock.respond({
+            releases: [release("2.0.0", "pending", at(3_600_000)), release("1.9.0", "approved", at(86_400_000))],
+          }),
+        );
+        await browser.url("/climbing-logbook/releases");
+        await $("#earlier-title").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+        await browser.mock(api("/api/products/climbing-logbook/climbs")).then(mock =>
+          mock.respond({
+            setUp: true,
+            climbs: 200,
+            statuses: [
+              { key: "send", climbs: 150 },
+              { key: "flash", climbs: 50 },
+            ],
+            disciplines: [{ key: "boulder", climbs: 200 }],
+          }),
+        );
+        await browser.url("/climbing-logbook/climbs");
+        await $("#climbs-status").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
+
       it("the release page recorded before approvals moved to Coraxia has no WCAG 2.2 AA violations", async () => {
         const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
         await detail.respond(releaseDetail("pending"));
         await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-        await $(".panel").waitForExist();
-        await expect($(".panel")).toHaveText(expect.stringContaining("re-run the job to approve it"));
+        await $('section[aria-labelledby="decide-title"]').waitForExist();
+        await expect($('section[aria-labelledby="decide-title"]')).toHaveText(
+          expect.stringContaining("re-run the job to approve it"),
+        );
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
       });

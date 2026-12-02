@@ -1,7 +1,8 @@
 import { getProduct } from "../api.js";
+import { fact, panel, pill, table } from "../components.js";
 import { failure, h, loading, replace, setupState } from "../dom.js";
-import { formatTime, monitorWord } from "../format.js";
-import { engagementBlock } from "./home.js";
+import { changeText, formatCount, formatTime, monitorTone, monitorWord } from "../format.js";
+import { sparkline } from "../sparkline.js";
 
 /**
  * @typedef {{ slug: string, name: string, route: string }} PageProduct
@@ -18,15 +19,8 @@ import { engagementBlock } from "./home.js";
  */
 function detailPage(container, product, title, draw) {
   document.title = `${title} – ${product.name} – Engage`;
-  const body = h("div", null, loading());
-  container.append(
-    h(
-      "section",
-      { class: "page signal-page", "aria-labelledby": "signal-title" },
-      h("h2", { id: "signal-title", class: "visually-hidden" }, title),
-      body,
-    ),
-  );
+  const body = h("div", { class: "signal-page" }, loading());
+  container.append(body);
   let alive = true;
   getProduct(product.route)
     .then(detail => {
@@ -64,39 +58,76 @@ export const healthPage = (container, { product }) =>
     }
     replace(
       body,
-      h(
-        "div",
-        { class: "health-summary" },
-        health.reason && h("p", null, health.reason),
-        health.checkedAt &&
+      (health.reason || health.checkedAt) &&
+        panel(
+          "status-title",
+          "Status",
           h(
-            "p",
-            { class: "muted" },
-            "Checked ",
-            h("time", { datetime: health.checkedAt }, formatTime(health.checkedAt)),
+            "dl",
+            { class: "cs-kv" },
+            health.reason && fact("Why", health.reason),
+            health.checkedAt &&
+              fact("Checked", h("time", { datetime: health.checkedAt }, formatTime(health.checkedAt))),
           ),
-      ),
-      h(
-        "ul",
-        { class: "monitors", "aria-label": "Monitors" },
-        health.monitors.map(monitor =>
-          h(
-            "li",
-            { "data-status": monitor.status },
-            h("span", { class: "dot", "aria-hidden": "true" }),
-            h("span", { class: "monitor-name" }, monitor.name),
-            h("span", { class: "monitor-status" }, monitorWord(monitor.status)),
+          { scroll: false },
+        ),
+      panel(
+        "monitors-title",
+        "Monitors",
+        table(
+          [{ text: "Monitor" }, { text: "Status" }, { text: "Action", class: "cs-actions" }],
+          health.monitors.map(monitor =>
             h(
-              "a",
-              { class: "button", href: monitor.url, target: "_blank", rel: "noopener noreferrer" },
-              "Open in Better Stack",
-              h("span", { class: "visually-hidden" }, ` for ${monitor.name}`),
+              "tr",
+              { "data-status": monitor.status },
+              h("td", { class: "monitor-name" }, monitor.name),
+              h(
+                "td",
+                null,
+                pill(monitorTone(monitor.status), monitorWord(monitor.status), { class: "cs-pill monitor-status" }),
+              ),
+              h(
+                "td",
+                { class: "cs-actions" },
+                h(
+                  "a",
+                  {
+                    class: "cs-button cs-small",
+                    href: monitor.url,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  },
+                  "Open in Better Stack",
+                  h("span", { class: "visually-hidden" }, ` for ${monitor.name}`),
+                ),
+              ),
             ),
           ),
+          "monitors",
         ),
       ),
     );
   });
+
+/**
+ * One figure as a card: its value, how it changed, and 90 days of its line.
+ * @param {import("../api.js").EngagementSignal} metric
+ */
+function usageCard(metric) {
+  const change = changeText(metric.change);
+  return h(
+    "div",
+    { class: "cs-stat" },
+    h("span", { class: "cs-stat-label" }, metric.label),
+    h("span", { class: "cs-stat-value" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
+    change && h("span", { class: "cs-stat-note change" }, change),
+    sparkline(
+      metric.series.map(point => point.value),
+      metric.label,
+    ),
+    h("span", { class: "cs-stat-note series-span" }, "The line shows each day of the last 90."),
+  );
+}
 
 /**
  * Each of a product's usage figures with 90 days of its line.
@@ -117,19 +148,5 @@ export const usagePage = (container, { product }) =>
       );
       return;
     }
-    replace(
-      body,
-      h(
-        "ul",
-        { class: "usage" },
-        usage.map(metric =>
-          h(
-            "li",
-            { class: "card" },
-            engagementBlock(metric),
-            h("p", { class: "muted series-span" }, "The line shows each day of the last 90."),
-          ),
-        ),
-      ),
-    );
+    replace(body, h("div", { class: "cs-stats usage" }, usage.map(usageCard)));
   });

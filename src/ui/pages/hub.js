@@ -1,10 +1,11 @@
 import { getCounts, getItem, getRelease } from "../api.js";
+import { healthPill } from "../components.js";
 import { failure, h, loading, replace } from "../dom.js";
-import { healthWord } from "../format.js";
+import { loadHub } from "../needs.js";
 import { navigate } from "../router.js";
-import { loadHub, productCard } from "./home.js";
 import { inboxPage } from "./inbox.js";
 import { junkPage } from "./junk.js";
+import { overview } from "./overview.js";
 import { releasesPage } from "./releases.js";
 import { pagesFor } from "../products/pages.js";
 import { PRODUCT_PAGES } from "../products/registry.js";
@@ -34,7 +35,7 @@ function notFound(container) {
  * @returns {import("../router.js").Page}
  */
 export function hubPage(container, context) {
-  const root = h("div", { class: "page hub" }, loading());
+  const root = h("div", { class: "hub" }, loading());
   container.append(root);
   let alive = true;
   let current = context;
@@ -61,7 +62,7 @@ export function hubPage(container, context) {
     /** @type {HubProduct} */
     const product = { ...entry.product, slug: entry.slug, route };
     const href = (/** @type {string} */ id) => `/${route}${id ? `/${id}` : ""}`;
-    const body = h("div", { class: "hub-body", "data-colour": product.colour ?? "" });
+    const body = h("div", { class: "hub-body" });
     const menu = h("details", { class: "hub-menu" }, h("summary", null, page.title));
     menu.append(
       h(
@@ -88,40 +89,33 @@ export function hubPage(container, context) {
       if (event.target instanceof Element && event.target.closest("a")) menu.open = false;
     });
     inner?.page.destroy();
+    root.setAttribute("data-colour", product.colour ?? "");
     replace(
       root,
       h(
         "div",
-        { class: "hub-head", "data-colour": product.colour ?? "" },
-        h("h1", { class: "hub-title" }, h("span", { class: "swatch", "aria-hidden": "true" }), product.name),
-        product.signals &&
-          h(
-            "span",
-            { class: "health-pill", "data-health": product.signals.health.status },
-            h("span", { class: "dot", "aria-hidden": "true" }),
-            healthWord(product.signals.health.status),
-          ),
+        { class: "cs-page-header" },
+        h(
+          "h1",
+          { class: "cs-title" },
+          h("span", { class: "cs-swatch", "data-colour": product.colour ?? "", "aria-hidden": "true" }),
+          product.name,
+        ),
+        product.signals && healthPill(product.signals.health),
       ),
       h(
         "nav",
-        { class: "hub-tabs", "aria-label": `${product.name} pages`, "data-colour": product.colour ?? "" },
-        h(
-          "ul",
-          null,
-          pages.map(candidate =>
-            h(
-              "li",
-              null,
-              h(
-                "a",
-                {
-                  href: href(candidate.id),
-                  "data-link": "",
-                  ...(candidate === page && { "aria-current": "page" }),
-                },
-                candidate.title,
-              ),
-            ),
+        { class: "cs-tabs", "aria-label": `${product.name} pages` },
+        pages.map(candidate =>
+          h(
+            "a",
+            {
+              class: "cs-tab",
+              href: href(candidate.id),
+              "data-link": "",
+              ...(candidate === page && { "aria-current": "page" }),
+            },
+            candidate.title,
           ),
         ),
       ),
@@ -133,7 +127,7 @@ export function hubPage(container, context) {
     const named = { slug: product.slug, name: product.name, route, colour: product.colour ?? "" };
     if (page.id === "") {
       document.title = `${product.name} – Engage`;
-      body.append(h("ul", { class: "hub-cards" }, productCard(entry.slug, entry.product, entry.needs)));
+      body.append(...overview(entry));
       inner = null;
     } else if (page.mount) {
       document.title = `${page.title} – ${product.name} – Engage`;
