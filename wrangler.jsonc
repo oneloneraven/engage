@@ -30,7 +30,8 @@
     "ADMIN_HOST": "localhost",
     "PUBLIC_HOST": "127.0.0.1",
     "ADMIN_ACCESS_CHECK": "off",
-    "CORAXIA_URL": "http://127.0.0.1:4175"
+    "CORAXIA_URL": "http://127.0.0.1:4175",
+    "GUARDIAN_ADMIN_URL": "http://127.0.0.1:4177"
   },
   "env": {
     "production": {
@@ -55,6 +56,7 @@
         "RELEASES_CLIENT_ID": "fbfd90c6be527c2e647093bca97269b7.access",
         "CORAXIA_URL": "https://coraxia.oneloneraven.com",
         "CORAXIA_CLIENT_ID": "0e73b56d33ebfb1800ef7135e9fa78d5.access",
+        "GUARDIAN_ADMIN_URL": "https://guardian.oneloneraven.com",
         "GUARDIAN_RESULTS_URL": "https://guardian-api.oneloneraven.com/v1/results"
       },
       "assets": {
@@ -122,6 +124,7 @@
         "ADMIN_ACCESS_CHECK": "off",
         "REPLY_ADDRESS_SECRET": "e2e-only-not-a-secret",
         "CORAXIA_URL": "http://127.0.0.1:4175",
+        "GUARDIAN_ADMIN_URL": "http://127.0.0.1:4177",
         "GUARDIAN_RESULTS_URL": "http://127.0.0.1:4176/v1/results",
         "GUARDIAN_CLIENT_ID": "e2e-only-not-a-secret",
         "GUARDIAN_CLIENT_SECRET": "e2e-only-not-a-secret"

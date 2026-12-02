@@ -45,6 +45,118 @@ describe("core suite styles", () => {
   });
 });
 
+describe("shell", () => {
+  const navItem = name => $("nav[aria-label=Main]").$(`a*=${name}`);
+
+  it("has the E mark, links to the other tools and the nav", async () => {
+    await browser.url("/");
+    const brand = $(".cs-brand");
+    await expect(brand).toHaveText("Engage");
+    await expect(brand.$('svg[aria-hidden="true"]')).toBeExisting();
+    const suite = $("nav[aria-label='Core Suite']");
+    await expect(suite.$("a=Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
+    await expect(suite.$("a=Coraxia")).toHaveAttribute("href", "http://127.0.0.1:4175");
+    await expect($$(".cs-suite-link .cs-mark-small")).toBeElementsArrayOfSize(2);
+    for (const [name, href] of [
+      ["Home", "/"],
+      ["Repositories", "/repositories"],
+      ["Search", "/search"],
+      ["Climbing Logbook", "/climbing-logbook"],
+      ["Deaftly", "/deaftly"],
+      ["Core Suite", "/core"],
+      ["Beyond Borders", "/beyond-borders"],
+    ])
+      await expect(navItem(name)).toHaveAttribute("href", href);
+    await expect($(".cs-nav-label")).toHaveText("Products");
+    await expect(navItem("Climbing Logbook").$(".cs-swatch")).toBeExisting();
+    await expect(navItem("Climbing Logbook").$(".cs-nav-count")).toHaveText(expect.stringContaining("2"));
+    await expect(navItem("Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("2"));
+  });
+
+  it("leaves out a tool link whose address isn't configured", async () => {
+    await browser.url("/");
+    const counts = await browser.execute(async () => (await fetch("/api/counts")).json());
+    const mock = await browser.mock(api("/api/counts"));
+    await mock.respond({ ...counts, links: { coraxia: counts.links.coraxia } });
+    await browser.url("/");
+    await $("nav[aria-label='Core Suite']").$("a=Coraxia").waitForExist();
+    await expect($("nav[aria-label='Core Suite']").$("a=Guardian")).not.toBeExisting();
+  });
+
+  it("marks the current nav item as the route changes", async () => {
+    for (const [path, name] of [
+      ["/", "Home"],
+      ["/repositories", "Repositories"],
+      ["/search", "Search"],
+      ["/climbing-logbook/inbox", "Climbing Logbook"],
+      ["/deaftly", "Deaftly"],
+    ]) {
+      await browser.url(path);
+      await expect(navItem(name)).toHaveAttribute("aria-current", "page");
+      await expect($$("nav[aria-label=Main] [aria-current=page]")).toBeElementsArrayOfSize(1);
+    }
+  });
+
+  it("reaches every product, Repositories and Search from the nav", async () => {
+    await browser.url("/");
+    await navItem("Deaftly").click();
+    await expect($("h1")).toHaveText("Deaftly");
+    expect(new URL(await browser.getUrl()).pathname).toBe("/deaftly");
+    await navItem("Repositories").click();
+    await expect($("h1")).toHaveText("Repositories");
+    await navItem("Search").click();
+    await expect($("h1")).toHaveText("Search");
+    await navItem("Home").click();
+    expect(new URL(await browser.getUrl()).pathname).toBe("/");
+  });
+
+  it("searches from the top bar", async () => {
+    await browser.url("/");
+    await $(".cs-search input").setValue("export");
+    await browser.keys("Enter");
+    await browser.waitUntil(async () => (await browser.getUrl()).includes("/search?q=export"));
+    await expect($("h1")).toHaveText("Search");
+  });
+
+  it("opens deep links inside the shell with the right item current", async () => {
+    await browser.url(`/items/${SHARED_OWED}`);
+    await $(".item-title").waitForExist();
+    await expect($(".cs-app .cs-main .item-title")).toBeExisting();
+    await expect(navItem("Climbing Logbook")).toHaveAttribute("aria-current", "page");
+    await browser.url(`/releases/${SHARED_RELEASE}`);
+    await $("h2.item-title").waitForExist();
+    await expect($(".cs-app .cs-main h2.item-title")).toBeExisting();
+    await expect(navItem("Climbing Logbook")).toHaveAttribute("aria-current", "page");
+    await browser.url("/inbox?product=deaftly");
+    await browser.waitUntil(async () => (await browser.getUrl()).includes("/deaftly"));
+    await expect(navItem("Deaftly")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("at 375px opens the nav from the menu button without scrolling sideways", async () => {
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await browser.url("/");
+      await $(".cs-brand").waitForExist();
+      const menu = $("button[aria-label=Menu]");
+      await expect(menu).toBeDisplayed();
+      await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
+      await menu.click();
+      await expect(menu).toHaveAttribute("aria-expanded", "true");
+      await expect(navItem("Repositories")).toBeDisplayed();
+      await navItem("Repositories").click();
+      await expect($("h1")).toHaveText("Repositories");
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+      await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
+      const overflow = await browser.execute(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+});
+
 describe("home", () => {
   it("says what needs you, from the real data", async () => {
     await browser.url("/");
@@ -643,15 +755,6 @@ describe("inbox", () => {
     await result.click();
     await expect($(".item-title")).toHaveText(`No email ${browser.capabilities.browserName}`);
     await expect($(".hub-tabs [aria-current=page]")).toHaveText("Inbox");
-  });
-
-  it("switches product from the top bar", async () => {
-    await browser.url("/climbing-logbook");
-    await expect($("h1")).toHaveText("Climbing Logbook");
-    await $(".switcher summary").click();
-    await $(".switcher").$("a=Deaftly").click();
-    await expect($("h1")).toHaveText("Deaftly");
-    expect(new URL(await browser.getUrl()).pathname).toBe("/deaftly");
   });
 
   it("shows not found for a product nobody has", async () => {

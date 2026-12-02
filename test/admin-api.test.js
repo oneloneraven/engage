@@ -539,6 +539,19 @@ describe("GET /api/counts", () => {
     expect(counts.byProduct.cl.replyOwed).toBe(0);
   });
 
+  test("carries the links to the other tools from the Worker's configuration", async () => {
+    const configured = adminEnv({
+      GUARDIAN_ADMIN_URL: "https://guardian.example.test",
+      CORAXIA_URL: "https://coraxia.example.test",
+    });
+    expect((await (await call("GET", "/api/counts", { env: configured })).json()).links).toEqual({
+      guardian: "https://guardian.example.test",
+      coraxia: "https://coraxia.example.test",
+    });
+    const bare = adminEnv({ GUARDIAN_ADMIN_URL: undefined, CORAXIA_URL: " " });
+    expect((await (await call("GET", "/api/counts", { env: bare })).json()).links).toEqual({});
+  });
+
   test("carries each product's signals and how many products are unhealthy", async () => {
     await baseEnv.DB.exec("DELETE FROM health_state");
     await baseEnv.DB.prepare(
