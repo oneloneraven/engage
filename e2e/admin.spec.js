@@ -87,6 +87,17 @@ describe("core suite styles", () => {
     const status = await browser.execute(async url => (await fetch(url)).status, icon);
     await expect(status).toBe(200);
   });
+
+  it("keeps the mark sprite rendered so its fire gradient paints", async () => {
+    await browser.url("/");
+    await $(".cs-brand .cs-mark").waitForExist();
+    const display = await browser.execute(() => {
+      const sprite = document.querySelector("#mark-e")?.closest("svg");
+      return sprite ? getComputedStyle(sprite).display : "missing";
+    });
+    await expect(display).not.toBe("none");
+    await expect(display).not.toBe("missing");
+  });
 });
 
 describe("shell", () => {

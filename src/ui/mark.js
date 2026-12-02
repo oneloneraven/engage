@@ -37,6 +37,6 @@ const SYMBOLS = `
 /** @returns {SVGSVGElement} */
 export function markSprite() {
   const template = document.createElement("template");
-  template.innerHTML = `<svg hidden aria-hidden="true" focusable="false">${SYMBOLS}</svg>`;
+  template.innerHTML = `<svg class="mark-sprite" width="0" height="0" aria-hidden="true" focusable="false">${SYMBOLS}</svg>`;
   return /** @type {SVGSVGElement} */ (template.content.firstElementChild);
 }

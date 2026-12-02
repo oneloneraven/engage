@@ -369,7 +369,14 @@ main:focus,
 }
 
 .cs-table .cell-note {
-  max-width: 260px;
+  max-width: 200px;
+}
+
+.mark-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .figure {
@@ -380,6 +387,11 @@ main:focus,
 .cs-table .sparkline {
   width: 72px;
   height: 18px;
+}
+
+.cs-table .beta-badge {
+  max-width: 180px;
+  white-space: normal;
 }
 
 .cs-table .beta-badge,
