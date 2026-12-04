@@ -138,7 +138,11 @@ export function releasesPage(container, context, { product, base }) {
             pill(checksTone, checksWord),
             checks.url && [
               " ",
-              h("a", { href: checks.url, rel: "noopener noreferrer", target: "_blank" }, "Open the run on GitHub"),
+              h(
+                "a",
+                { href: checks.url, rel: "noopener noreferrer", target: "_blank" },
+                checks.conclusion === "failure" ? "Open the failed check on GitHub" : "Open the run on GitHub",
+              ),
             ],
           ),
           fact("Asked", h("time", { datetime: release.createdAt }, formatTime(release.createdAt))),
