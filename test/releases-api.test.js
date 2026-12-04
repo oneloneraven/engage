@@ -51,10 +51,31 @@ async function call(method, path, body, overrides = {}) {
   return response;
 }
 
-/** @param {{ review?: number, coraxia?: unknown }} [options] */
+const PASSED_RUNS = [
+  {
+    status: "completed",
+    conclusion: "success",
+    details_url: `https://github.com/${REPO}/actions/runs/40/job/1`,
+    check_suite: { id: 400 },
+  },
+  {
+    status: "waiting",
+    conclusion: null,
+    details_url: `https://github.com/${REPO}/actions/runs/42/job/2`,
+    check_suite: { id: 420 },
+  },
+];
+const WORKFLOW_RUNS = [
+  { check_suite_id: 400, path: ".github/workflows/ci.yml" },
+  { check_suite_id: 420, path: ".github/workflows/deploy.yml" },
+];
+
+/** @param {{ review?: number, coraxia?: unknown, checkRuns?: unknown[], workflowRuns?: unknown[] }} [options] */
 function stubGithub({
   review = 204,
   coraxia = { approved: true, sha: "new-sha", expiresAt: "2026-11-28T12:00:00Z" },
+  checkRuns = PASSED_RUNS,
+  workflowRuns = WORKFLOW_RUNS,
 } = {}) {
   /** @type {{ method: string, url: string, body: any }[]} */
   const calls = [];
@@ -76,17 +97,8 @@ function stubGithub({
           { commit: { message: "Bump vite (#1742)" } },
         ],
       });
-    if (url.includes("/check-runs"))
-      return Response.json({
-        check_runs: [
-          {
-            status: "completed",
-            conclusion: "success",
-            details_url: `https://github.com/${REPO}/actions/runs/40/job/1`,
-          },
-          { status: "waiting", conclusion: null, details_url: `https://github.com/${REPO}/actions/runs/42/job/2` },
-        ],
-      });
+    if (url.includes("/check-runs")) return Response.json({ check_runs: checkRuns });
+    if (url.includes("/actions/runs?head_sha=")) return Response.json({ workflow_runs: workflowRuns });
     if (/\/actions\/runs\/\d+$/.test(url))
       return Response.json({ html_url: `https://github.com/${REPO}/actions/runs/42` });
     return new Response("unexpected", { status: 599 });
@@ -167,6 +179,38 @@ describe("reading releases", () => {
     ]);
     expect(detail.checks).toEqual({ conclusion: "success", url: `https://github.com/${REPO}/actions/runs/42` });
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
+  });
+
+  test("a failed Dependabot update job on the commit doesn't fail the release's checks", async () => {
+    const id = await seed();
+    stubGithub({
+      checkRuns: [
+        ...PASSED_RUNS,
+        {
+          status: "completed",
+          conclusion: "failure",
+          details_url: `https://github.com/${REPO}/actions/runs/30/job/3`,
+          check_suite: { id: 300 },
+        },
+      ],
+      workflowRuns: [...WORKFLOW_RUNS, { check_suite_id: 300, path: "dynamic/dependabot/dependabot-updates" }],
+    });
+    const detail = await (await call("GET", `/api/releases/${id}`)).json();
+    expect(detail.checks).toEqual({ conclusion: "success", url: `https://github.com/${REPO}/actions/runs/42` });
+  });
+
+  test("a failed check, including a dynamic CodeQL one, fails the release and links to the failure", async () => {
+    const id = await seed();
+    const failed = `https://github.com/${REPO}/actions/runs/31/job/4`;
+    stubGithub({
+      checkRuns: [
+        ...PASSED_RUNS,
+        { status: "completed", conclusion: "failure", details_url: failed, check_suite: { id: 310 } },
+      ],
+      workflowRuns: [...WORKFLOW_RUNS, { check_suite_id: 310, path: "dynamic/github-code-scanning/codeql" }],
+    });
+    const detail = await (await call("GET", `/api/releases/${id}`)).json();
+    expect(detail.checks).toEqual({ conclusion: "failure", url: failed });
   });
 
   test("with no earlier release there are no PRs, and GitHub being down degrades to unknown checks", async () => {

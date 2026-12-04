@@ -780,7 +780,10 @@ describe("releases", () => {
       pulls: [
         { number: 12, title: "Add offline mode", url: "https://github.com/oneloneraven/climbing-logbook/pull/12" },
       ],
-      checks: { conclusion: "failure", url: "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242" },
+      checks: {
+        conclusion: "failure",
+        url: "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242/job/7",
+      },
     });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     const facts = $('section[aria-labelledby="release-title"]');
@@ -790,9 +793,9 @@ describe("releases", () => {
     await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("e2e0000"));
     await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("Checks failed"));
     await expect(facts.$("dl.cs-kv time")).toHaveAttribute("datetime", "2026-11-28T10:00:00.000Z");
-    await expect(facts.$("a=Open the run on GitHub")).toHaveAttribute(
+    await expect(facts.$("a=Open the failed check on GitHub")).toHaveAttribute(
       "href",
-      "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242",
+      "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242/job/7",
     );
     const pulls = $('section[aria-labelledby="pulls-title"]');
     await expect(pulls.$("h2")).toHaveText("What's going out");

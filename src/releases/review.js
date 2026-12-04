@@ -18,6 +18,9 @@ const SQUASH_TITLE = /\(#(\d+)\)$/;
 /** @typedef {{ number: number, title: string, url: string }} Pull */
 /** @typedef {{ conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }} Checks */
 
+const DEPENDABOT_UPDATES = "dynamic/dependabot/dependabot-updates";
+const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
+
 /** @param {string} repo */
 const ownerOf = repo => repo.split("/")[0];
 
@@ -162,20 +165,28 @@ async function pullsSince(env, release, token) {
  * @returns {Promise<Checks>}
  */
 async function checksFor(release, token) {
-  const [runs, run] = await Promise.all([
-    /** @type {Promise<{ check_runs: { status: string, conclusion: string | null, details_url?: string | null }[] }>} */ (
+  const [runs, workflows, run] = await Promise.all([
+    /** @type {Promise<{ check_runs: { status: string, conclusion: string | null, details_url?: string | null, check_suite?: { id: number } | null }[] }>} */ (
       githubCall("GET", `/repos/${release.repo}/commits/${release.sha}/check-runs?per_page=100`, token)
+    ),
+    /** @type {Promise<{ workflow_runs: { check_suite_id: number, path: string }[] }>} */ (
+      githubCall("GET", `/repos/${release.repo}/actions/runs?head_sha=${release.sha}&per_page=100`, token)
     ),
     /** @type {Promise<{ html_url: string }>} */ (
       githubCall("GET", `/repos/${release.repo}/actions/runs/${release.runId}`, token)
     ),
   ]);
   const waitingRun = `/actions/runs/${release.runId}/`;
-  const checks = runs.check_runs.filter(check => !check.details_url?.includes(waitingRun));
-  if (checks.length === 0) return { conclusion: "unknown", url: run.html_url };
-  const failed = checks.some(check =>
-    ["failure", "timed_out", "cancelled", "action_required"].includes(check.conclusion ?? ""),
+  // GitHub runs Dependabot's update jobs against the default branch's head, so their failures aren't the release's.
+  const dependabot = new Set(
+    workflows.workflow_runs.filter(w => w.path === DEPENDABOT_UPDATES).map(w => w.check_suite_id),
   );
+  const checks = runs.check_runs.filter(
+    check => !check.details_url?.includes(waitingRun) && !dependabot.has(check.check_suite?.id ?? -1),
+  );
+  if (checks.length === 0) return { conclusion: "unknown", url: run.html_url };
+  const failed = checks.find(check => FAILED.includes(check.conclusion ?? ""));
+  if (failed) return { conclusion: "failure", url: failed.details_url ?? run.html_url };
   const finished = checks.every(check => check.status === "completed");
-  return { conclusion: failed ? "failure" : finished ? "success" : "pending", url: run.html_url };
+  return { conclusion: finished ? "success" : "pending", url: run.html_url };
 }
