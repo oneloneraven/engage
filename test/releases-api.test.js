@@ -178,6 +178,7 @@ describe("reading releases", () => {
       { number: 1742, title: "Bump vite", url: `https://github.com/${REPO}/pull/1742` },
     ]);
     expect(detail.checks).toEqual({ conclusion: "success", url: `https://github.com/${REPO}/actions/runs/42` });
+    expect(detail.redeploy).toBe(false);
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
   });
 
@@ -190,7 +191,9 @@ describe("reading releases", () => {
     const calls = stubGithub();
     const detail = await (await call("GET", `/api/releases/${id}`)).json();
     expect(detail.pulls.map((/** @type {any} */ pull) => pull.number)).toEqual([1741, 1742]);
+    expect(detail.redeploy).toBe(true);
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
+    expect((await (await call("GET", `/api/releases/${first}`)).json()).redeploy).toBe(false);
   });
 
   test("a failed Dependabot update job on the commit doesn't fail the release's checks", async () => {
