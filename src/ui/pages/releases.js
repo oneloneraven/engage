@@ -118,7 +118,7 @@ export function releasesPage(container, context, { product, base }) {
     const id = releaseId;
     replace(detail, loading("Loading the release…"));
     try {
-      const { release, approveUrl, pulls, checks } = await getRelease(id);
+      const { release, approveUrl, pulls, checks, redeploy } = await getRelease(id);
       if (!alive || id !== releaseId) return;
       if (release.product !== product.slug) {
         replace(detail, failure(`That release isn't one of ${product.name}'s.`));
@@ -133,6 +133,7 @@ export function releasesPage(container, context, { product, base }) {
           { class: "cs-kv" },
           fact("Repository", release.repo),
           fact("Commit", release.sha.slice(0, 7)),
+          redeploy && fact("Redeploy", `This commit is already released to ${release.environment}.`),
           fact(
             "Checks",
             pill(checksTone, checksWord),

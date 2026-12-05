@@ -115,17 +115,34 @@ async function rejectInEngage(env, release, actor, note) {
  * degrades this to "unknown" rather than hiding the release.
  * @param {ReviewEnv} env
  * @param {Release} release
- * @returns {Promise<{ pulls: Pull[], checks: Checks }>}
+ * @returns {Promise<{ pulls: Pull[], checks: Checks, redeploy: boolean }>}
  */
 export async function releaseContext(env, release) {
+  const redeploy = await isRedeploy(env, release);
   try {
     const token = await installationToken(env, ownerOf(release.repo));
     const [pulls, checks] = await Promise.all([pullsSince(env, release, token), checksFor(release, token)]);
-    return { pulls, checks };
+    return { pulls, checks, redeploy };
   } catch (error) {
     log(env, "warn", "release.context-failed", { errorName: error instanceof Error ? error.name : "unknown" });
-    return { pulls: [], checks: { conclusion: "unknown", url: null } };
+    return { pulls: [], checks: { conclusion: "unknown", url: null }, redeploy };
   }
+}
+
+/**
+ * Whether an earlier release of the same commit was approved for the same environment.
+ * @param {ReviewEnv} env
+ * @param {Release} release
+ * @returns {Promise<boolean>}
+ */
+async function isRedeploy(env, release) {
+  const earlier = await env.DB.prepare(
+    `SELECT 1 FROM releases WHERE repo = ? AND environment = ? AND sha = ? AND state = 'approved'
+     AND (created_at < ? OR (created_at = ? AND id < ?)) LIMIT 1`,
+  )
+    .bind(release.repo, release.environment, release.sha, release.createdAt, release.createdAt, release.id)
+    .first();
+  return earlier !== null;
 }
 
 /**

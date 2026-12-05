@@ -793,6 +793,7 @@ describe("releases", () => {
     await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("e2e0000"));
     await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("Checks failed"));
     await expect(facts.$("dl.cs-kv time")).toHaveAttribute("datetime", "2026-11-28T10:00:00.000Z");
+    await expect(facts.$("dl.cs-kv")).not.toHaveText(expect.stringContaining("Redeploy"));
     await expect(facts.$("a=Open the failed check on GitHub")).toHaveAttribute(
       "href",
       "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242/job/7",
@@ -818,6 +819,16 @@ describe("releases", () => {
     );
     await expect($("main")).toHaveText(expect.stringContaining("This release was rejected."));
     await expect(decide()).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("says when a release redeploys a commit that's already out", async () => {
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    await detail.respond({ ...releaseDetail("pending"), redeploy: true });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($('section[aria-labelledby="release-title"] dl.cs-kv')).toHaveText(
+      expect.stringContaining("This commit is already released to production."),
+    );
     await browser.mockRestoreAll();
   });
 
