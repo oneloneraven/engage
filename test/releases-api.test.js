@@ -181,6 +181,18 @@ describe("reading releases", () => {
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
   });
 
+  test("a redeploy of a commit already out lists the PRs since the release before it", async () => {
+    const earlier = await seed({ sha: "old-sha", runId: 40 });
+    await decideRelease(baseEnv, earlier, "approved", "owner@example.test");
+    const first = await seed({ runId: 41 });
+    await decideRelease(baseEnv, first, "approved", "owner@example.test");
+    const id = await seed();
+    const calls = stubGithub();
+    const detail = await (await call("GET", `/api/releases/${id}`)).json();
+    expect(detail.pulls.map((/** @type {any} */ pull) => pull.number)).toEqual([1741, 1742]);
+    expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
+  });
+
   test("a failed Dependabot update job on the commit doesn't fail the release's checks", async () => {
     const id = await seed();
     stubGithub({

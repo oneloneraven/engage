@@ -136,12 +136,12 @@ export async function releaseContext(env, release) {
  */
 async function pullsSince(env, release, token) {
   const previous = await env.DB.prepare(
-    `SELECT sha FROM releases WHERE repo = ? AND environment = ? AND state = 'approved' AND id != ?
+    `SELECT sha FROM releases WHERE repo = ? AND environment = ? AND state = 'approved' AND sha != ?
      ORDER BY created_at DESC, id DESC LIMIT 1`,
   )
-    .bind(release.repo, release.environment, release.id)
+    .bind(release.repo, release.environment, release.sha)
     .first();
-  if (!previous || previous.sha === release.sha) return [];
+  if (!previous) return [];
   const compare = /** @type {{ commits: { commit: { message: string } }[] }} */ (
     await githubCall("GET", `/repos/${release.repo}/compare/${previous.sha}...${release.sha}`, token)
   );
