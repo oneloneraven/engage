@@ -42,6 +42,7 @@ export const releaseDetail = (state, approveUrl = null) => ({
   pulls: [],
   checks: { conclusion: "success", url: null },
   redeploy: false,
+  reason: null,
 });
 
 const HOUR_MS = 3_600_000;

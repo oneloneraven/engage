@@ -794,6 +794,7 @@ describe("releases", () => {
     await expect(facts.$("dl.cs-kv")).toHaveText(expect.stringContaining("Checks failed"));
     await expect(facts.$("dl.cs-kv time")).toHaveAttribute("datetime", "2026-11-28T10:00:00.000Z");
     await expect(facts.$("dl.cs-kv")).not.toHaveText(expect.stringContaining("Redeploy"));
+    await expect(facts.$("dl.cs-kv")).not.toHaveText(expect.stringContaining("Reason"));
     await expect(facts.$("a=Open the failed check on GitHub")).toHaveAttribute(
       "href",
       "https://github.com/oneloneraven/climbing-logbook/actions/runs/4242/job/7",
@@ -822,12 +823,15 @@ describe("releases", () => {
     await browser.mockRestoreAll();
   });
 
-  it("says when a release redeploys a commit that's already out", async () => {
+  it("says when a release redeploys a commit that's already out, and why", async () => {
     const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
-    await detail.respond({ ...releaseDetail("pending"), redeploy: true });
+    await detail.respond({ ...releaseDetail("pending"), redeploy: true, reason: "Deaftly v1.6.1" });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    await expect($('section[aria-labelledby="release-title"] dl.cs-kv')).toHaveText(
-      expect.stringContaining("This commit is already released to production."),
+    const facts = $('section[aria-labelledby="release-title"] dl.cs-kv');
+    await expect(facts).toHaveText(expect.stringContaining("This commit is already released to production."));
+    await expect(facts).toHaveText(expect.stringContaining("Deaftly v1.6.1"));
+    await expect($('section[aria-labelledby="pulls-title"]')).toHaveText(
+      expect.stringContaining("No changes from this repository: this rebuilds v1.14.0."),
     );
     await browser.mockRestoreAll();
   });

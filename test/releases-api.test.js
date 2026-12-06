@@ -70,12 +70,13 @@ const WORKFLOW_RUNS = [
   { check_suite_id: 420, path: ".github/workflows/deploy.yml" },
 ];
 
-/** @param {{ review?: number, coraxia?: unknown, checkRuns?: unknown[], workflowRuns?: unknown[] }} [options] */
+/** @param {{ review?: number, coraxia?: unknown, checkRuns?: unknown[], workflowRuns?: unknown[], run?: Record<string, unknown> }} [options] */
 function stubGithub({
   review = 204,
   coraxia = { approved: true, sha: "new-sha", expiresAt: "2026-11-28T12:00:00Z" },
   checkRuns = PASSED_RUNS,
   workflowRuns = WORKFLOW_RUNS,
+  run = { name: "Deploy", event: "push", display_title: "Fix the blank map (#1741)" },
 } = {}) {
   /** @type {{ method: string, url: string, body: any }[]} */
   const calls = [];
@@ -100,7 +101,7 @@ function stubGithub({
     if (url.includes("/check-runs")) return Response.json({ check_runs: checkRuns });
     if (url.includes("/actions/runs?head_sha=")) return Response.json({ workflow_runs: workflowRuns });
     if (/\/actions\/runs\/\d+$/.test(url))
-      return Response.json({ html_url: `https://github.com/${REPO}/actions/runs/42` });
+      return Response.json({ html_url: `https://github.com/${REPO}/actions/runs/42`, ...run });
     return new Response("unexpected", { status: 599 });
   });
   return calls;
@@ -182,18 +183,28 @@ describe("reading releases", () => {
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
   });
 
-  test("a redeploy of a commit already out lists the PRs since the release before it", async () => {
+  test("a redeploy of a commit already out has no PRs going out, and gives the reason its run was started with", async () => {
     const earlier = await seed({ sha: "old-sha", runId: 40 });
     await decideRelease(baseEnv, earlier, "approved", "owner@example.test");
     const first = await seed({ runId: 41 });
     await decideRelease(baseEnv, first, "approved", "owner@example.test");
     const id = await seed();
-    const calls = stubGithub();
+    const calls = stubGithub({ run: { name: "Deploy", event: "workflow_dispatch", display_title: "Deaftly v1.6.1" } });
     const detail = await (await call("GET", `/api/releases/${id}`)).json();
-    expect(detail.pulls.map((/** @type {any} */ pull) => pull.number)).toEqual([1741, 1742]);
+    expect(detail.pulls).toEqual([]);
     expect(detail.redeploy).toBe(true);
-    expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
+    expect(detail.reason).toBe("Deaftly v1.6.1");
+    expect(calls.some(c => c.url.includes("/compare/"))).toBe(false);
     expect((await (await call("GET", `/api/releases/${first}`)).json()).redeploy).toBe(false);
+  });
+
+  test("a run started by hand without a title, or by a tag, gives no reason", async () => {
+    const id = await seed();
+    stubGithub({ run: { name: "Deploy", event: "workflow_dispatch", display_title: "Deploy" } });
+    expect((await (await call("GET", `/api/releases/${id}`)).json()).reason).toBeNull();
+    vi.restoreAllMocks();
+    stubGithub();
+    expect((await (await call("GET", `/api/releases/${id}`)).json()).reason).toBeNull();
   });
 
   test("a failed Dependabot update job on the commit doesn't fail the release's checks", async () => {

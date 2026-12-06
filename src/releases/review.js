@@ -17,6 +17,7 @@ const SQUASH_TITLE = /\(#(\d+)\)$/;
 /** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, CORAXIA_URL?: string, CORAXIA_CLIENT_ID?: string, CORAXIA_CLIENT_SECRET?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
 /** @typedef {{ number: number, title: string, url: string }} Pull */
 /** @typedef {{ conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }} Checks */
+/** @typedef {{ html_url: string, event: string, name: string, display_title: string }} Run */
 
 const DEPENDABOT_UPDATES = "dynamic/dependabot/dependabot-updates";
 const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
@@ -111,21 +112,29 @@ async function rejectInEngage(env, release, actor, note) {
 }
 
 /**
- * The PRs since the last release that went out to this environment, and the commit's checks. GitHub being down
- * degrades this to "unknown" rather than hiding the release.
+ * The PRs since the last release that went out to this environment, the commit's checks, whether it redeploys a
+ * commit that's already out, and the title its run was started with by hand. A redeploy sends out no PRs. GitHub
+ * being down degrades this to "unknown" rather than hiding the release.
  * @param {ReviewEnv} env
  * @param {Release} release
- * @returns {Promise<{ pulls: Pull[], checks: Checks, redeploy: boolean }>}
+ * @returns {Promise<{ pulls: Pull[], checks: Checks, redeploy: boolean, reason: string | null }>}
  */
 export async function releaseContext(env, release) {
   const redeploy = await isRedeploy(env, release);
   try {
     const token = await installationToken(env, ownerOf(release.repo));
-    const [pulls, checks] = await Promise.all([pullsSince(env, release, token), checksFor(release, token)]);
-    return { pulls, checks, redeploy };
+    const run = /** @type {Run} */ (
+      await githubCall("GET", `/repos/${release.repo}/actions/runs/${release.runId}`, token)
+    );
+    const [pulls, checks] = await Promise.all([
+      redeploy ? [] : pullsSince(env, release, token),
+      checksFor(release, run, token),
+    ]);
+    const reason = run.event === "workflow_dispatch" && run.display_title !== run.name ? run.display_title : null;
+    return { pulls, checks, redeploy, reason };
   } catch (error) {
     log(env, "warn", "release.context-failed", { errorName: error instanceof Error ? error.name : "unknown" });
-    return { pulls: [], checks: { conclusion: "unknown", url: null }, redeploy };
+    return { pulls: [], checks: { conclusion: "unknown", url: null }, redeploy, reason: null };
   }
 }
 
@@ -178,19 +187,17 @@ async function pullsSince(env, release, token) {
 
 /**
  * @param {Release} release
+ * @param {Run} run
  * @param {string} token
  * @returns {Promise<Checks>}
  */
-async function checksFor(release, token) {
-  const [runs, workflows, run] = await Promise.all([
+async function checksFor(release, run, token) {
+  const [runs, workflows] = await Promise.all([
     /** @type {Promise<{ check_runs: { status: string, conclusion: string | null, details_url?: string | null, check_suite?: { id: number } | null }[] }>} */ (
       githubCall("GET", `/repos/${release.repo}/commits/${release.sha}/check-runs?per_page=100`, token)
     ),
     /** @type {Promise<{ workflow_runs: { check_suite_id: number, path: string }[] }>} */ (
       githubCall("GET", `/repos/${release.repo}/actions/runs?head_sha=${release.sha}&per_page=100`, token)
-    ),
-    /** @type {Promise<{ html_url: string }>} */ (
-      githubCall("GET", `/repos/${release.repo}/actions/runs/${release.runId}`, token)
     ),
   ]);
   const waitingRun = `/actions/runs/${release.runId}/`;
