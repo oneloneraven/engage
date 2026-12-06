@@ -76,7 +76,7 @@ function stubGithub({
   coraxia = { approved: true, sha: "new-sha", expiresAt: "2026-11-28T12:00:00Z" },
   checkRuns = PASSED_RUNS,
   workflowRuns = WORKFLOW_RUNS,
-  run = { name: "Deploy", event: "push", display_title: "Fix the blank map (#1741)" },
+  run = { name: "Deploy", event: "push", display_title: "Deploy", workflow_id: 9 },
 } = {}) {
   /** @type {{ method: string, url: string, body: any }[]} */
   const calls = [];
@@ -100,6 +100,7 @@ function stubGithub({
       });
     if (url.includes("/check-runs")) return Response.json({ check_runs: checkRuns });
     if (url.includes("/actions/runs?head_sha=")) return Response.json({ workflow_runs: workflowRuns });
+    if (url.endsWith("/actions/workflows/9")) return Response.json({ id: 9, name: "Deploy" });
     if (/\/actions\/runs\/\d+$/.test(url))
       return Response.json({ html_url: `https://github.com/${REPO}/actions/runs/42`, ...run });
     return new Response("unexpected", { status: 599 });
@@ -189,7 +190,9 @@ describe("reading releases", () => {
     const first = await seed({ runId: 41 });
     await decideRelease(baseEnv, first, "approved", "owner@example.test");
     const id = await seed();
-    const calls = stubGithub({ run: { name: "Deploy", event: "workflow_dispatch", display_title: "Deaftly v1.6.1" } });
+    const calls = stubGithub({
+      run: { name: "Deaftly v1.6.1", event: "workflow_dispatch", display_title: "Deaftly v1.6.1", workflow_id: 9 },
+    });
     const detail = await (await call("GET", `/api/releases/${id}`)).json();
     expect(detail.pulls).toEqual([]);
     expect(detail.redeploy).toBe(true);
@@ -200,7 +203,7 @@ describe("reading releases", () => {
 
   test("a run started by hand without a title, or by a tag, gives no reason", async () => {
     const id = await seed();
-    stubGithub({ run: { name: "Deploy", event: "workflow_dispatch", display_title: "Deploy" } });
+    stubGithub({ run: { name: "Deploy", event: "workflow_dispatch", display_title: "Deploy", workflow_id: 9 } });
     expect((await (await call("GET", `/api/releases/${id}`)).json()).reason).toBeNull();
     vi.restoreAllMocks();
     stubGithub();

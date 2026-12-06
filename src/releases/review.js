@@ -17,7 +17,7 @@ const SQUASH_TITLE = /\(#(\d+)\)$/;
 /** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, CORAXIA_URL?: string, CORAXIA_CLIENT_ID?: string, CORAXIA_CLIENT_SECRET?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
 /** @typedef {{ number: number, title: string, url: string }} Pull */
 /** @typedef {{ conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }} Checks */
-/** @typedef {{ html_url: string, event: string, name: string, display_title: string }} Run */
+/** @typedef {{ html_url: string, event: string, display_title: string, workflow_id: number }} Run */
 
 const DEPENDABOT_UPDATES = "dynamic/dependabot/dependabot-updates";
 const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
@@ -130,12 +130,27 @@ export async function releaseContext(env, release) {
       redeploy ? [] : pullsSince(env, release, token),
       checksFor(release, run, token),
     ]);
-    const reason = run.event === "workflow_dispatch" && run.display_title !== run.name ? run.display_title : null;
-    return { pulls, checks, redeploy, reason };
+    return { pulls, checks, redeploy, reason: await reasonFor(release, run, token) };
   } catch (error) {
     log(env, "warn", "release.context-failed", { errorName: error instanceof Error ? error.name : "unknown" });
     return { pulls: [], checks: { conclusion: "unknown", url: null }, redeploy, reason: null };
   }
+}
+
+/**
+ * The title a run was started with by hand, when it isn't just its workflow's name. A run's own name is its
+ * `run-name`, so the workflow is read for its name.
+ * @param {Release} release
+ * @param {Run} run
+ * @param {string} token
+ * @returns {Promise<string | null>}
+ */
+async function reasonFor(release, run, token) {
+  if (run.event !== "workflow_dispatch") return null;
+  const workflow = /** @type {{ name: string }} */ (
+    await githubCall("GET", `/repos/${release.repo}/actions/workflows/${run.workflow_id}`, token)
+  );
+  return run.display_title === workflow.name ? null : run.display_title;
 }
 
 /**
