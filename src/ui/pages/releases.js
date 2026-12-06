@@ -118,7 +118,7 @@ export function releasesPage(container, context, { product, base }) {
     const id = releaseId;
     replace(detail, loading("Loading the release…"));
     try {
-      const { release, approveUrl, pulls, checks, redeploy } = await getRelease(id);
+      const { release, approveUrl, pulls, checks, redeploy, reason } = await getRelease(id);
       if (!alive || id !== releaseId) return;
       if (release.product !== product.slug) {
         replace(detail, failure(`That release isn't one of ${product.name}'s.`));
@@ -134,6 +134,7 @@ export function releasesPage(container, context, { product, base }) {
           fact("Repository", release.repo),
           fact("Commit", release.sha.slice(0, 7)),
           redeploy && fact("Redeploy", `This commit is already released to ${release.environment}.`),
+          reason && fact("Reason", reason),
           fact(
             "Checks",
             pill(checksTone, checksWord),
@@ -162,7 +163,12 @@ export function releasesPage(container, context, { product, base }) {
           table(
             [{ text: "Pull request" }, { text: "Title" }],
             pulls.length === 0
-              ? emptyRow(2, "No pull requests found since the last release to this environment.")
+              ? emptyRow(
+                  2,
+                  redeploy
+                    ? `No changes from this repository: this rebuilds ${release.ref ?? release.sha.slice(0, 7)}.`
+                    : "No pull requests found since the last release to this environment.",
+                )
               : pulls.map(pull =>
                   h(
                     "tr",
