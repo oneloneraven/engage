@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { env as bindings } from "cloudflare:test";
+import { afterEach, expect, test, vi } from "vitest";
 import worker from "../src/worker.js";
 
 const env = {
@@ -10,6 +11,8 @@ const env = {
   ACCESS_AUD: "",
   ASSETS: { fetch: async () => new Response("asset") },
 };
+
+afterEach(() => vi.restoreAllMocks());
 
 /** @param {string} url */
 const get = url => worker.fetch(new Request(url), env);
@@ -51,4 +54,21 @@ test("admin pages carry a policy that runs only Engage's own code and frames onl
   expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
   expect(await response.text()).toBe("asset");
+});
+
+test("each request is logged and measured by its route template, never its path", async () => {
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+  const REQUESTS = { writeDataPoint: vi.fn() };
+  const local = { ...env, APP_ENV: "e2e", ADMIN_HOST: "localhost", ADMIN_ACCESS_CHECK: "off", REQUESTS };
+  await worker.fetch(new Request("https://engage-api.oneloneraven.com/v1/testimonials/climbing-logbook"), {
+    ...bindings,
+    ...env,
+    REQUESTS,
+  });
+  await worker.fetch(new Request("https://localhost/api/items/item-123/replies"), local);
+  const lines = logged.mock.calls.map(([line]) => JSON.parse(line));
+  expect(lines.map(line => line.route)).toEqual(["/v1/testimonials/:product", "admin /api/items/:param/replies"]);
+  const points = REQUESTS.writeDataPoint.mock.calls.map(([point]) => point);
+  expect(points.map(point => point.blobs[0])).toEqual(["/v1/testimonials/:product", "admin /api/items/:param/replies"]);
+  expect(JSON.stringify([lines, points])).not.toMatch(/climbing-logbook|item-123/);
 });
