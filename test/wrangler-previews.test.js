@@ -101,3 +101,11 @@ test("every environment runs the Worker before its assets, so the admin shell is
 test("same-zone fetches go over the public network, so Engage reaches Coraxia's Worker", () => {
   expect(wrangler.compatibility_flags).toContain("global_fetch_strictly_public");
 });
+
+test("every environment, and PR previews, bind the request metrics dataset", () => {
+  const expected = [{ binding: "REQUESTS", dataset: "engage_requests" }];
+  expect(wrangler.analytics_engine_datasets).toEqual(expected);
+  for (const env of ["production", "preview", "e2e"])
+    expect(wrangler.env[env].analytics_engine_datasets).toEqual(expected);
+  expect(wrangler.env.preview.previews.analytics_engine_datasets).toEqual(expected);
+});

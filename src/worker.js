@@ -1,4 +1,4 @@
-import { routeAdmin } from "./admin/router.js";
+import { adminRouteTemplate, routeAdmin } from "./admin/router.js";
 import { refreshGuardian } from "./guardian/snapshot.js";
 import { handleGithubWebhook } from "./github/webhook.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
@@ -8,7 +8,7 @@ import { handleInboundEmail } from "./email/inbound.js";
 import { handleSubmission } from "./intake/submissions.js";
 import { publicFeed } from "./testimonials/testimonials.js";
 import { forbidden, json, notFound } from "./lib/http.js";
-import { log } from "./lib/log.js";
+import { log, withErrorBoundary } from "./lib/log.js";
 import { runRetention } from "./retention.js";
 import { refreshHealth } from "./signals/health.js";
 import { snapshotMetrics } from "./signals/metrics.js";
@@ -54,6 +54,7 @@ import { refreshVersions } from "./signals/versions.js";
  *   GUARDIAN_RESULTS_URL?: string,
  *   GUARDIAN_CLIENT_ID?: string,
  *   GUARDIAN_CLIENT_SECRET?: string,
+ *   REQUESTS?: import("./lib/metrics.js").AnalyticsEngineDataset,
  * }} Env
  */
 
@@ -101,26 +102,45 @@ async function routePublic(request, env, ctx) {
   return notFound();
 }
 
+/**
+ * @param {URL} url
+ * @param {Env} env
+ */
+function routeOf({ hostname, pathname }, env) {
+  if (pathname === "/api/health") return "/api/health";
+  if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
+    return pathname === "/v1/releases/approved" ? pathname : adminRouteTemplate(pathname);
+  }
+  if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) {
+    if (pathname === "/v1/github/webhook" || pathname === "/v1/submissions") return pathname;
+    if (FEED_PATH.test(pathname)) return "/v1/testimonials/:product";
+    if (ACCOUNT_PATH.test(pathname)) return "/v1/accounts/:product/:account";
+  }
+  return "other";
+}
+
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {Context} ctx
+ * @returns {Promise<Response>}
+ */
+async function handle(request, env, ctx) {
+  const { hostname, pathname } = new URL(request.url);
+  if (pathname === "/api/health") {
+    return json({ ok: true, environment: env.APP_ENV, version: env.RELEASE_VERSION ?? "unreleased" });
+  }
+  if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
+    if (pathname === "/v1/releases/approved") return routeApprovedRelease(request, env);
+    const identity = await adminIdentity(request, env);
+    return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
+  }
+  if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) return routePublic(request, env, ctx);
+  return notFound();
+}
+
 export default {
-  /**
-   * @param {Request} request
-   * @param {Env} env
-   * @param {Context} ctx
-   * @returns {Promise<Response>}
-   */
-  async fetch(request, env, ctx) {
-    const { hostname, pathname } = new URL(request.url);
-    if (pathname === "/api/health") {
-      return json({ ok: true, environment: env.APP_ENV, version: env.RELEASE_VERSION ?? "unreleased" });
-    }
-    if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
-      if (pathname === "/v1/releases/approved") return routeApprovedRelease(request, env);
-      const identity = await adminIdentity(request, env);
-      return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
-    }
-    if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) return routePublic(request, env, ctx);
-    return notFound();
-  },
+  fetch: withErrorBoundary(handle, routeOf),
   /**
    * @param {import("./email/inbound.js").InboundMessage} message
    * @param {Env} env

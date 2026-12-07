@@ -398,6 +398,20 @@ function errorResponse(error, env) {
 }
 
 /**
+ * The admin route a path matches, as a template such as `/api/items/:param`, so a log never holds an id.
+ * @param {string} pathname
+ */
+export function adminRouteTemplate(pathname) {
+  if (!pathname.startsWith("/api/")) return "admin page";
+  const route = ROUTES.find(({ pattern }) => pattern.test(pathname));
+  if (!route) return "admin other";
+  return `admin ${route.pattern.source
+    .slice(1, -1)
+    .replaceAll(/\([^)]*\)/g, ":param")
+    .replaceAll("\\/", "/")}`;
+}
+
+/**
  * @param {Request} request
  * @param {Env} env
  * @param {Context} _ctx
