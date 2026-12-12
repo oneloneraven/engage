@@ -1,7 +1,7 @@
 import { getBreakdown, getProduct } from "../api.js";
 import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
-import { changeText, formatCount, formatTime, monitorTone, monitorWord } from "../format.js";
+import { changeText, formatCount, formatDay, formatTime, monitorTone, monitorWord } from "../format.js";
 import { sparkline } from "../sparkline.js";
 
 /**
@@ -43,8 +43,8 @@ function detailPage(container, product, title, draw) {
  * @param {{ product: PageProduct }} options
  */
 export const healthPage = (container, { product }) =>
-  detailPage(container, product, "Health", (body, { health }) => {
-    if (health.monitors.length === 0) {
+  detailPage(container, product, "Health", (body, { health, requests }) => {
+    if (health.monitors.length === 0 && requests.length === 0) {
       replace(
         body,
         setupState(
@@ -71,43 +71,110 @@ export const healthPage = (container, { product }) =>
           ),
           { scroll: false },
         ),
-      panel(
-        "monitors-title",
-        "Monitors",
-        table(
-          [{ text: "Monitor" }, { text: "Status" }, { text: "Action", class: "cs-actions" }],
-          health.monitors.map(monitor =>
-            h(
-              "tr",
-              { "data-status": monitor.status },
-              h("td", { class: "monitor-name" }, monitor.name),
+      health.monitors.length > 0 &&
+        panel(
+          "monitors-title",
+          "Monitors",
+          table(
+            [{ text: "Monitor" }, { text: "Status" }, { text: "Action", class: "cs-actions" }],
+            health.monitors.map(monitor =>
               h(
-                "td",
-                null,
-                pill(monitorTone(monitor.status), monitorWord(monitor.status), { class: "cs-pill monitor-status" }),
-              ),
-              h(
-                "td",
-                { class: "cs-actions" },
+                "tr",
+                { "data-status": monitor.status },
+                h("td", { class: "monitor-name" }, monitor.name),
                 h(
-                  "a",
-                  {
-                    class: "cs-button cs-small",
-                    href: monitor.url,
-                    target: "_blank",
-                    rel: "noopener noreferrer",
-                  },
-                  "Open in Better Stack",
-                  h("span", { class: "visually-hidden" }, ` for ${monitor.name}`),
+                  "td",
+                  null,
+                  pill(monitorTone(monitor.status), monitorWord(monitor.status), { class: "cs-pill monitor-status" }),
+                ),
+                h(
+                  "td",
+                  { class: "cs-actions" },
+                  h(
+                    "a",
+                    {
+                      class: "cs-button cs-small",
+                      href: monitor.url,
+                      target: "_blank",
+                      rel: "noopener noreferrer",
+                    },
+                    "Open in Better Stack",
+                    h("span", { class: "visually-hidden" }, ` for ${monitor.name}`),
+                  ),
                 ),
               ),
             ),
+            "monitors",
           ),
-          "monitors",
         ),
-      ),
+      requests.map(requestsPanel),
     );
   });
+
+const PERCENT = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 2 });
+
+/**
+ * @param {string} label
+ * @param {string} value
+ * @param {string} note
+ * @param {number[]} line
+ */
+const requestCard = (label, value, note, line) =>
+  h(
+    "div",
+    { class: "cs-stat" },
+    h("span", { class: "cs-stat-label" }, label),
+    h("span", { class: "cs-stat-value" }, value),
+    h("span", { class: "cs-stat-note" }, note),
+    sparkline(line, label),
+  );
+
+/**
+ * One Worker's production requests: the last 30 days' count, availability and 5xx rate, and its latest day's p95, each
+ * with 90 days of its line.
+ * @param {import("../api.js").ProductDetail["requests"][number]} worker
+ * @param {number} n
+ */
+function requestsPanel(worker, n) {
+  const days = worker.series;
+  const known = days.filter(day => day.errorRate !== null);
+  const timed = days.filter(day => day.p95Ms !== null);
+  return panel(
+    `requests-${n}-title`,
+    `Requests: ${worker.name}`,
+    worker.requests === null
+      ? h("p", { class: "muted panel-body" }, "No requests recorded in the last 30 days.")
+      : h(
+          "div",
+          { class: "cs-stats requests" },
+          requestCard(
+            "Requests",
+            formatCount(worker.requests),
+            "Last 30 days, health checks excluded",
+            days.map(day => day.requests),
+          ),
+          requestCard(
+            "Availability",
+            worker.availability === null ? "No data yet" : PERCENT.format(worker.availability),
+            "Last 30 days: responses that weren't server errors",
+            known.map(day => 1 - /** @type {number} */ (day.errorRate)),
+          ),
+          requestCard(
+            "Server errors",
+            worker.errorRate === null ? "No data yet" : PERCENT.format(worker.errorRate),
+            "Last 30 days: share of responses with a 5xx status",
+            known.map(day => /** @type {number} */ (day.errorRate)),
+          ),
+          requestCard(
+            "Response time p95",
+            worker.p95Ms === null ? "No data yet" : `${formatCount(Math.round(worker.p95Ms))} ms`,
+            worker.p95Day ? `On ${formatDay(worker.p95Day)}` : "",
+            timed.map(day => /** @type {number} */ (day.p95Ms)),
+          ),
+        ),
+    { scroll: false },
+  );
+}
 
 /**
  * One figure as a card: its value, how it changed, and 90 days of its line.

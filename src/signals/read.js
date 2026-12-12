@@ -1,3 +1,5 @@
+import { requestSourcesOf } from "./requests.js";
+
 const DAY_MS = 86_400_000;
 const STALE_MS = 15 * 60_000;
 const WINDOW_DAYS = 30;
@@ -20,7 +22,9 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
- * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], gated: { repo: string, environments: string[] }[] }} ProductDetail
+ * @typedef {{ day: string, requests: number, errorRate: number | null, p95Ms: number | null }} RequestDay
+ * @typedef {{ dataset: string, name: string, requests: number | null, availability: number | null, errorRate: number | null, p95Ms: number | null, p95Day: string | null, series: RequestDay[] }} RequestHealth
+ * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], gated: { repo: string, environments: string[] }[] }} ProductDetail
  */
 
 /** @param {number} ms */
@@ -233,7 +237,7 @@ function arrayIn(raw, pick = parsed => parsed) {
 export async function readProduct(env, slug, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - USAGE_DAYS * DAY_MS);
-  const [product, health, snapshots, repos] = await Promise.all([
+  const [product, health, snapshots, repos, requestRows] = await Promise.all([
     env.DB.prepare("SELECT health_sources, engagement FROM products WHERE slug = ?").bind(slug).first(),
     env.DB.prepare("SELECT status, reason, link, monitors, checked_at FROM health_state WHERE product = ?")
       .bind(slug)
@@ -244,6 +248,11 @@ export async function readProduct(env, slug, now) {
       .bind(slug, since, dayOf(yesterday))
       .all(),
     env.DB.prepare("SELECT repo, environments FROM release_repos WHERE product = ? ORDER BY repo").bind(slug).all(),
+    env.DB.prepare(
+      "SELECT dataset, day, requests, server_errors, p95_ms FROM request_snapshots WHERE product = ? AND day >= ? AND day <= ? ORDER BY day",
+    )
+      .bind(slug, since, dayOf(yesterday))
+      .all(),
   ]);
   if (!product) return null;
   const fresh = health && now.getTime() - Date.parse(String(health.checked_at)) <= STALE_MS;
@@ -263,9 +272,36 @@ export async function readProduct(env, slug, now) {
       primary: entry.primary,
     };
   });
+  const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
+  const requests = requestSourcesOf(product.health_sources).map(({ dataset, name }) => {
+    const rows = requestRows.results.filter(row => row.dataset === dataset);
+    const series = rows.map(row => {
+      const count = Number(row.requests);
+      return {
+        day: String(row.day),
+        requests: count,
+        errorRate: count > 0 ? Number(row.server_errors) / count : null,
+        p95Ms: row.p95_ms == null ? null : Number(row.p95_ms),
+      };
+    });
+    const recent = rows.filter(row => String(row.day) >= windowStart);
+    const total = recent.reduce((sum, row) => sum + Number(row.requests), 0);
+    const errors = recent.reduce((sum, row) => sum + Number(row.server_errors), 0);
+    const latest = series.at(-1);
+    return {
+      dataset,
+      name,
+      requests: recent.length ? total : null,
+      availability: total > 0 ? 1 - errors / total : null,
+      errorRate: total > 0 ? errors / total : null,
+      p95Ms: latest?.p95Ms ?? null,
+      p95Day: latest?.p95Ms == null ? null : latest.day,
+      series,
+    };
+  });
   const gated = repos.results.map(row => ({
     repo: String(row.repo),
     environments: arrayIn(row.environments).map(String),
   }));
-  return { health: { ...healthOf(health ?? undefined, now), monitors }, usage, gated };
+  return { health: { ...healthOf(health ?? undefined, now), monitors }, usage, requests, gated };
 }

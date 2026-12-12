@@ -1076,6 +1076,7 @@ describe("health and usage", () => {
           ],
         },
         usage: [],
+        requests: [],
         gated: [],
       }),
     );
@@ -1087,6 +1088,57 @@ describe("health and usage", () => {
     await expect($('.monitors tr[data-status="incident"] .cs-dot')).toHaveElementClass("cs-dot-attention");
     await expect($('.monitors tr[data-status="incident"] .monitor-status')).toHaveText("Open incident");
     await expect($('.monitors tr[data-status="paused"] .cs-dot')).toHaveElementClass("cs-dot-muted");
+    await browser.mockRestoreAll();
+  });
+
+  it("shows each Worker's requests, availability, server errors and p95 with their lines", async () => {
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock =>
+      mock.respond(
+        {
+          slug: "cl",
+          health: { status: "healthy", reason: null, link: null, checkedAt: null, monitors: [] },
+          usage: [],
+          requests: [
+            {
+              dataset: "engage_requests",
+              name: "Engage",
+              requests: 1530,
+              availability: 0.9987,
+              errorRate: 0.0013,
+              p95Ms: 181.4,
+              p95Day: "2026-12-11",
+              series: [
+                { day: "2026-12-10", requests: 500, errorRate: 0, p95Ms: 120 },
+                { day: "2026-12-11", requests: 1030, errorRate: 0.002, p95Ms: 181.4 },
+              ],
+            },
+            {
+              dataset: "guardian_requests",
+              name: "Guardian",
+              requests: null,
+              availability: null,
+              errorRate: null,
+              p95Ms: null,
+              p95Day: null,
+              series: [],
+            },
+          ],
+          gated: [],
+        },
+        { statusCode: 200 },
+      ),
+    );
+    await browser.url("/climbing-logbook/health");
+    const engage = $('[aria-labelledby="requests-0-title"]');
+    await expect(engage.$("h2")).toHaveText("Requests: Engage");
+    const values = await engage.$$(".cs-stat-value").map(el => el.getText());
+    expect(values).toEqual(["1,530", "99.87%", "0.13%", "181 ms"]);
+    await expect(engage.$$("svg.sparkline")).toBeElementsArrayOfSize(4);
+    await expect(engage).toHaveText(expect.stringContaining("On 11 Dec"));
+    await expect($('[aria-labelledby="requests-1-title"]')).toHaveText(
+      expect.stringContaining("No requests recorded in the last 30 days."),
+    );
+    await expect($('[aria-labelledby="monitors-title"]')).not.toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -1120,6 +1172,7 @@ describe("health and usage", () => {
           figure("site-downloads", "Downloads from deaftly.com", { breakdown: true }),
           figure("visits", "Website visits", { link: "https://analytics.example/deaftly", primary: false }),
         ],
+        requests: [],
         gated: [],
       }),
     );
@@ -1179,6 +1232,7 @@ describe("health and usage", () => {
         slug: "cl",
         health: { status: "unmonitored", reason: null, link: null, checkedAt: null, monitors: [] },
         usage: [{ label: "Visits", value: null, series: [], change: null }],
+        requests: [],
         gated: [],
       }),
     );
@@ -1194,6 +1248,7 @@ describe("health and usage", () => {
         slug: "deaftly",
         health: { status: "unmonitored", reason: null, link: null, checkedAt: null, monitors: [] },
         usage: [],
+        requests: [],
         gated: [],
       }),
     );

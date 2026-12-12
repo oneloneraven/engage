@@ -71,7 +71,7 @@ An empty suite still shows the tiles, with "0" or "Not connected".
 
 - **Overview** is the product's Needs you table and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge, the latest release and the inbox counts.
 - Every foundation page shows for every product. A page that isn't set up says what it would show and links to the runbook that turns it on.
-- **Health** is a table of the product's monitors with a status dot and word each. **Usage** is a panel per engagement figure with its 30-day number, its change and a 90-day sparkline.
+- **Health** is a table of the product's monitors with a status dot and word each, then a panel per Worker with its production requests, availability and server-error rate over 30 days and its latest day's p95, each with a 90-day line. **Usage** is a panel per engagement figure with its 30-day number, its change and a 90-day sparkline.
 - **A usage figure leads to its details** wherever it's shown. Web Analytics visits open the site's page in Cloudflare Web Analytics, with bots excluded, in a new tab. Analytics Engine and GitHub download figures open `/<route>/usage/<metric>`: a table per dimension, largest first, over the last 30 days (GitHub's by release, over all time). Engage builds only these, because nothing else shows them in detail.
 - **A product's own pages** are registered against its route in `src/ui/products/registry.js`. They show figures and link out to the product's admin for anything that acts on its data. An own page can never take a foundation page's path.
 - `/items/<id>` opens the item inside its product's inbox. The old `/inbox?product=<slug>` goes to that product's inbox, and any other `/inbox` to Search.
