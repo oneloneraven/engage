@@ -63,7 +63,7 @@ async function readBetterStack(token) {
 }
 
 /**
- * @param {MonitorConfig[]} culprits
+ * @param {{ name: string }[]} culprits
  * @param {string} verb
  */
 function describe(culprits, verb) {
@@ -89,6 +89,28 @@ function judge(monitors, view) {
   if (incident) return { status: "degraded", reason: `Open incident on ${incident.name}`, link: incident.url };
   const missing = watched.find(monitor => !view.statuses.has(monitor.id));
   if (missing) return { status: "unknown", reason: `${missing.name} isn't in Better Stack`, link: null };
+  if (!watched.length) return { status: "unmonitored", reason: null, link: null };
+  return { status: "healthy", reason: null, link: null };
+}
+
+/**
+ * One part's health from its monitors' last stored states, ranked as `judge` ranks a product's.
+ * @param {{ name: string, url: string, status: string }[]} states
+ * @returns {Health}
+ */
+export function judgeStates(states) {
+  const watched = states.filter(state => !LEFT_OUT.has(state.status));
+  const worst = (/** @type {string} */ status) => watched.filter(state => state.status === status);
+  const down = worst("down");
+  if (down.length) return { status: "failing", reason: describe(down, "down"), link: down[0].url };
+  const recovering = worst("recovering");
+  if (recovering.length)
+    return { status: "degraded", reason: describe(recovering, "recovering"), link: recovering[0].url };
+  const [incident] = worst("incident");
+  if (incident) return { status: "degraded", reason: `Open incident on ${incident.name}`, link: incident.url };
+  const [missing] = worst("missing");
+  if (missing) return { status: "unknown", reason: `${missing.name} isn't in Better Stack`, link: null };
+  if (worst("unknown").length) return { status: "unknown", reason: "Not checked yet", link: null };
   if (!watched.length) return { status: "unmonitored", reason: null, link: null };
   return { status: "healthy", reason: null, link: null };
 }

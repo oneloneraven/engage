@@ -55,7 +55,9 @@ const DOWNLOADS = { source: "github-downloads", metric: "downloads", label: "Dow
 beforeEach(async () => {
   for (const table of ["health_state", "metric_snapshots", "deployed_versions"])
     await baseEnv.DB.exec(`DELETE FROM ${table}`);
-  await baseEnv.DB.exec("UPDATE products SET engagement = '[]', health_sources = '{}', beta_amber_days = 7");
+  await baseEnv.DB.exec(
+    "UPDATE products SET engagement = '[]', health_sources = '{}', parts = '[]', beta_amber_days = 7",
+  );
 });
 
 test("fresh health comes back as stored", async () => {
@@ -301,4 +303,57 @@ test("gated repositories come with their environments", async () => {
 
 test("an unknown product is null", async () => {
   expect(await readProduct(makeEnv(), "nope", NOW)).toBeNull();
+});
+
+/** @param {unknown[]} parts */
+async function parts(parts) {
+  await baseEnv.DB.prepare("UPDATE products SET parts = ? WHERE slug = 'cl'").bind(JSON.stringify(parts)).run();
+}
+
+test("a product without parts has none", async () => {
+  expect((await readSignals(makeEnv(), NOW)).cl.parts).toEqual([]);
+});
+
+test("each part judges only its own monitors and shows only its own figures", async () => {
+  await engagement("cl", [VISITS, { ...ACTIVE, primary: false }, { ...DOWNLOADS, primary: false }]);
+  await parts([
+    { id: "app", name: "App", monitors: [APP.name], metrics: ["active-users", "downloads"], repos: ["r/app"] },
+    { id: "site", name: "Website", monitors: [BETA.name], metrics: ["visits"], repos: [] },
+    { id: "docs", name: "Docs", monitors: [], metrics: [], repos: [] },
+  ]);
+  await monitorState(
+    [
+      { name: APP.name, url: APP.url, status: "down" },
+      { name: BETA.name, url: BETA.url, status: "up" },
+    ],
+    minutesAgo(2),
+  );
+  const [app, site, docs] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(app).toMatchObject({
+    id: "app",
+    name: "App",
+    repos: ["r/app"],
+    health: { status: "failing", reason: "Climbing Logbook app is down", link: APP.url },
+  });
+  expect(app.engagement.map(m => m.metric)).toEqual(["active-users"]);
+  expect(site.health).toMatchObject({ status: "healthy", reason: null });
+  expect(site.engagement.map(m => m.metric)).toEqual(["visits"]);
+  expect(docs.health.status).toBe("unmonitored");
+  expect(docs.engagement).toEqual([]);
+});
+
+test("a part's health is unknown, with the product's reason, when the last check is stale", async () => {
+  await parts([{ id: "app", name: "App", monitors: [APP.name], metrics: [], repos: [] }]);
+  await monitorState([{ name: APP.name, url: APP.url, status: "up" }], minutesAgo(60));
+  const [app] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(app.health).toMatchObject({ status: "unknown", reason: "Last checked 60 minutes ago" });
+});
+
+test.each([
+  ["no id", { name: "App" }],
+  ["an id with spaces", { id: "the app", name: "App" }],
+  ["no name", { id: "app" }],
+])("a part with %s is left out", async (_, part) => {
+  await parts([part]);
+  expect((await readSignals(makeEnv(), NOW)).cl.parts).toEqual([]);
 });

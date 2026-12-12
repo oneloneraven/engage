@@ -324,6 +324,15 @@ main:focus,
   min-width: 0;
 }
 
+.product-part .part-cell {
+  padding-left: calc(var(--step-5) + var(--step-3));
+}
+
+.product-group + .product-part,
+.product-part + .product-part {
+  border-top-style: dotted;
+}
+
 .product-cell {
   display: inline-flex;
   align-items: center;

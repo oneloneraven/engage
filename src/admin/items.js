@@ -417,11 +417,11 @@ export async function counts(env, now = new Date()) {
     ).first(),
     env.DB.prepare("SELECT product, COUNT(*) AS n FROM releases WHERE state = 'pending' GROUP BY product").all(),
     env.DB.prepare(
-      `SELECT product, id, ref, sha, environment, at FROM (
-        SELECT product, id, ref, sha, environment, decided_at AS at,
-          ROW_NUMBER() OVER (PARTITION BY product ORDER BY decided_at DESC) AS n
+      `SELECT product, repo, id, ref, sha, environment, at FROM (
+        SELECT product, repo, id, ref, sha, environment, decided_at AS at,
+          ROW_NUMBER() OVER (PARTITION BY product, repo ORDER BY decided_at DESC) AS n
         FROM releases WHERE state = 'approved'
-      ) WHERE n = 1`,
+      ) WHERE n = 1 ORDER BY at DESC`,
     ).all(),
     readSignals(env, now),
     failingRepositories(env, now),
@@ -431,6 +431,13 @@ export async function counts(env, now = new Date()) {
   let totalNew = 0;
   let totalOpen = 0;
   for (const row of perProduct.results) {
+    const productSignals = signals[String(row.slug)] ?? null;
+    const latestFor = (/** @type {string[] | null} */ repos) =>
+      latestOf(
+        latest.results.find(
+          release => release.product === row.slug && (!repos || repos.includes(String(release.repo))),
+        ),
+      );
     const entry = {
       name: String(row.name),
       colour: row.colour == null ? null : String(row.colour),
@@ -439,9 +446,12 @@ export async function counts(env, now = new Date()) {
       open: Number(row.open_count),
       replyOwed: Number(row.owed_count),
       releasesWaiting: Number(waiting.results.find(release => release.product === row.slug)?.n ?? 0),
-      latestRelease: latestOf(latest.results.find(release => release.product === row.slug)),
+      latestRelease: latestFor(null),
       repositoriesFailing: drift.byProduct[String(row.slug)] ?? [],
-      signals: signals[String(row.slug)] ?? null,
+      signals: productSignals && {
+        ...productSignals,
+        parts: productSignals.parts.map(part => ({ ...part, latestRelease: latestFor(part.repos) })),
+      },
     };
     byProduct[String(row.slug)] = entry;
     totalNew += entry.new;
