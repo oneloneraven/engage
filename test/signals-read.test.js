@@ -80,15 +80,52 @@ test("a product never checked is unknown", async () => {
   expect(signals.deaftly.health).toEqual({ status: "unknown", reason: "Not checked yet", link: null, checkedAt: null });
 });
 
-test("no engagement configured is null, and configured but empty has no number", async () => {
-  expect((await readSignals(makeEnv(), NOW)).cl.engagement).toBeNull();
+test("no engagement configured is empty, and configured but empty has no number", async () => {
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement).toEqual([]);
   await engagement("cl", [VISITS]);
-  expect((await readSignals(makeEnv(), NOW)).cl.engagement).toEqual({
-    label: VISITS.label,
-    value: null,
-    series: [],
-    change: null,
-  });
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement).toEqual([
+    { metric: "visits", label: VISITS.label, value: null, series: [], change: null, link: null, breakdown: false },
+  ]);
+});
+
+test("every figure marked primary is a headline, in config order", async () => {
+  await engagement("cl", [
+    { source: "analytics-engine", metric: "site-downloads", label: "Site", dataset: "d", primary: true },
+    { ...VISITS, primary: false },
+    { ...DOWNLOADS },
+  ]);
+  const headlines = (await readSignals(makeEnv(), NOW)).cl.engagement;
+  expect(headlines.map(m => [m.metric, m.breakdown, m.link])).toEqual([
+    ["site-downloads", true, null],
+    ["downloads", true, null],
+  ]);
+});
+
+test("with none marked primary, the first figure is the headline", async () => {
+  await engagement("cl", [
+    { ...VISITS, primary: false },
+    { ...ACTIVE, primary: false },
+  ]);
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement.map(m => m.metric)).toEqual(["visits"]);
+});
+
+test("visits link to the site's Web Analytics page with bots excluded", async () => {
+  const siteTag = "3e3c07946d22447ebbb71a4672c26f20";
+  await engagement("cl", [{ ...VISITS, siteTag }]);
+  const [visits] = (await readSignals(makeEnv({ CLOUDFLARE_ACCOUNT_ID: "4f63d74beb21402b8622361525ab4868" }), NOW)).cl
+    .engagement;
+  expect(visits.link).toBe(
+    `https://dash.cloudflare.com/4f63d74beb21402b8622361525ab4868/web-analytics/overview?siteTag%7Ein=${siteTag}&excludeBots=Yes`,
+  );
+  expect(visits.breakdown).toBe(false);
+});
+
+test.each([
+  ["no account id", {}, "3e3c07946d22447ebbb71a4672c26f20"],
+  ["a malformed site tag", { CLOUDFLARE_ACCOUNT_ID: "acct" }, "site&x=1"],
+])("visits have no link with %s", async (_, overrides, siteTag) => {
+  await engagement("cl", [{ ...VISITS, siteTag }]);
+  expect((await readSignals(makeEnv(overrides), NOW)).cl.engagement[0].link).toBeNull();
 });
 
 test("visits sum the last 30 days, with the change on the 30 before", async () => {
@@ -100,7 +137,9 @@ test("visits sum the last 30 days, with the change on the 30 before", async () =
     ...Array.from({ length: 30 }, (_, n) => /** @type {[number, number]} */ ([n, 12])),
     ...Array.from({ length: 30 }, (_, n) => /** @type {[number, number]} */ ([n + 30, 10])),
   ]);
-  const { engagement: result } = (await readSignals(makeEnv(), NOW)).cl;
+  const {
+    engagement: [result],
+  } = (await readSignals(makeEnv(), NOW)).cl;
   expect(result?.value).toBe(360);
   expect(result?.change).toBe(20);
   expect(result?.series).toHaveLength(30);
@@ -113,7 +152,7 @@ test("no change until both windows have at least 25 days", async () => {
     ...Array.from({ length: 30 }, (_, n) => /** @type {[number, number]} */ ([n, 12])),
     ...Array.from({ length: 24 }, (_, n) => /** @type {[number, number]} */ ([n + 30, 10])),
   ]);
-  expect((await readSignals(makeEnv(), NOW)).cl.engagement?.change).toBeNull();
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement[0]?.change).toBeNull();
 });
 
 test("no change from a previous month of zero", async () => {
@@ -122,7 +161,7 @@ test("no change from a previous month of zero", async () => {
     ...Array.from({ length: 30 }, (_, n) => /** @type {[number, number]} */ ([n, 12])),
     ...Array.from({ length: 30 }, (_, n) => /** @type {[number, number]} */ ([n + 30, 0])),
   ]);
-  expect((await readSignals(makeEnv(), NOW)).cl.engagement?.change).toBeNull();
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement[0]?.change).toBeNull();
 });
 
 test("a rolling figure shows its latest value against 30 days before", async () => {
@@ -132,7 +171,9 @@ test("a rolling figure shows its latest value against 30 days before", async () 
     [1, 8],
     [30, 12],
   ]);
-  const { engagement: result } = (await readSignals(makeEnv(), NOW)).cl;
+  const {
+    engagement: [result],
+  } = (await readSignals(makeEnv(), NOW)).cl;
   expect(result).toMatchObject({ label: ACTIVE.label, value: 9, change: -25 });
   expect(result?.series.map(point => point.value)).toEqual([8, 9]);
 });
@@ -140,7 +181,7 @@ test("a rolling figure shows its latest value against 30 days before", async () 
 test("a rolling figure with no value 30 days before has no change", async () => {
   await engagement("cl", [ACTIVE]);
   await snapshots("active-users", [[0, 9]]);
-  expect((await readSignals(makeEnv(), NOW)).cl.engagement).toMatchObject({ value: 9, change: null });
+  expect((await readSignals(makeEnv(), NOW)).cl.engagement[0]).toMatchObject({ value: 9, change: null });
 });
 
 test("download totals become downloads per day, never negative", async () => {
@@ -151,7 +192,9 @@ test("download totals become downloads per day, never negative", async () => {
     [1, 103],
     [0, 110],
   ]);
-  const { engagement: result } = (await readSignals(makeEnv(), NOW)).cl;
+  const {
+    engagement: [result],
+  } = (await readSignals(makeEnv(), NOW)).cl;
   expect(result?.series).toEqual([
     { day: day(2), value: 4 },
     { day: day(1), value: 0 },

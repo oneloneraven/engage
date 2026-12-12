@@ -1,6 +1,6 @@
-import { getProduct } from "../api.js";
-import { fact, panel, pill, table } from "../components.js";
-import { failure, h, loading, replace, setupState } from "../dom.js";
+import { getBreakdown, getProduct } from "../api.js";
+import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
+import { failure, h, link, loading, replace, setupState } from "../dom.js";
 import { changeText, formatCount, formatTime, monitorTone, monitorWord } from "../format.js";
 import { sparkline } from "../sparkline.js";
 
@@ -111,15 +111,20 @@ export const healthPage = (container, { product }) =>
 
 /**
  * One figure as a card: its value, how it changed, and 90 days of its line.
+ * @param {string} hub
  * @param {import("../api.js").EngagementSignal} metric
  */
-function usageCard(metric) {
+function usageCard(hub, metric) {
   const change = changeText(metric.change);
   return h(
     "div",
-    { class: "cs-stat" },
+    { class: "cs-stat", "data-metric": metric.metric },
     h("span", { class: "cs-stat-label" }, metric.label),
-    h("span", { class: "cs-stat-value" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
+    figureLink(
+      hub,
+      metric,
+      h("span", { class: "cs-stat-value" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
+    ),
     change && h("span", { class: "cs-stat-note change" }, change),
     sparkline(
       metric.series.map(point => point.value),
@@ -129,24 +134,116 @@ function usageCard(metric) {
   );
 }
 
+const SPANS = {
+  "last-30-days": "The last 30 days",
+  "all-time": "All time: GitHub keeps only running totals",
+};
+
 /**
- * Each of a product's usage figures with 90 days of its line.
- * @param {HTMLElement} container
- * @param {{ product: PageProduct }} options
+ * One figure broken down: a table for each of its dimensions, largest first.
+ * @param {string} hub
+ * @param {import("../api.js").Breakdown} breakdown
  */
-export const usagePage = (container, { product }) =>
-  detailPage(container, product, "Usage", (body, { usage }) => {
-    if (usage.length === 0) {
-      replace(
-        body,
-        setupState(
-          `How many people use ${product.name}, each figure with its last 90 days.`,
-          "No usage source yet.",
-          "engagement",
-          "health-and-engagement.md",
-        ),
-      );
+function breakdownView(hub, breakdown) {
+  return [
+    h("p", null, link(`${hub}/usage`, "All usage")),
+    h("h2", { class: "cs-heading breakdown-title" }, breakdown.label),
+    h("p", { class: "muted breakdown-span" }, SPANS[breakdown.span]),
+    breakdown.groups.length
+      ? breakdown.groups.map((group, n) =>
+          panel(
+            `breakdown-${n}`,
+            group.label,
+            table(
+              [{ text: group.label }, { text: "Count", class: "cs-num" }],
+              group.rows.length
+                ? group.rows.map(row =>
+                    h(
+                      "tr",
+                      null,
+                      h("td", null, row.key || h("span", { class: "muted" }, "Not known")),
+                      h("td", { class: "cs-num" }, formatCount(row.value)),
+                    ),
+                  )
+                : emptyRow(2, "None in this period."),
+              "breakdown",
+            ),
+          ),
+        )
+      : h("p", { class: "muted" }, "No dimensions are set up for this figure."),
+  ];
+}
+
+/**
+ * Each of a product's usage figures with 90 days of its line, or one figure broken down when the path names it.
+ * @param {HTMLElement} container
+ * @param {{ params: string[] }} context
+ * @param {{ product: PageProduct }} options
+ * @returns {import("../router.js").Page}
+ */
+export function usagePage(container, context, { product }) {
+  const hub = `/${encodeURIComponent(product.route)}`;
+  const body = h("div", { class: "signal-page" });
+  container.append(body);
+  let metric = context.params[0] || null;
+  let drawn = 0;
+
+  function draw() {
+    const mine = ++drawn;
+    replace(body, loading());
+    if (metric) {
+      document.title = `Usage – ${product.name} – Engage`;
+      getBreakdown(product.route, metric)
+        .then(breakdown => {
+          if (mine !== drawn) return;
+          document.title = `${breakdown.label} – ${product.name} – Engage`;
+          replace(body, ...breakdownView(hub, breakdown));
+        })
+        .catch(error => {
+          if (mine === drawn) replace(body, h("p", null, link(`${hub}/usage`, "All usage")), failure(error.message));
+        });
       return;
     }
-    replace(body, h("div", { class: "cs-stats usage" }, usage.map(usageCard)));
-  });
+    document.title = `Usage – ${product.name} – Engage`;
+    getProduct(product.route)
+      .then(({ usage }) => {
+        if (mine !== drawn) return;
+        if (usage.length === 0) {
+          replace(
+            body,
+            setupState(
+              `How many people use ${product.name}, each figure with its last 90 days.`,
+              "No usage source yet.",
+              "engagement",
+              "health-and-engagement.md",
+            ),
+          );
+          return;
+        }
+        replace(
+          body,
+          h(
+            "div",
+            { class: "cs-stats usage" },
+            usage.map(metric => usageCard(hub, metric)),
+          ),
+        );
+      })
+      .catch(error => {
+        if (mine === drawn) replace(body, failure(error.message));
+      });
+  }
+  draw();
+
+  return {
+    update(next) {
+      const wanted = next.params[0] || null;
+      if (wanted === metric) return;
+      metric = wanted;
+      draw();
+    },
+    destroy() {
+      drawn++;
+    },
+  };
+}

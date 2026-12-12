@@ -14,9 +14,10 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
 /**
  * @typedef {{ status: string, reason: string | null, link: string | null, checkedAt: string | null }} HealthSignal
  * @typedef {{ day: string, value: number }} Point
- * @typedef {{ label: string, value: number | null, series: Point[], change: number | null }} EngagementSignal
+ * @typedef {{ value: number | null, series: Point[], change: number | null }} Figure
+ * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
  * @typedef {{ version: string, production: string, since: string, amber: boolean }} BetaSignal
- * @typedef {{ health: HealthSignal, engagement: EngagementSignal | null, beta: BetaSignal | null }} Signals
+ * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
  * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], gated: { repo: string, environments: string[] }[] }} ProductDetail
@@ -51,24 +52,53 @@ function healthOf(row, now) {
   };
 }
 
+/** Sources Engage breaks down itself, because nothing else can show their figures in detail. */
+const BREAKDOWN = new Set(["analytics-engine", "github-downloads"]);
+
 /**
- * Every engagement entry that names a known source, with the primary one marked: the one so marked, or the first.
+ * Every engagement entry that names a known source, with the headline ones marked: those marked primary, or the first.
  * @param {unknown} raw
- * @returns {{ source: string, metric: string, label: string, primary: boolean }[]}
+ * @returns {{ source: string, metric: string, label: string, primary: boolean, siteTag: unknown }[]}
  */
 function entriesOf(raw) {
   const valid = arrayIn(raw).filter(e => typeof e?.metric === "string" && SHAPES[e.source]);
-  const primary = Math.max(
-    0,
-    valid.findIndex(e => e.primary === true),
-  );
+  const marked = valid.some(e => e.primary === true);
   return valid.map((e, n) => ({
     source: String(e.source),
     metric: String(e.metric),
     label: String(e.label ?? e.metric),
-    primary: n === primary,
+    primary: marked ? e.primary === true : n === 0,
+    siteTag: e.siteTag,
   }));
 }
+
+const SITE_TAG = /^[a-f0-9]{32}$/;
+
+/**
+ * Where a figure leads: Cloudflare's own Web Analytics page for visits, with bots excluded, or nowhere.
+ * @param {{ CLOUDFLARE_ACCOUNT_ID?: string }} env
+ * @param {ReturnType<typeof entriesOf>[number]} entry
+ */
+function linkOf(env, entry) {
+  if (entry.source !== "web-visits" || !env.CLOUDFLARE_ACCOUNT_ID) return null;
+  if (typeof entry.siteTag !== "string" || !SITE_TAG.test(entry.siteTag)) return null;
+  const query = new URLSearchParams({ "siteTag~in": entry.siteTag, excludeBots: "Yes" });
+  return `https://dash.cloudflare.com/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/web-analytics/overview?${query}`;
+}
+
+/**
+ * @param {{ CLOUDFLARE_ACCOUNT_ID?: string }} env
+ * @param {ReturnType<typeof entriesOf>[number]} entry
+ * @param {Figure} figure
+ * @returns {EngagementSignal}
+ */
+const signalOf = (env, entry, figure) => ({
+  metric: entry.metric,
+  label: entry.label,
+  ...figure,
+  link: linkOf(env, entry),
+  breakdown: BREAKDOWN.has(entry.source),
+});
 
 /**
  * Sums a window of daily values, or null when fewer than MIN_DAYS of it are known.
@@ -92,7 +122,7 @@ function windowSum(byDay, end) {
  * @param {{ day: string, value: number }[]} rows oldest first, covering at least the last 61 days
  * @param {number} yesterday ms
  * @param {number} [days] how many days the series covers; the value and change are always over the 30-day window
- * @returns {Omit<EngagementSignal, "label">}
+ * @returns {Figure}
  */
 function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
@@ -127,7 +157,7 @@ function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
 
 /**
  * Everything Home shows about each product's health, engagement and beta, read from what the cron jobs stored.
- * @param {{ DB: import("../lib/db.js").Database }} env
+ * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
  * @param {Date} now
  * @returns {Promise<Record<string, Signals>>}
  */
@@ -147,15 +177,14 @@ export async function readSignals(env, now) {
   const signals = {};
   for (const row of products.results) {
     const slug = String(row.slug);
-    const primary = entriesOf(row.engagement).find(entry => entry.primary);
-    /** @type {EngagementSignal | null} */
-    let engagement = null;
-    if (primary) {
-      const rows = snapshots.results
-        .filter(s => s.product === slug && s.metric === primary.metric)
-        .map(s => ({ day: String(s.day), value: Number(s.value) }));
-      engagement = { label: primary.label, ...engagementOf(SHAPES[primary.source], rows, yesterday) };
-    }
+    const engagement = entriesOf(row.engagement)
+      .filter(entry => entry.primary)
+      .map(entry => {
+        const rows = snapshots.results
+          .filter(s => s.product === slug && s.metric === entry.metric)
+          .map(s => ({ day: String(s.day), value: Number(s.value) }));
+        return signalOf(env, entry, engagementOf(SHAPES[entry.source], rows, yesterday));
+      });
     const production = versions.results.find(v => v.product === slug && v.environment === "production");
     const beta = versions.results.find(v => v.product === slug && v.environment === "beta");
     const ahead =
@@ -196,7 +225,7 @@ function arrayIn(raw, pick = parsed => parsed) {
 /**
  * One product's Health and Usage pages and which of its repositories are gated, read from what the cron jobs stored.
  * Monitors are the configured ones, each unknown until checked or while the last check is stale.
- * @param {{ DB: import("../lib/db.js").Database }} env
+ * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
  * @param {string} slug
  * @param {Date} now
  * @returns {Promise<ProductDetail | null>}
@@ -230,9 +259,8 @@ export async function readProduct(env, slug, now) {
       .filter(s => s.metric === entry.metric)
       .map(s => ({ day: String(s.day), value: Number(s.value) }));
     return {
-      label: entry.label,
+      ...signalOf(env, entry, engagementOf(SHAPES[entry.source], rows, yesterday, USAGE_DAYS)),
       primary: entry.primary,
-      ...engagementOf(SHAPES[entry.source], rows, yesterday, USAGE_DAYS),
     };
   });
   const gated = repos.results.map(row => ({

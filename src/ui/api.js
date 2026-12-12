@@ -5,9 +5,9 @@ import { sentenceFor } from "./errors.js";
 /** @typedef {import("../github/app.js").IssueDraft} IssueDraft */
 /**
  * @typedef {{ status: string, reason: string | null, link: string | null, checkedAt: string | null }} HealthSignal
- * @typedef {{ label: string, value: number | null, series: { day: string, value: number }[], change: number | null }} EngagementSignal
+ * @typedef {import("../signals/read.js").EngagementSignal} EngagementSignal
  * @typedef {{ version: string, production: string, since: string, amber: boolean }} BetaSignal
- * @typedef {{ health: HealthSignal, engagement: EngagementSignal | null, beta: BetaSignal | null }} Signals
+ * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null }} Signals
  * @typedef {{ id: string, ref: string | null, sha: string, environment: string, at: string }} LatestRelease
  * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, releasesWaiting?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
  * @typedef {{ new: number, open: number, replyOwed: number, releasesWaiting: number, links?: { guardian?: string, coraxia?: string }, healthFailing?: number, guardianConnected?: boolean, guardianStandard?: string | null, guardianRefreshedAt?: string | null, oldestReplyOwedAt?: string | null, repositoriesFailing?: number, noProductRepositoriesFailing?: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, ProductCounts> }} Counts
@@ -139,6 +139,17 @@ export const listReleases = ({ state, product } = {}) => {
  * @returns {Promise<ProductDetail>}
  */
 export const getProduct = route => request("GET", `/api/products/${encodeURIComponent(route)}`);
+
+/** @typedef {import("../signals/breakdown.js").Breakdown} Breakdown */
+
+/**
+ * One of a product's usage figures broken down by its dimensions.
+ * @param {string} route
+ * @param {string} metric
+ * @returns {Promise<Breakdown>}
+ */
+export const getBreakdown = (route, metric) =>
+  request("GET", `/api/products/${encodeURIComponent(route)}/usage/${encodeURIComponent(metric)}`);
 
 /**
  * @param {string} id

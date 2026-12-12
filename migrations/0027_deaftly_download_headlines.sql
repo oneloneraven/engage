@@ -1,0 +1,3 @@
+-- Both download counts are Deaftly's headline figures, and deaftly.com's breaks down by what each download records.
+UPDATE products SET engagement = '[{"source":"analytics-engine","metric":"site-downloads","label":"Downloads from deaftly.com in the last 30 days","dataset":"deaftly_downloads","primary":true,"breakdowns":[{"blob":1,"label":"Version"},{"blob":2,"label":"Came from"},{"blob":3,"label":"Country"},{"blob":4,"label":"Device"}]},{"source":"web-visits","metric":"visits","label":"Website visits in the last 30 days","siteTag":"3e3c07946d22447ebbb71a4672c26f20"},{"source":"github-downloads","metric":"downloads","label":"All APK downloads from GitHub in the last 30 days","repo":"oneloneraven/deaftly","assetPattern":"\\.apk$","primary":true}]'
+WHERE slug = 'deaftly';

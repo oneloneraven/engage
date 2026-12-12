@@ -384,7 +384,9 @@ describe("home", () => {
   it("puts a failing product under Needs you, linking to Better Stack, and says why an unknown one is unknown", async () => {
     const signals = (status, reason, link) => ({
       health: { status, reason, link, checkedAt: new Date().toISOString() },
-      engagement: { label: "Visits", value: null, series: [], change: null },
+      engagement: [
+        { metric: "visits", label: "Visits", value: null, series: [], change: null, link: null, breakdown: false },
+      ],
       beta: null,
     });
     await mockHome({
@@ -621,7 +623,7 @@ describe("product hub", () => {
             link: "https://uptime.example/monitors/1",
             checkedAt: new Date().toISOString(),
           },
-          engagement: null,
+          engagement: [],
           beta: null,
         },
       },
@@ -651,10 +653,13 @@ describe("product hub", () => {
     await browser.url("/climbing-logbook");
     const doing = panelOf("doing-title");
     await expect(doing.$("h2")).toHaveText("How it's doing");
-    await expect(doing.$(".figure")).toHaveText("420");
+    await expect(doing.$('[data-metric="visits"] .figure')).toHaveText("420");
     await expect(doing.$(".change")).toHaveText("Up 40% on last month");
     await expect(doing).toHaveText(expect.stringContaining("Visits in the last 30 days"));
     await expect(doing.$("svg.sparkline")).toBeExisting();
+    await expect(doing.$('a[href="https://analytics.example/site"]')).toHaveAttribute("target", "_blank");
+    await expect(doing.$('a[href="/climbing-logbook/usage/downloads"] .figure')).toHaveText("12");
+    await expect(doing.$("dt=Usage")).toBeExisting();
     await expect(doing.$(".health-reason")).toHaveText("All monitors up");
     await expect(doing.$(".beta-badge.amber")).toHaveText("Beta v1.15.0, 9 days ahead of production");
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
@@ -1027,6 +1032,79 @@ describe("health and usage", () => {
     await expect(card.$(".change")).toHaveText("Up 40% on last month");
     await expect(card.$("svg.sparkline")).toBeExisting();
     await expect(card).toHaveText(expect.stringContaining("The line shows each day of the last 90."));
+  });
+
+  it("opens a figure's breakdown from its card, a table per dimension, and goes back to all usage", async () => {
+    const figure = (metric, label, extra) => ({
+      metric,
+      label,
+      value: 86,
+      series: [{ day: "2026-12-11", value: 1 }],
+      change: null,
+      link: null,
+      breakdown: false,
+      primary: true,
+      ...extra,
+    });
+    await browser.mock(api("/api/products/deaftly")).then(mock =>
+      mock.respond({
+        slug: "deaftly",
+        health: { status: "unmonitored", reason: null, link: null, checkedAt: null, monitors: [] },
+        usage: [
+          figure("site-downloads", "Downloads from deaftly.com", { breakdown: true }),
+          figure("visits", "Website visits", { link: "https://analytics.example/deaftly", primary: false }),
+        ],
+        gated: [],
+      }),
+    );
+    await browser.mock(api("/api/products/deaftly/usage/site-downloads")).then(mock =>
+      mock.respond(
+        {
+          metric: "site-downloads",
+          label: "Downloads from deaftly.com",
+          span: "last-30-days",
+          groups: [
+            {
+              label: "Came from",
+              rows: [
+                { key: "/whats-new/", value: 30 },
+                { key: "", value: 4 },
+              ],
+            },
+            { label: "Country", rows: [] },
+          ],
+        },
+        { statusCode: 200 },
+      ),
+    );
+    await browser.url("/deaftly/usage");
+    const visits = $('.usage [data-metric="visits"] a.figure-link');
+    await expect(visits).toHaveAttribute("href", "https://analytics.example/deaftly");
+    await expect(visits).toHaveAttribute("target", "_blank");
+    await $('.usage [data-metric="site-downloads"] a.figure-link').click();
+    await expect($(".breakdown-title")).toHaveText("Downloads from deaftly.com");
+    expect(new URL(await browser.getUrl()).pathname).toBe("/deaftly/usage/site-downloads");
+    await expect($(".breakdown-span")).toHaveText("The last 30 days");
+    const cameFrom = $('[aria-labelledby="breakdown-0"]');
+    await expect(cameFrom.$("h2")).toHaveText("Came from");
+    await expect(cameFrom.$("tbody tr:first-child")).toHaveText("/whats-new/ 30");
+    await expect(cameFrom.$("tbody tr:nth-child(2)")).toHaveText("Not known 4");
+    await expect($('[aria-labelledby="breakdown-1"] tbody')).toHaveText("None in this period.");
+    await $("a=All usage").click();
+    await expect($('.usage [data-metric="site-downloads"]')).toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("says why a breakdown couldn't be read, with the way back", async () => {
+    await browser
+      .mock(api("/api/products/deaftly/usage/downloads"))
+      .then(mock => mock.respond({ error: "source-unavailable" }, { statusCode: 502 }));
+    await browser.url("/deaftly/usage/downloads");
+    await expect($(".signal-page")).toHaveText(
+      expect.stringContaining("Couldn't read these figures from their source"),
+    );
+    await expect($("a=All usage")).toHaveAttribute("href", "/deaftly/usage");
+    await browser.mockRestoreAll();
   });
 
   it("says when a usage figure has no data yet, with no line", async () => {

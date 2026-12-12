@@ -88,15 +88,29 @@ for (const colorScheme of ["light", "dark"])
             link: "https://uptime.example/1",
             checkedAt: new Date(now).toISOString(),
           },
-          engagement: {
-            label: "Visits",
-            value: 12,
-            series: [
-              { day: "a", value: 1 },
-              { day: "b", value: 3 },
-            ],
-            change: -4,
-          },
+          engagement: [
+            {
+              metric: "visits",
+              label: "Visits",
+              value: 12,
+              series: [
+                { day: "a", value: 1 },
+                { day: "b", value: 3 },
+              ],
+              change: -4,
+              link: "https://analytics.example/site",
+              breakdown: false,
+            },
+            {
+              metric: "downloads",
+              label: "Downloads",
+              value: 3,
+              series: [{ day: "a", value: 3 }],
+              change: null,
+              link: null,
+              breakdown: true,
+            },
+          ],
           beta: { version: "v2", production: "v1", since: new Date(now - 9 * 86_400_000).toISOString(), amber: true },
         };
         const counts = await browser.mock(api("/api/counts"));
@@ -167,15 +181,20 @@ for (const colorScheme of ["light", "dark"])
           repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: true }],
           signals: {
             health: { status: "failing", reason: "The app is down", link: "https://uptime.example/1", checkedAt: null },
-            engagement: {
-              label: "Visits",
-              value: 12,
-              series: [
-                { day: "a", value: 1 },
-                { day: "b", value: 3 },
-              ],
-              change: -4,
-            },
+            engagement: [
+              {
+                metric: "visits",
+                label: "Visits",
+                value: 12,
+                series: [
+                  { day: "a", value: 1 },
+                  { day: "b", value: 3 },
+                ],
+                change: -4,
+                link: "https://analytics.example/site",
+                breakdown: false,
+              },
+            ],
             beta: {
               version: "v2",
               production: "v1",
@@ -189,6 +208,33 @@ for (const colorScheme of ["light", "dark"])
         await browser.mock(api("/api/releases*")).then(mock => mock.respond(releases));
         await browser.url("/climbing-logbook");
         await $("tr[data-kind=release]").waitForExist();
+        expect(await violations()).toEqual([]);
+        await browser.mockRestoreAll();
+      });
+
+      it("a usage breakdown has no WCAG 2.2 AA violations", async () => {
+        await browser.mock(api("/api/products/deaftly/usage/site-downloads")).then(mock =>
+          mock.respond(
+            {
+              metric: "site-downloads",
+              label: "Downloads from deaftly.com",
+              span: "last-30-days",
+              groups: [
+                {
+                  label: "Came from",
+                  rows: [
+                    { key: "/whats-new/", value: 30 },
+                    { key: "", value: 4 },
+                  ],
+                },
+                { label: "Country", rows: [] },
+              ],
+            },
+            { statusCode: 200 },
+          ),
+        );
+        await browser.url("/deaftly/usage/site-downloads");
+        await $('[aria-labelledby="breakdown-0"] tbody tr:first-child').waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
       });
