@@ -520,6 +520,7 @@ main:focus,
   font-size: 20px;
 }
 
+.cs-stats.requests,
 .cs-stats.usage,
 .cs-stats.climbs-total {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

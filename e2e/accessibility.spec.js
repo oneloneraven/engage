@@ -255,6 +255,7 @@ for (const colorScheme of ["light", "dark"])
               })),
             },
             usage: [],
+            requests: [],
             gated: [],
           }),
         );

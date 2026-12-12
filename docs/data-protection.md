@@ -19,7 +19,8 @@ isn't a processor.
 Engage reads Better Stack (monitor status and open incidents), Cloudflare Web
 Analytics (daily visits, with EU visitors excluded at the edge), Workers
 Analytics Engine (daily counts a product's own Worker records, such as
-Deaftly's downloads), Climbing Logbook's usage endpoint and GitHub Release
+Deaftly's downloads, and each Worker's daily requests, server errors and p95
+response time), Climbing Logbook's usage endpoint and GitHub Release
 download counts. It sends them no
 personal data and stores only statuses and daily counts per product, which
 are aggregates kept indefinitely, so none of these is a processor for Engage.

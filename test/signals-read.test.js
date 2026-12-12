@@ -275,6 +275,7 @@ test("a product with nothing set up has no monitors, no usage and nothing gated"
   expect(detail).toEqual({
     health: { status: "unknown", reason: "Not checked yet", link: null, checkedAt: null, monitors: [] },
     usage: [],
+    requests: [],
     gated: [],
   });
 });
