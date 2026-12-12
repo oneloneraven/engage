@@ -122,6 +122,30 @@ export const action = (href, label, about, extra = "") =>
     about && h("span", { class: "visually-hidden" }, ` ${about}`),
   );
 
+/**
+ * A usage figure leading to its details: Engage's own breakdown, or the source's page in a new tab, or nowhere.
+ * @param {string} hub the product's hub path
+ * @param {import("./api.js").EngagementSignal} metric
+ * @param {Child} content
+ */
+export const figureLink = (hub, metric, content) => {
+  if (metric.breakdown)
+    return h(
+      "a",
+      { class: "figure-link", href: `${hub}/usage/${encodeURIComponent(metric.metric)}`, "data-link": "" },
+      content,
+      h("span", { class: "visually-hidden" }, `: ${metric.label}, by detail`),
+    );
+  if (metric.link)
+    return h(
+      "a",
+      { class: "figure-link", href: metric.link, target: "_blank", rel: "noopener noreferrer" },
+      content,
+      h("span", { class: "visually-hidden" }, `: ${metric.label}, in Cloudflare Web Analytics (opens in a new tab)`),
+    );
+  return content;
+};
+
 /** @param {import("./api.js").BetaSignal} beta */
 export const betaBadge = beta => h("span", { class: `beta-badge${beta.amber ? " amber" : ""}` }, betaText(beta));
 

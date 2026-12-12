@@ -100,16 +100,30 @@ export function hubMocks(product = {}) {
           },
           signals: {
             health: { status: "healthy", reason: "All monitors up", link: null, checkedAt: iso(HOUR_MS) },
-            engagement: {
-              label: "Visits in the last 30 days",
-              value: 420,
-              series: [
-                { day: "a", value: 1 },
-                { day: "b", value: 3 },
-                { day: "c", value: 2 },
-              ],
-              change: 40,
-            },
+            engagement: [
+              {
+                metric: "visits",
+                label: "Visits in the last 30 days",
+                value: 420,
+                series: [
+                  { day: "a", value: 1 },
+                  { day: "b", value: 3 },
+                  { day: "c", value: 2 },
+                ],
+                change: 40,
+                link: "https://analytics.example/site",
+                breakdown: false,
+              },
+              {
+                metric: "downloads",
+                label: "Downloads in the last 30 days",
+                value: 12,
+                series: [{ day: "a", value: 12 }],
+                change: null,
+                link: null,
+                breakdown: true,
+              },
+            ],
             beta: { version: "v1.15.0", production: "v1.14.0", since: iso(9 * 24 * HOUR_MS), amber: true },
           },
           ...product,

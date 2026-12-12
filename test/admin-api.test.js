@@ -592,6 +592,29 @@ describe("GET /api/products/:route", () => {
   });
 });
 
+describe("GET /api/products/:route/usage/:metric", () => {
+  test("Deaftly's two download figures are headlines that Engage breaks down", async () => {
+    const product = await (await call("GET", "/api/products/deaftly")).json();
+    expect(product.usage.map((/** @type {any} */ m) => [m.metric, m.primary, m.breakdown, m.link !== null])).toEqual([
+      ["site-downloads", true, true, false],
+      ["visits", false, false, false],
+      ["downloads", true, true, false],
+    ]);
+  });
+
+  test("a figure Engage doesn't break down, or one the product lacks, is not found", async () => {
+    expect((await call("GET", "/api/products/deaftly/usage/visits")).status).toBe(404);
+    expect((await call("GET", "/api/products/deaftly/usage/nope")).status).toBe(404);
+    expect((await call("GET", "/api/products/nope/usage/downloads")).status).toBe(404);
+  });
+
+  test("a source that isn't set up is a 502", async () => {
+    const response = await call("GET", "/api/products/deaftly/usage/site-downloads");
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "source-unavailable" });
+  });
+});
+
 describe("GET /api/items/:id/attachments/:attachmentId", () => {
   async function seedAttachment(bucket = makeBucket()) {
     await seed("a");

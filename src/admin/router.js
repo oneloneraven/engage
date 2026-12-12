@@ -12,6 +12,7 @@ import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
 import { releaseContext, reviewRelease } from "../releases/review.js";
 import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
+import { readBreakdown } from "../signals/breakdown.js";
 import { readProduct } from "../signals/read.js";
 import { approve, createExcerpt, deleteItemWithTestimonials, withdraw } from "../testimonials/testimonials.js";
 import { counts, getItem, listItems, setFlags } from "./items.js";
@@ -277,6 +278,14 @@ async function productRead({ env, params: [route] }) {
 }
 
 /** @param {RouteContext} context */
+async function breakdownRead({ env, params: [route, metric] }) {
+  const row = await env.DB.prepare("SELECT slug FROM products WHERE route = ?").bind(route).first();
+  const breakdown = row && (await readBreakdown(env, String(row.slug), metric, new Date()));
+  if (!breakdown) throw new Error("not-found");
+  return json(breakdown);
+}
+
+/** @param {RouteContext} context */
 async function releaseRead({ env, params: [id] }) {
   const release = await getRelease(env, id);
   if (!release) throw new Error("not-found");
@@ -363,6 +372,7 @@ const ROUTES = [
   { pattern: /^\/api\/repositories$/, handlers: { GET: repositoriesRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)$/, handlers: { GET: productRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/([a-z0-9-]+)$/, handlers: { GET: productPageRead } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/usage\/([a-z0-9-]+)$/, handlers: { GET: breakdownRead } },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },
   { pattern: /^\/api\/releases\/([^/]+)$/, handlers: { GET: releaseRead } },
   { pattern: /^\/api\/releases\/([^/]+)\/approve$/, handlers: { POST: releaseDecide("approved") } },
@@ -387,7 +397,7 @@ function errorResponse(error, env) {
   const message = error instanceof Error ? error.message : "";
   const status = Object.hasOwn(CLIENT_ERRORS, message)
     ? CLIENT_ERRORS[/** @type {keyof typeof CLIENT_ERRORS} */ (message)]
-    : /^github-\d+$/.test(message)
+    : /^github-\d+$/.test(message) || message === "source-unavailable"
       ? 502
       : null;
   if (status === null) {

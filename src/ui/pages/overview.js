@@ -1,19 +1,26 @@
-import { BLANK, betaBadge, fact, inboxLinks, latestReleaseLink, panel } from "../components.js";
+import { BLANK, betaBadge, fact, figureLink, inboxLinks, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
 import { changeText, formatCount, formatDay } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
 
-/** @param {import("../api.js").EngagementSignal} engagement */
-function usage(engagement) {
+/**
+ * @param {string} hub
+ * @param {import("../api.js").EngagementSignal} engagement
+ */
+function usage(hub, engagement) {
   const change = changeText(engagement.change);
   return h(
     "div",
-    { class: "usage-figure" },
+    { class: "usage-figure", "data-metric": engagement.metric },
     h(
       "span",
       null,
-      h("span", { class: "figure" }, engagement.value === null ? "No data yet" : formatCount(engagement.value)),
+      figureLink(
+        hub,
+        engagement,
+        h("span", { class: "figure" }, engagement.value === null ? "No data yet" : formatCount(engagement.value)),
+      ),
       change && h("span", { class: "change muted" }, ` ${change}`),
     ),
     h("span", { class: "muted" }, engagement.label),
@@ -48,8 +55,14 @@ export function overview(entry) {
         "dl",
         { class: "cs-kv doing" },
         fact(
-          "Active users",
-          signals?.engagement ? usage(signals.engagement) : h("span", { class: "muted" }, "No usage figures yet."),
+          "Usage",
+          signals?.engagement.length
+            ? h(
+                "div",
+                { class: "usage-figures" },
+                signals.engagement.map(metric => usage(hub, metric)),
+              )
+            : h("span", { class: "muted" }, "No usage figures yet."),
         ),
         health?.reason &&
           !UNHEALTHY.includes(health.status) &&

@@ -2,6 +2,7 @@ import {
   BLANK,
   betaBadge,
   emptyRow,
+  figureLink,
   healthPill,
   inboxLinks,
   latestReleaseLink,
@@ -21,9 +22,8 @@ function productRow({ slug, product }) {
   const inbox = `${hub}/inbox`;
   const signals = product.signals;
   const health = signals?.health;
-  const engagement = signals?.engagement;
+  const engagement = signals?.engagement ?? [];
   const latest = product.latestRelease;
-  const change = engagement ? changeText(engagement.change) : "";
   return h(
     "tr",
     { "data-product": slug, "data-colour": product.colour ?? "" },
@@ -39,22 +39,36 @@ function productRow({ slug, product }) {
     h(
       "td",
       { class: "usage-cell" },
-      engagement
-        ? [
-            h("span", { class: "figure" }, engagement.value === null ? "No data yet" : formatCount(engagement.value)),
-            change && h("span", { class: "change muted" }, ` ${change}`),
-            h("div", { class: "cell-note cs-truncate", title: engagement.label }, engagement.label),
-          ]
+      engagement.length
+        ? engagement.map(metric => {
+            const change = changeText(metric.change);
+            return h(
+              "div",
+              { class: "usage-line", "data-metric": metric.metric },
+              figureLink(
+                hub,
+                metric,
+                h("span", { class: "figure" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
+              ),
+              change && h("span", { class: "change muted" }, ` ${change}`),
+              h("div", { class: "cell-note cs-truncate", title: metric.label }, metric.label),
+            );
+          })
         : h("span", { class: "muted" }, "No usage figures yet."),
     ),
     h(
       "td",
       { class: "trend" },
-      engagement &&
-        sparkline(
-          engagement.series.map(point => point.value),
-          engagement.label,
+      engagement.map(metric =>
+        h(
+          "div",
+          { class: "usage-line" },
+          sparkline(
+            metric.series.map(point => point.value),
+            metric.label,
+          ),
         ),
+      ),
     ),
     h("td", null, signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK)),
     h(

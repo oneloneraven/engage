@@ -494,6 +494,28 @@ main:focus,
   height: 32px;
 }
 
+.usage-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--step-5);
+}
+
+.usage-line + .usage-line {
+  margin-top: var(--step-2);
+}
+
+.trend .usage-line {
+  min-height: 2.6em;
+}
+
+.figure-link {
+  color: inherit;
+}
+
+.breakdown-title {
+  margin-top: var(--step-3);
+}
+
 .cs-kv.doing .figure {
   font-size: 20px;
 }

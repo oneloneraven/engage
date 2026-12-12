@@ -15,6 +15,7 @@ const SENTENCES = {
   "release-attempt-unknown":
     "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
   "coraxia-unavailable": "Couldn't confirm the approval with Coraxia just now",
+  "source-unavailable": "Couldn't read these figures from their source: try again in a minute.",
   "product-unavailable": "Couldn't reach the product to read these figures: try again in a minute.",
   "bad-request": "That didn't look right: check what you entered and try again.",
   "bad-cursor": "That list is out of date: reload the page.",

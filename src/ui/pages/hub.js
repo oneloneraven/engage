@@ -137,7 +137,7 @@ export function hubPage(container, context) {
     } else if (page.id === "health") {
       inner = { key: keyOf(current), page: healthPage(body, { product: named }) };
     } else if (page.id === "usage") {
-      inner = { key: keyOf(current), page: usagePage(body, { product: named }) };
+      inner = { key: keyOf(current), page: usagePage(body, subContext, { product: named }) };
     } else if (current.query.get("state") === "junk") {
       inner = { key: keyOf(current), page: junkPage(body, { product, base }) };
     } else {
