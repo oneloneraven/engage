@@ -4,6 +4,32 @@ import { emptyState, failure, guarded, h, link, loading, replace, setupState } f
 import { formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
 
 const NOTE_MAX = 1000;
+const RETURN_MS = 30 * 60_000;
+const RETRY_MS = 2000;
+const RETRIES = 3;
+
+/** @param {string} id */
+const approvingKey = id => `engage.approving.${id}`;
+
+/**
+ * Whether this tab left for Coraxia to approve the release in the last half hour, so coming back should wait for it.
+ * @param {string} id
+ */
+function cameBackFromCoraxia(id) {
+  try {
+    const at = Number(sessionStorage.getItem(approvingKey(id)));
+    return Number.isFinite(at) && at > 0 && Date.now() - at < RETURN_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {string} id */
+function forgetApproving(id) {
+  try {
+    sessionStorage.removeItem(approvingKey(id));
+  } catch {}
+}
 /** @type {Record<"success" | "failure" | "pending" | "unknown", [import("../format.js").Tone, string]>} */
 const CHECKS = {
   success: ["", "Checks passed"],
@@ -153,6 +179,9 @@ export function releasesPage(container, context, { product, base }) {
       );
       const heading = /** @type {HTMLElement} */ (facts.querySelector("h2"));
       const status = h("div", { class: "status" });
+      const checking = finish && release.state === "pending" && Boolean(approveUrl);
+      if (release.state !== "pending") forgetApproving(release.id);
+      const decision = release.state === "pending" ? decisionPanel(release, approveUrl, status, checking) : null;
       replace(
         detail,
         h("p", { class: "back" }, link(base, "Back to releases")),
@@ -183,15 +212,15 @@ export function releasesPage(container, context, { product, base }) {
                 ),
           ),
         ),
-        release.state === "pending"
-          ? decisionPanel(release, approveUrl, status)
+        decision
+          ? decision.panel
           : panel("outcome-title", "Outcome", h("p", { class: "panel-body" }, `This release was ${release.state}.`), {
               scroll: false,
             }),
         status,
       );
       heading.focus();
-      if (finish && release.state === "pending" && approveUrl) finishApproval(release.id, status, false);
+      if (checking && decision) finishApproval(release.id, status, false, decision.reveal);
     } catch (error) {
       if (alive && id === releaseId) replace(detail, failure(/** @type {Error} */ (error).message));
     }
@@ -199,42 +228,67 @@ export function releasesPage(container, context, { product, base }) {
 
   /**
    * Asks Engage to finish the approval Coraxia may now hold. It runs once for each draw of a waiting release, and
-   * again only when the owner presses Check again.
+   * again only when the owner presses Check again. Until it settles the Decide panel says it's confirming, not offering
+   * to approve. Coming back from Coraxia, it asks a few more times before saying the approval hasn't arrived.
    * @param {string} releaseId
    * @param {HTMLElement} status
    * @param {boolean} asked whether the owner asked, so "not approved yet" is worth saying
+   * @param {() => void} reveal shows the Decide panel's buttons
+   * @param {number} [attempt]
    */
-  async function finishApproval(releaseId, status, asked) {
-    replace(status, loading("Checking Coraxia's approval…"));
+  async function finishApproval(releaseId, status, asked, reveal, attempt = 1) {
+    if (asked) replace(status, loading("Checking Coraxia's approval…"));
     try {
       await decideRelease(releaseId, "approve", "");
+      forgetApproving(releaseId);
       replace(status);
       await Promise.all([loadList(), drawDetail(false)]);
     } catch (error) {
-      if (!alive) return;
+      if (!alive || releaseId !== releaseIdNow()) return;
       const { code, message } = /** @type {Error & { code?: string }} */ (error);
       if (code === "release-not-pending") {
+        forgetApproving(releaseId);
         replace(status);
         await Promise.all([loadList(), drawDetail(false)]);
         return;
       }
+      const again = guarded(h("button", { type: "button", class: "cs-button" }, "Check again"), () =>
+        finishApproval(releaseId, status, true, reveal),
+      );
       if (code === "release-not-approved-in-coraxia" && !asked) {
-        replace(status);
+        if (cameBackFromCoraxia(releaseId) && attempt < RETRIES) {
+          await new Promise(resolve => setTimeout(resolve, RETRY_MS));
+          if (alive && releaseId === releaseIdNow()) finishApproval(releaseId, status, false, reveal, attempt + 1);
+          return;
+        }
+        reveal();
+        if (cameBackFromCoraxia(releaseId)) {
+          forgetApproving(releaseId);
+          replace(
+            status,
+            failure(
+              "Coraxia hasn't recorded an approval for this release yet. If you approved it, check again in a moment; if not, approve it in Coraxia.",
+            ),
+            again,
+          );
+        } else replace(status);
         return;
       }
-      const again = guarded(h("button", { type: "button", class: "cs-button" }, "Check again"), () =>
-        finishApproval(releaseId, status, true),
-      );
+      reveal();
       replace(status, failure(message), again);
     }
   }
+
+  const releaseIdNow = () => releaseId;
 
   /**
    * @param {import("../api.js").Release} release
    * @param {string | null} approveUrl
    * @param {HTMLElement} status
+   * @param {boolean} checking whether an approval is being confirmed, so the buttons wait until it settles
+   * @returns {{ panel: HTMLElement, reveal: () => void }}
    */
-  function decisionPanel(release, approveUrl, status) {
+  function decisionPanel(release, approveUrl, status, checking) {
     const note = h("textarea", {
       class: "cs-input",
       id: "release-note",
@@ -255,6 +309,11 @@ export function releasesPage(container, context, { product, base }) {
     const approve = approveUrl
       ? h("a", { class: "cs-button cs-attention", href: approveUrl }, "Approve in Coraxia")
       : null;
+    approve?.addEventListener("click", () => {
+      try {
+        sessionStorage.setItem(approvingKey(release.id), String(Date.now()));
+      } catch {}
+    });
     const reject = h("button", { type: "button", class: "cs-button cs-destructive" }, "Reject");
     reject.addEventListener("click", () => {
       const confirm = guarded(
@@ -269,8 +328,10 @@ export function releasesPage(container, context, { product, base }) {
       replace(actions, h("span", { class: "confirm" }, h("span", null, "Reject this release?"), confirm, keep));
       confirm.focus();
     });
-    replace(actions, approve, reject);
-    return panel(
+    const reveal = () => replace(actions, approve, reject);
+    if (checking) replace(actions, loading("Confirming Coraxia's approval…"));
+    else reveal();
+    const decide = panel(
       "decide-title",
       "Decide",
       h(
@@ -292,6 +353,7 @@ export function releasesPage(container, context, { product, base }) {
       ),
       { scroll: false },
     );
+    return { panel: decide, reveal };
   }
 
   loadList();
