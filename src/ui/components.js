@@ -160,14 +160,31 @@ export const latestReleaseLink = (hub, latest) =>
   );
 
 /**
+ * A product's inbox by status, each count linking to the inbox filtered to it.
  * @param {string} inbox the product's inbox path
- * @param {{ new: number, open: number }} counts
+ * @param {{ new: number, open: number, replyOwed?: number }} counts
  */
-export const inboxLinks = (inbox, counts) => [
-  link(`${inbox}?state=new`, `${counts.new} new`),
-  h("span", { class: "muted" }, " · "),
-  link(`${inbox}?state=open`, `${counts.open} open`),
-];
+export const inboxCounts = (inbox, counts) =>
+  h(
+    "ul",
+    { class: "inbox-counts" },
+    [
+      ["new", counts.new, "new"],
+      ["open", counts.open, "open"],
+      ["reply-owed", counts.replyOwed ?? 0, "reply owed"],
+    ].map(([state, count, label]) =>
+      h(
+        "li",
+        { "data-state": state, class: state === "reply-owed" && Number(count) > 0 ? "cs-attention" : null },
+        h(
+          "a",
+          { href: `${inbox}?state=${state}` },
+          h("span", { class: "inbox-count" }, String(count)),
+          h("span", { class: "inbox-count-label" }, ` ${label}`),
+        ),
+      ),
+    ),
+  );
 
 /**
  * A term and its description for a `cs-kv` list.

@@ -4,7 +4,7 @@ import {
   emptyRow,
   figureLink,
   healthPill,
-  inboxLinks,
+  inboxCounts,
   latestReleaseLink,
   panel,
   productCell,
@@ -101,7 +101,7 @@ function productRows({ slug, product }) {
       usageCells(hub, signals?.engagement ?? []),
       beta,
       releaseCell(hub, product.latestRelease),
-      h("td", { class: "inbox-cell" }, inboxLinks(inbox, product)),
+      h("td", { class: "inbox-cell" }, inboxCounts(inbox, product)),
     );
   return [
     h(
@@ -112,7 +112,7 @@ function productRows({ slug, product }) {
       h("td", { colspan: 2 }),
       beta,
       h("td"),
-      h("td", { class: "inbox-cell" }, inboxLinks(inbox, product)),
+      h("td", { class: "inbox-cell" }, inboxCounts(inbox, product)),
     ),
     ...parts.map(part =>
       h(

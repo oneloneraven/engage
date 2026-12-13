@@ -28,7 +28,6 @@ export function stateFrom(counts) {
     needs:
       (UNHEALTHY.includes(product.signals?.health.status ?? "") ? 1 : 0) +
       (product.releasesWaiting ?? 0) +
-      product.replyOwed +
       (product.repositoriesFailing?.length ?? 0),
   }));
   return {
