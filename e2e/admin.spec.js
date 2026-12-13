@@ -124,8 +124,8 @@ describe("shell", () => {
       await expect(navItem(name)).toHaveAttribute("href", href);
     await expect($(".cs-nav-label")).toHaveText("Products");
     await expect(navItem("Climbing Logbook").$(".cs-swatch")).toBeExisting();
-    await expect(navItem("Climbing Logbook").$(".cs-nav-count")).toHaveText(expect.stringContaining("2"));
-    await expect(navItem("Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("2"));
+    await expect(navItem("Climbing Logbook").$(".cs-nav-count")).toHaveText(expect.stringContaining("1"));
+    await expect(navItem("Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("1"));
   });
 
   it("leaves out a tool link whose address isn't configured", async () => {
@@ -241,8 +241,8 @@ describe("home", () => {
   it("stat tiles show counts", async () => {
     await browser.url("/");
     await expect(stat("Needs you")).toHaveElementClass("cs-attention");
-    await expect(stat("Needs you").$(".cs-stat-value")).toHaveText("2");
-    await expect(stat("Needs you").$(".cs-stat-note")).toHaveText("Climbing Logbook 2");
+    await expect(stat("Needs you").$(".cs-stat-value")).toHaveText("1");
+    await expect(stat("Needs you").$(".cs-stat-note")).toHaveText("Climbing Logbook 1");
     await expect(stat("Releases waiting").$(".cs-stat-value")).toHaveText("1");
     await expect(stat("Replies owed").$(".cs-stat-value")).toHaveText("1");
     await expect(stat("Replies owed").$(".cs-stat-note")).toHaveText(expect.stringMatching(/^Oldest \d+ minutes?$/));
@@ -250,18 +250,16 @@ describe("home", () => {
     await expect(stat("Guardian").$(".cs-stat-note")).toHaveText(expect.stringContaining("Standard v1.18.0"));
   });
 
-  it("lists what needs you, from the real data, with its actions", async () => {
+  it("lists what needs you, from the real data, with its actions, and leaves mail to the inbox", async () => {
     await browser.url("/");
-    const owed = needsRow("reply");
-    await expect(owed.$("td:nth-child(1)")).toHaveText("Climbing Logbook");
-    await expect(owed.$(`a[href="${CL_INBOX}/${SHARED_OWED}"]`)).toHaveText("The map is blank");
-    await expect(owed.$(`a[href="${CL_INBOX}/${SHARED_OWED}?reply"]`)).toHaveText(expect.stringContaining("Reply"));
     const release = needsRow("release");
+    await expect(release.$("td:nth-child(1)")).toHaveText("Climbing Logbook");
     await expect(release.$(`.what a[href="/climbing-logbook/releases/${SHARED_RELEASE}"]`)).toHaveText(
       "v1.14.0 is waiting to go to production",
     );
     await expect(release.$("a*=Review")).toBeExisting();
     await expect($('[aria-labelledby="needs-title"] tr[data-product="deaftly"]')).not.toBeExisting();
+    await expect(needsRow("reply")).not.toBeExisting();
   });
 
   it("shows a product with parts as a heading with its inbox, then a row per part with that part's own signals", async () => {
@@ -326,6 +324,7 @@ describe("home", () => {
     const heading = productRow("deaftly");
     await expect(heading).toHaveElementClass("product-group");
     await expect(heading.$(`a[href="/deaftly/inbox?state=new"]`)).toHaveText("1 new");
+    await expect(heading.$(`a[href="/deaftly/inbox?state=reply-owed"]`)).toHaveText("0 reply owed");
     const app = partRow("deaftly", "app");
     await expect(app.$(".part-cell")).toHaveText(expect.stringContaining("App"));
     await expect(app.$(".part-cell .visually-hidden")).toHaveText("Deaftly:");
@@ -368,14 +367,6 @@ describe("home", () => {
       expect(new URL(await browser.getUrl()).pathname).toBe(`/${route}`);
       await browser.url("/");
     }
-  });
-
-  it("opens the item with the reply composer ready from a needs-you row", async () => {
-    await browser.url("/");
-    await $(`a[href="${CL_INBOX}/${SHARED_OWED}?reply"]`).click();
-    await $("#reply-text").waitForExist();
-    await expect($("#reply-text")).toBeFocused();
-    expect(await browser.getUrl()).toContain(`${CL_INBOX}/${SHARED_OWED}?reply`);
   });
 
   it("nothing waiting shows 0 and the empty row", async () => {
@@ -421,39 +412,32 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("shows plural counts per product, with links to the rest of the replies and each inbox", async () => {
-    const owed = Array.from({ length: 3 }, (_, n) => ({
-      id: `owed-${n}`,
-      product: "cl",
-      kind: "feedback",
-      subject: `Owed ${n}`,
-      contactName: null,
-      replyOwedAt: new Date(Date.now() - (n + 1) * 86_400_000).toISOString(),
-    }));
+  it("shows each product's inbox by status, each count opening the inbox filtered to it", async () => {
     await mockHome({
       counts: {
         new: 3,
         open: 5,
         replyOwed: 6,
         releasesWaiting: 0,
-        oldestReplyOwedAt: owed[2].replyOwedAt,
+        oldestReplyOwedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
         byProduct: {
           cl: { name: "Climbing Logbook", route: "climbing-logbook", new: 2, open: 3, replyOwed: 5 },
-          deaftly: { name: "Deaftly", route: "deaftly", new: 1, open: 2, replyOwed: 1 },
+          deaftly: { name: "Deaftly", route: "deaftly", new: 1, open: 2, replyOwed: 0 },
         },
       },
-      items: { items: owed, next: null },
     });
     await browser.url("/");
-    await expect(stat("Needs you").$(".cs-stat-value")).toHaveText("6");
-    await expect(stat("Needs you").$(".cs-stat-note")).toHaveText("Climbing Logbook 5 · Deaftly 1");
+    await expect(stat("Needs you").$(".cs-stat-value")).toHaveText("0");
+    await expect(stat("Replies owed").$(".cs-stat-value")).toHaveText("6");
     await expect(stat("Replies owed").$(".cs-stat-note")).toHaveText("Oldest 3 days");
-    await expect($('tr[data-kind="more"][data-product="cl"]').$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText(
-      "See all 5 replies owed in the inbox",
-    );
-    await expect(productRow("cl").$(`a[href="${CL_INBOX}?state=new"]`)).toHaveText("2 new");
-    await expect(productRow("cl").$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
+    const cl = productRow("cl");
+    await expect(cl.$(`a[href="${CL_INBOX}?state=new"]`)).toHaveText("2 new");
+    await expect(cl.$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
+    await expect(cl.$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText("5 reply owed");
+    await expect(cl.$('[data-state="reply-owed"]')).toHaveElementClass("cs-attention");
+    await expect(productRow("deaftly").$('[data-state="reply-owed"]')).not.toHaveElementClass("cs-attention");
     await expect(productRow("deaftly").$(`a[href="${DEAFTLY_INBOX}?state=new"]`)).toHaveText("1 new");
+    await expect($('[aria-labelledby="needs-title"] tr[data-kind="reply"], tr[data-kind="more"]')).not.toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -504,43 +488,44 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("60-character subject truncates and Reply stays visible", async () => {
-    const subject = "A very long subject that keeps going well past the cell width";
+  it("a long title truncates and its actions stay visible", async () => {
+    const ref = "v2.0.0-a-very-long-prerelease-name-that-keeps-going-well-past-the-cell";
     await mockHome({
       counts: {
-        new: 0,
-        open: 1,
-        replyOwed: 1,
-        releasesWaiting: 0,
-        oldestReplyOwedAt: new Date().toISOString(),
-        byProduct: { cl: { name: "Climbing Logbook", route: "climbing-logbook", new: 0, open: 1, replyOwed: 1 } },
+        ...PRODUCT_COUNTS,
+        releasesWaiting: 1,
+        byProduct: {
+          cl: { name: "Climbing Logbook", route: "climbing-logbook", releasesWaiting: 1, ...PRODUCT_COUNTS },
+        },
       },
-      items: {
-        items: [
+      releases: {
+        releases: [
           {
             id: "long",
             product: "cl",
-            kind: "feedback",
-            subject,
-            contactName: null,
-            replyOwedAt: new Date().toISOString(),
+            productName: "Climbing Logbook",
+            repo: "oneloneraven/climbing-logbook",
+            ref,
+            sha: "abcdef1234567",
+            environment: "production",
+            state: "pending",
+            createdAt: new Date().toISOString(),
+            approveUrl: "https://coraxia.example/approve?release=long",
           },
         ],
-        next: null,
       },
     });
     await browser.setViewport({ width: 1280, height: 900 });
     await browser.url("/");
-    await needsRow("reply").waitForExist();
-    const link = needsRow("reply").$(`a[href="${CL_INBOX}/long"]`);
-    await expect(link).toHaveText(subject);
+    await needsRow("release").waitForExist();
+    const link = needsRow("release").$('.what a[href="/climbing-logbook/releases/long"]');
+    await expect(link).toHaveText(`${ref} is waiting to go to production`);
     const cell = await browser.execute(
       el => ({ clipped: el.scrollWidth > el.clientWidth }),
       await link.parentElement(),
     );
     expect(cell.clipped).toBe(true);
-    const reply = needsRow("reply").$(`a[href="${CL_INBOX}/long?reply"]`);
-    await expect(reply).toBeDisplayedInViewport();
+    await expect(needsRow("release").$("a*=Approve release")).toBeDisplayedInViewport();
     await browser.mockRestoreAll();
   });
 
@@ -668,12 +653,7 @@ describe("product hub", () => {
       .$$("thead th")
       .map(th => th.getText());
     expect(headings).toEqual(["What", "Detail", "Waiting", "Action"]);
-    const reply = hubRow("reply");
-    await expect(reply.$(`a[href="${CL_INBOX}/long"]`)).toHaveText(
-      "A very long subject that keeps going well past the cell width",
-    );
-    await expect(reply.$(`a[href="${CL_INBOX}/long?reply"]`)).toHaveText(expect.stringContaining("Reply"));
-    await expect(reply.$(".cs-num")).toHaveText(expect.stringMatching(/^\d+ hours?$/));
+    await expect(hubRow("reply")).not.toBeExisting();
     const release = hubRow("release");
     await expect(release.$('.what a[href="/climbing-logbook/releases/r1"]')).toHaveText(
       "v2.0.0 is waiting to go to production",
@@ -685,7 +665,7 @@ describe("product hub", () => {
     await browser.mockRestoreAll();
   });
 
-  it("links to the rest of the replies, and says why a failing product and a failing repository need you", async () => {
+  it("says why a failing product and a failing repository need you", async () => {
     await mockHub(
       {
         replyOwed: 5,
@@ -708,9 +688,7 @@ describe("product hub", () => {
     await browser.url("/climbing-logbook");
     await expect($(".cs-page-header .cs-pill")).toHaveText("Failing");
     await expect($(".cs-page-header .cs-pill .cs-dot")).toHaveElementClass("cs-dot-danger");
-    await expect(hubRow("more").$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText(
-      "See all 5 replies owed in the inbox",
-    );
+    await expect(hubRow("more")).not.toBeExisting();
     const health = hubRow("health");
     await expect(health).toHaveText(expect.stringContaining("Climbing Logbook is failing"));
     await expect(health).toHaveText(expect.stringContaining("Climbing Logbook app is down"));
@@ -724,7 +702,20 @@ describe("product hub", () => {
     await browser.mockRestoreAll();
   });
 
-  it("shows how it's doing: usage with its line, health, beta, latest release and the inbox counts", async () => {
+  it("shows the inbox as its own card, by status, each count opening the inbox filtered to it", async () => {
+    await mockHub({ replyOwed: 4 });
+    await browser.url("/climbing-logbook");
+    const inbox = panelOf("inbox-title");
+    await expect(inbox.$("h2")).toHaveText("Inbox");
+    await expect(inbox.$(`a[href="${CL_INBOX}?state=new"]`)).toHaveText("2 new");
+    await expect(inbox.$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
+    await expect(inbox.$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText("4 reply owed");
+    await expect(inbox.$('[data-state="reply-owed"]')).toHaveElementClass("cs-attention");
+    await expect(panelOf("doing-title").$("dt=Inbox")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("shows how it's doing: usage with its line, health, beta and latest release", async () => {
     await mockHub();
     await browser.url("/climbing-logbook");
     const doing = panelOf("doing-title");
@@ -739,8 +730,6 @@ describe("product hub", () => {
     await expect(doing.$(".health-reason")).toHaveText("All monitors up");
     await expect(doing.$(".beta-badge.amber")).toHaveText("Beta v1.15.0, 9 days ahead of production");
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
-    await expect(doing.$(`a[href="${CL_INBOX}?state=new"]`)).toHaveText("2 new");
-    await expect(doing.$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
     await browser.mockRestoreAll();
   });
 

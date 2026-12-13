@@ -60,8 +60,8 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 A page header with today's date, then:
 
 1. **Four stat tiles:** Needs you (with the split by product), Releases waiting (the oldest), Replies owed (the oldest) and Guardian (failing repositories, "All passing" or "Not connected"). A tile whose number needs action takes the attention edge.
-2. **A Needs you table**, with a short fire rule at its heading: product, what, detail, how long it has waited, and the actions on the row. Rows are most urgent first: failing or degraded health, releases waiting (Review and Approve), failing repositories (Review), and replies owed (Reply). With nothing to do, the table says so.
-3. **A Products table**, in registry order: product, health, each headline usage figure over 30 days with its change and a sparkline, beta, latest release, and inbox counts. A product with parts (the registry's `parts`, such as Deaftly's app and website) is a heading row with its product-wide health, beta and inbox, then a row per part with that part's own health, figures and latest release.
+2. **A Needs you table**, with a short fire rule at its heading: product, what, detail, how long it has waited, and the actions on the row. Rows are most urgent first: failing or degraded health, releases waiting (Review and Approve), then failing repositories (Review). Mail isn't here: it's in each product's inbox counts. With nothing to do, the table says so.
+3. **A Products table**, in registry order: product, health, each headline usage figure over 30 days with its change and a sparkline, beta, latest release, and the inbox by status (new, open, reply owed), each count linking to the inbox filtered to it. A product with parts (the registry's `parts`, such as Deaftly's app and website) is a heading row with its product-wide health, beta and inbox, then a row per part with that part's own health, figures and latest release.
 
 An empty suite still shows the tiles, with "0" or "Not connected".
 
@@ -69,7 +69,7 @@ An empty suite still shows the tiles, with "0" or "Not connected".
 
 `/<route>` is a product's hub: its swatch and name as the page title, its health pill, then tabs for its foundation pages (Overview, Inbox, Releases, Health, Usage), with a product's own pages after them. The current tab is underlined in the product colour. Below 768px the tabs become one menu button naming the current page.
 
-- **Overview** is the product's Needs you table and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge, the latest release and the inbox counts.
+- **Overview** is the product's Needs you table, an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge and the latest release.
 - Every foundation page shows for every product. A page that isn't set up says what it would show and links to the runbook that turns it on.
 - **Health** is a table of the product's monitors with a status dot and word each, then a panel per Worker with its production requests, availability and server-error rate over 30 days and its latest day's p95, each with a 90-day line. **Usage** is a panel per engagement figure with its 30-day number, its change and a 90-day sparkline.
 - **A usage figure leads to its details** wherever it's shown. Web Analytics visits open the site's page in Cloudflare Web Analytics, with bots excluded, in a new tab. Analytics Engine and GitHub download figures open `/<route>/usage/<metric>`: a table per dimension, largest first, over the last 30 days (GitHub's by release, over all time). Engage builds only these, because nothing else shows them in detail.
