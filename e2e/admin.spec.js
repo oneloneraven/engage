@@ -214,7 +214,9 @@ describe("shell", () => {
 
 const stat = label => $(".cs-stats").$(`span=${label}`).parentElement();
 const needsRow = kind => $(`[aria-labelledby="needs-title"] tr[data-kind="${kind}"]`);
-const productRow = slug => $(`[aria-labelledby="products-title"] tr[data-product="${slug}"]`);
+const productRow = slug => $(`[aria-labelledby="products-title"] tr[data-product="${slug}"]:not(.product-part)`);
+const partRow = (slug, part) =>
+  $(`[aria-labelledby="products-title"] tr.product-part[data-product="${slug}"][data-part="${part}"]`);
 
 const PRODUCT_COUNTS = { new: 0, open: 0, replyOwed: 0 };
 const NO_ITEMS = { items: [], next: null };
@@ -262,6 +264,80 @@ describe("home", () => {
     await expect($('[aria-labelledby="needs-title"] tr[data-product="deaftly"]')).not.toBeExisting();
   });
 
+  it("shows a product with parts as a heading with its inbox, then a row per part with that part's own signals", async () => {
+    const figure = (metric, label, value) => ({
+      metric,
+      label,
+      value,
+      series: [],
+      change: null,
+      link: null,
+      breakdown: true,
+    });
+    await mockHome({
+      counts: {
+        new: 1,
+        open: 1,
+        replyOwed: 0,
+        releasesWaiting: 0,
+        byProduct: {
+          deaftly: {
+            name: "Deaftly",
+            route: "deaftly",
+            colour: "ember",
+            new: 1,
+            open: 0,
+            replyOwed: 0,
+            latestRelease: null,
+            signals: {
+              health: { status: "failing", reason: "Deaftly website is down", link: null, checkedAt: null },
+              engagement: [],
+              beta: null,
+              parts: [
+                {
+                  id: "app",
+                  name: "App",
+                  repos: ["oneloneraven/deaftly"],
+                  health: { status: "unmonitored", reason: null, link: null, checkedAt: null },
+                  engagement: [figure("site-downloads", "Downloads from deaftly.com", 86)],
+                  latestRelease: {
+                    id: "rel-app",
+                    ref: "v1.16.4",
+                    sha: "abc",
+                    environment: "release",
+                    at: "2026-12-12T12:00:00.000Z",
+                  },
+                },
+                {
+                  id: "website",
+                  name: "Website",
+                  repos: ["oneloneraven/deaftly-website"],
+                  health: { status: "failing", reason: "Deaftly website is down", link: null, checkedAt: null },
+                  engagement: [],
+                  latestRelease: null,
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+    await browser.url("/");
+    const heading = productRow("deaftly");
+    await expect(heading).toHaveElementClass("product-group");
+    await expect(heading.$(`a[href="/deaftly/inbox?state=new"]`)).toHaveText("1 new");
+    const app = partRow("deaftly", "app");
+    await expect(app.$(".part-cell")).toHaveText(expect.stringContaining("App"));
+    await expect(app.$(".part-cell .visually-hidden")).toHaveText("Deaftly:");
+    await expect(app.$('a[href="/deaftly/usage/site-downloads"] .figure')).toHaveText("86");
+    await expect(app.$('a[href="/deaftly/releases/rel-app"]')).toHaveText("v1.16.4 to release");
+    const website = partRow("deaftly", "website");
+    await expect(website.$(".cs-pill")).toHaveText("Failing");
+    await expect(website.$(".usage-cell")).toHaveText("No usage figures yet.");
+    await expect(app.$(".inbox-cell")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
   it("lists every product with its health, usage, beta, latest release and inbox", async () => {
     await browser.url("/");
     const cl = productRow("cl");
@@ -278,7 +354,7 @@ describe("home", () => {
     const deaftly = productRow("deaftly");
     await expect(deaftly.$(".cs-pill")).toHaveText("Not monitored");
     await expect(deaftly.$("svg.sparkline")).not.toBeExisting();
-    await expect($$('[aria-labelledby="products-title"] tbody tr')).toBeElementsArrayOfSize(5);
+    await expect($$('[aria-labelledby="products-title"] tbody tr:not(.product-part)')).toBeElementsArrayOfSize(5);
   });
 
   it("opens the hubs of the products that take no feedback", async () => {

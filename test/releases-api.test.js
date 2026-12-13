@@ -169,6 +169,33 @@ describe("reading releases", () => {
     expect(byProduct.deaftly.latestRelease).toBeNull();
   });
 
+  test("each part's latest release comes from its own repositories", async () => {
+    /** @param {string} repo @param {string} ref @param {number} runId */
+    const release = async (repo, ref, runId) => {
+      const { id } = await createRelease(makeEnv(), {
+        repo,
+        product: "deaftly",
+        environment: repo === "oneloneraven/deaftly" ? "release" : "production",
+        sha: `sha-${runId}`,
+        ref,
+        runId,
+        callbackUrl: `https://api.github.com/repos/${repo}/actions/runs/${runId}/deployment_protection_rule`,
+        installationId: 7,
+      });
+      await decideRelease(makeEnv(), id, "approved", "owner@example.com", null);
+      return id;
+    };
+    const app = await release("oneloneraven/deaftly", "v1.16.4", 60);
+    const site = await release("oneloneraven/deaftly-website", "v0.13.4", 61);
+    const { byProduct } = await (await call("GET", "/api/counts")).json();
+    const parts = byProduct.deaftly.signals.parts;
+    expect(parts.map((/** @type {any} */ p) => [p.id, p.latestRelease?.id])).toEqual([
+      ["app", app],
+      ["website", site],
+    ]);
+    expect(byProduct.deaftly.latestRelease.id).toBe(site);
+  });
+
   test("a release's detail lists the PRs since the last one out to that environment, and its checks", async () => {
     const earlier = await seed({ sha: "old-sha", runId: 41 });
     await decideRelease(baseEnv, earlier, "approved", "owner@example.test");

@@ -61,7 +61,7 @@ A page header with today's date, then:
 
 1. **Four stat tiles:** Needs you (with the split by product), Releases waiting (the oldest), Replies owed (the oldest) and Guardian (failing repositories, "All passing" or "Not connected"). A tile whose number needs action takes the attention edge.
 2. **A Needs you table**, with a short fire rule at its heading: product, what, detail, how long it has waited, and the actions on the row. Rows are most urgent first: failing or degraded health, releases waiting (Review and Approve), failing repositories (Review), and replies owed (Reply). With nothing to do, the table says so.
-3. **A Products table**, in registry order: product, health, each headline usage figure over 30 days with its change and a sparkline, beta, latest release, and inbox counts.
+3. **A Products table**, in registry order: product, health, each headline usage figure over 30 days with its change and a sparkline, beta, latest release, and inbox counts. A product with parts (the registry's `parts`, such as Deaftly's app and website) is a heading row with its product-wide health, beta and inbox, then a row per part with that part's own health, figures and latest release.
 
 An empty suite still shows the tiles, with "0" or "Not connected".
 

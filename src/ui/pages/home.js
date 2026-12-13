@@ -16,70 +16,117 @@ import { agoText, changeText, formatCount, formatDay, formatToday, splitText, wa
 import { UNHEALTHY, loadHub, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
 
-/** @param {Awaited<ReturnType<typeof loadHub>>["products"][number]} entry */
-function productRow({ slug, product }) {
-  const hub = `/${encodeURIComponent(product.route ?? slug)}`;
-  const inbox = `${hub}/inbox`;
-  const signals = product.signals;
-  const health = signals?.health;
-  const engagement = signals?.engagement ?? [];
-  const latest = product.latestRelease;
-  return h(
-    "tr",
-    { "data-product": slug, "data-colour": product.colour ?? "" },
-    productCell(product.name, hub, product.colour),
-    h(
-      "td",
-      { class: "health-cell" },
-      health ? healthPill(health) : h("span", { class: "muted" }, BLANK),
-      health?.reason &&
-        !UNHEALTHY.includes(health.status) &&
-        h("div", { class: "cell-note cs-truncate", title: health.reason }, health.reason),
-    ),
-    h(
-      "td",
-      { class: "usage-cell" },
-      engagement.length
-        ? engagement.map(metric => {
-            const change = changeText(metric.change);
-            return h(
-              "div",
-              { class: "usage-line", "data-metric": metric.metric },
-              figureLink(
-                hub,
-                metric,
-                h("span", { class: "figure" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
-              ),
-              change && h("span", { class: "change muted" }, ` ${change}`),
-              h("div", { class: "cell-note cs-truncate", title: metric.label }, metric.label),
-            );
-          })
-        : h("span", { class: "muted" }, "No usage figures yet."),
-    ),
-    h(
-      "td",
-      { class: "trend" },
-      engagement.map(metric =>
-        h(
-          "div",
-          { class: "usage-line" },
-          sparkline(
-            metric.series.map(point => point.value),
-            metric.label,
-          ),
+/** @param {import("../api.js").HealthSignal | undefined} health */
+const healthCell = health =>
+  h(
+    "td",
+    { class: "health-cell" },
+    health ? healthPill(health) : h("span", { class: "muted" }, BLANK),
+    health?.reason &&
+      !UNHEALTHY.includes(health.status) &&
+      h("div", { class: "cell-note cs-truncate", title: health.reason }, health.reason),
+  );
+
+/**
+ * @param {string} hub
+ * @param {import("../api.js").EngagementSignal[]} engagement
+ */
+const usageCells = (hub, engagement) => [
+  h(
+    "td",
+    { class: "usage-cell" },
+    engagement.length
+      ? engagement.map(metric => {
+          const change = changeText(metric.change);
+          return h(
+            "div",
+            { class: "usage-line", "data-metric": metric.metric },
+            figureLink(
+              hub,
+              metric,
+              h("span", { class: "figure" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
+            ),
+            change && h("span", { class: "change muted" }, ` ${change}`),
+            h("div", { class: "cell-note cs-truncate", title: metric.label }, metric.label),
+          );
+        })
+      : h("span", { class: "muted" }, "No usage figures yet."),
+  ),
+  h(
+    "td",
+    { class: "trend" },
+    engagement.map(metric =>
+      h(
+        "div",
+        { class: "usage-line" },
+        sparkline(
+          metric.series.map(point => point.value),
+          metric.label,
         ),
       ),
     ),
-    h("td", null, signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK)),
-    h(
-      "td",
-      null,
-      latest
-        ? [latestReleaseLink(hub, latest), h("span", { class: "muted" }, `, ${formatDay(latest.at)}`)]
-        : h("span", { class: "muted" }, BLANK),
-    ),
-    h("td", { class: "inbox-cell" }, inboxLinks(inbox, product)),
+  ),
+];
+
+/**
+ * @param {string} hub
+ * @param {import("../api.js").LatestRelease | null | undefined} latest
+ */
+const releaseCell = (hub, latest) =>
+  h(
+    "td",
+    null,
+    latest
+      ? [latestReleaseLink(hub, latest), h("span", { class: "muted" }, `, ${formatDay(latest.at)}`)]
+      : h("span", { class: "muted" }, BLANK),
   );
+
+/**
+ * A product's rows: one row for a product without parts; otherwise a heading row with its product-wide health, beta and
+ * inbox, then a row per part with that part's own health, usage and latest release.
+ * @param {Awaited<ReturnType<typeof loadHub>>["products"][number]} entry
+ */
+function productRows({ slug, product }) {
+  const hub = `/${encodeURIComponent(product.route ?? slug)}`;
+  const inbox = `${hub}/inbox`;
+  const signals = product.signals;
+  const parts = signals?.parts ?? [];
+  const beta = h("td", null, signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK));
+  if (!parts.length)
+    return h(
+      "tr",
+      { "data-product": slug, "data-colour": product.colour ?? "" },
+      productCell(product.name, hub, product.colour),
+      healthCell(signals?.health),
+      usageCells(hub, signals?.engagement ?? []),
+      beta,
+      releaseCell(hub, product.latestRelease),
+      h("td", { class: "inbox-cell" }, inboxLinks(inbox, product)),
+    );
+  return [
+    h(
+      "tr",
+      { class: "product-group", "data-product": slug, "data-colour": product.colour ?? "" },
+      productCell(product.name, hub, product.colour),
+      healthCell(signals?.health),
+      h("td", { colspan: 2 }),
+      beta,
+      h("td"),
+      h("td", { class: "inbox-cell" }, inboxLinks(inbox, product)),
+    ),
+    ...parts.map(part =>
+      h(
+        "tr",
+        { class: "product-part", "data-product": slug, "data-part": part.id, "data-colour": product.colour ?? "" },
+        h("td", { class: "part-cell" }, h("span", { class: "visually-hidden" }, `${product.name}: `), part.name),
+        healthCell(part.health),
+        usageCells(hub, part.engagement),
+        h("td"),
+        releaseCell(hub, part.latestRelease),
+        h("td"),
+      ),
+    ),
+  ];
 }
 
 /**
@@ -169,11 +216,11 @@ export function homePage(container) {
             "products-title",
             "Products",
             table(
-              ["Product", "Health", "Active users, 30 days", "Trend", "Beta", "Latest release", "Inbox"].map(text => ({
+              ["Product", "Health", "Usage, 30 days", "Trend", "Beta", "Latest release", "Inbox"].map(text => ({
                 text,
               })),
               products.length
-                ? products.map(productRow)
+                ? products.flatMap(product => productRows(product))
                 : emptyRow(7, "No products yet. Add one to the registry and it appears here."),
             ),
           ),
