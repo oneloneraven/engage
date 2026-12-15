@@ -110,6 +110,7 @@ A Waiting table (release, repository, time waiting), then an Earlier table with 
 - **Empty states** are one sentence and the next action, if there is one. They are never styled as errors.
 - **Fire:** the mark, the short rule beside a Needs you heading, and the attention fill on approve actions. Nothing else.
 - **Copy:** second person, plain verbs, sentence case. Errors say what happened and what to do.
+- **Live updates:** every minute while the page is visible, at once when you come back to it, and after a decision made in Engage, the open page checks for changes: the navigation counts, Home, a product's header and Overview, its Inbox list, Releases (the lists, and the open release when it was decided elsewhere), Health and Usage. Only what changed is redrawn. Focus stays on the same control, or the same link in the same panel; a redraw waits while you're typing in a field it would replace, and the open release waits while a note is written or a decision is settling. The open message doesn't refresh, so a reply being written is never disturbed, and nor does a figure's breakdown, which is daily data read from outside Engage on each request. Home and the product header say "Updated" with the time every part of the page last refreshed; views that don't refresh (a breakdown, the junk view, a product's own pages) don't show it.
 - **Motion:** responses to actions only (a short fade when a row leaves a list, the composer expanding). `prefers-reduced-motion` removes it.
 
 ## Building it

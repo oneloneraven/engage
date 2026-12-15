@@ -2103,3 +2103,248 @@ describe("junk", () => {
     }
   });
 });
+
+describe("live updates", () => {
+  beforeEach(async () => {
+    // Chrome never releases a request that was in flight when a mock was set, so start from a page that's done loading.
+    await browser.url("/");
+    await $(".cs-page-header time.updated").waitForExist();
+  });
+
+  const refresh = () => browser.execute(() => document.dispatchEvent(new Event("visibilitychange")));
+  const stamp = () => $(".cs-page-header time.updated");
+  const focusedHref = () => browser.execute(() => document.activeElement?.getAttribute("href") ?? null);
+
+  /** Home with nothing waiting, and the mocks to make a release arrive. */
+  async function quietHub() {
+    const { counts, items, releases } = hubMocks({ releasesWaiting: 0 });
+    const quiet = { ...counts, releasesWaiting: 0 };
+    const countsMock = await browser.mock(api("/api/counts"));
+    await countsMock.respond(quiet);
+    await browser.mock(api("/api/items*")).then(mock => mock.respond(items));
+    const releasesMock = await browser.mock(api("/api/releases*"));
+    await releasesMock.respond({ releases: [] });
+    return {
+      countsMock,
+      async arrive() {
+        const busy = hubMocks();
+        await countsMock.respond(busy.counts);
+        await releasesMock.respond(releases);
+      },
+    };
+  }
+
+  /**
+   * A product's detail for its Health and Usage pages.
+   * @param {string} monitorStatus
+   * @param {number} visits
+   */
+  const productDetail = (monitorStatus, visits) => ({
+    slug: "cl",
+    health: {
+      status: monitorStatus === "up" ? "healthy" : "failing",
+      reason: null,
+      link: null,
+      checkedAt: null,
+      monitors: [{ name: "App", url: "https://uptime.example/monitors/1", status: monitorStatus }],
+    },
+    usage: [
+      {
+        metric: "visits",
+        label: "Visits in the last 30 days",
+        value: visits,
+        series: [
+          { day: "a", value: 1 },
+          { day: "b", value: 2 },
+        ],
+        change: null,
+        link: null,
+        breakdown: false,
+      },
+    ],
+    requests: [],
+    gated: [],
+  });
+
+  it("shows a release that arrives while Home is open, in Needs you and the nav, and says when it updated", async () => {
+    const hub = await quietHub();
+    await browser.url("/");
+    await productRow("cl").waitForExist();
+    await expect(needsRow("release")).not.toBeExisting();
+    await expect(stamp()).toHaveText(expect.stringMatching(/^Updated \d\d:\d\d$/));
+    await hub.arrive();
+    await refresh();
+    await expect(needsRow("release")).toBeExisting();
+    await expect($("nav[aria-label=Main]").$("a*=Climbing Logbook").$(".cs-nav-count")).toHaveText(
+      expect.stringContaining("1"),
+    );
+  });
+
+  it("leaves Home as it is when nothing changed", async () => {
+    const hub = await quietHub();
+    await browser.url("/");
+    await productRow("cl").waitForExist();
+    await browser.execute(() => {
+      /** @type {any} */ (document.querySelector('[aria-labelledby="products-title"]')).kept = true;
+    });
+    const before = hub.countsMock.calls.length;
+    await refresh();
+    await browser.waitUntil(async () => hub.countsMock.calls.length > before);
+    await browser.pause(200);
+    const kept = await browser.execute(
+      () => /** @type {any} */ (document.querySelector('[aria-labelledby="products-title"]'))?.kept === true,
+    );
+    expect(kept).toBe(true);
+  });
+
+  it("keeps focus on the same link when Home redraws", async () => {
+    const hub = await quietHub();
+    await browser.url("/");
+    const href = "/climbing-logbook";
+    await productRow("cl").$(`a[href="${href}"]`).waitForExist();
+    await browser.execute(
+      selector => /** @type {HTMLElement} */ (document.querySelector(selector)).focus(),
+      `[aria-labelledby="products-title"] a[href="${href}"]`,
+    );
+    await hub.arrive();
+    await refresh();
+    await needsRow("release").waitForExist();
+    expect(await focusedHref()).toBe(href);
+    const inProducts = await browser.execute(
+      () => document.activeElement?.closest('[aria-labelledby="products-title"]') !== null,
+    );
+    expect(inProducts).toBe(true);
+  });
+
+  it("keeps the last update time when a refresh fails", async () => {
+    const hub = await quietHub();
+    await browser.url("/");
+    await productRow("cl").waitForExist();
+    const at = await stamp().getAttribute("datetime");
+    await hub.countsMock.respond({ error: "internal" }, { statusCode: 500 });
+    const before = hub.countsMock.calls.length;
+    await refresh();
+    await browser.waitUntil(async () => hub.countsMock.calls.length > before);
+    await browser.pause(200);
+    await expect(stamp()).toHaveAttribute("datetime", at);
+    await expect(productRow("cl")).toBeExisting();
+  });
+
+  it("shows a release that arrives while a product's overview is open", async () => {
+    const release = $('section[aria-labelledby="needs-title"] tr[data-kind="release"]');
+    await browser.url("/climbing-logbook");
+    await expect(stamp()).toBeExisting();
+    const hub = await quietHub();
+    await refresh();
+    await expect(release).not.toBeExisting();
+    await hub.arrive();
+    await refresh();
+    await expect(release).toBeExisting();
+  });
+
+  it("moves a release to Earlier and redraws it when it's decided elsewhere", async () => {
+    const { counts, releases } = hubMocks();
+    const [pending] = releases.releases;
+    await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+    const list = await browser.mock(api("/api/releases?*"));
+    await list.respond({ releases: [{ ...pending, id: SHARED_RELEASE }] });
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock => mock.respond({ gated: [] }));
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    await detail.respond(releaseDetail("pending"));
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    const row = id => $(`[aria-labelledby="${id}"] tr[data-id="${SHARED_RELEASE}"]`);
+    await expect(row("waiting-title")).toBeExisting();
+    await expect(decide()).toBeExisting();
+    await list.respond({ releases: [{ ...pending, id: SHARED_RELEASE, state: "approved" }] });
+    await detail.respond(releaseDetail("approved"));
+    await refresh();
+    await expect(row("earlier-title")).toHaveText(expect.stringContaining("Went out"));
+    await expect(row("waiting-title")).not.toBeExisting();
+    await expect($("main")).toHaveText(expect.stringContaining("This release was approved."));
+    await expect(decide()).not.toBeExisting();
+  });
+
+  it("leaves a release alone while a rejection note is being written", async () => {
+    const { counts, releases } = hubMocks();
+    const [pending] = releases.releases;
+    await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+    await browser
+      .mock(api("/api/releases?*"))
+      .then(mock => mock.respond({ releases: [{ ...pending, id: SHARED_RELEASE }] }));
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock => mock.respond({ gated: [] }));
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    await detail.respond(releaseDetail("pending"));
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    const note = $("#release-note");
+    await note.setValue("Holding this back");
+    await detail.respond(releaseDetail("approved"));
+    const before = detail.calls.length;
+    await refresh();
+    await browser.pause(500);
+    expect(detail.calls.length).toBe(before);
+    await expect(note).toHaveValue("Holding this back");
+  });
+
+  it("keeps focus on the same release's row when another arrives above it", async () => {
+    const { counts, releases } = hubMocks();
+    const [first] = releases.releases;
+    const second = { ...first, id: "r2", ref: "v2.1.0", createdAt: new Date(Date.now() - 60_000).toISOString() };
+    const third = { ...first, id: "r3", ref: "v2.2.0", createdAt: new Date().toISOString() };
+    await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+    const list = await browser.mock(api("/api/releases?*"));
+    await list.respond({ releases: [second, first] });
+    await browser.mock(api("/api/products/climbing-logbook")).then(mock => mock.respond({ gated: [] }));
+    await browser.url("/climbing-logbook/releases");
+    const link = id => `[aria-labelledby="waiting-title"] tr[data-id="${id}"] a`;
+    await $(link("r1")).waitForExist();
+    await browser.execute(
+      selector => /** @type {HTMLElement} */ (document.querySelector(selector)).focus(),
+      link("r1"),
+    );
+    await list.respond({ releases: [third, second, first] });
+    await refresh();
+    await $(link("r3")).waitForExist();
+    const focused = await browser.execute(() => document.activeElement?.closest("tr")?.getAttribute("data-id"));
+    expect(focused).toBe("r1");
+  });
+
+  it("shows a message that arrives while the inbox is open, keeping focus on the same message", async () => {
+    const first = longItem({ id: "first", subject: "First" });
+    const arriving = longItem({ id: "arriving", subject: "Arriving", lastActivityAt: new Date().toISOString() });
+    const { counts } = hubMocks();
+    await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
+    const items = await browser.mock(api("/api/items*"));
+    await items.respond({ items: [first], next: null });
+    await browser.url(CL_INBOX);
+    await row("first").waitForExist();
+    await browser.execute(() => /** @type {HTMLElement} */ (document.querySelector('li[data-id="first"] a')).focus());
+    await items.respond({ items: [arriving, first], next: null });
+    await refresh();
+    await row("arriving").waitForExist();
+    const focused = await browser.execute(() => document.activeElement?.closest("li")?.getAttribute("data-id"));
+    expect(focused).toBe("first");
+  });
+
+  it("doesn't say when a figure's breakdown updated, because it doesn't refresh", async () => {
+    await browser.url("/climbing-logbook/usage");
+    await expect(stamp()).toBeDisplayed();
+    await browser.url("/climbing-logbook/usage/downloads");
+    await expect(stamp()).not.toBeDisplayed();
+  });
+
+  it("updates Health and Usage when their figures change", async () => {
+    const product = await browser.mock(api("/api/products/climbing-logbook"));
+    await product.respond(productDetail("up", 420));
+    await browser.url("/climbing-logbook/health");
+    await expect($('.monitors tr[data-status="up"]')).toBeExisting();
+    await product.respond(productDetail("down", 420));
+    await refresh();
+    await expect($('.monitors tr[data-status="down"]')).toBeExisting();
+    await browser.url("/climbing-logbook/usage");
+    const visits = $('.usage [data-metric="visits"] .cs-stat-value');
+    await expect(visits).toHaveText("420");
+    await product.respond(productDetail("down", 512));
+    await refresh();
+    await expect(visits).toHaveText("512");
+  });
+});

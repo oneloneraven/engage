@@ -1,5 +1,6 @@
 import { getCounts } from "./api.js";
-import { h, icon, replace } from "./dom.js";
+import { h, icon } from "./dom.js";
+import { onRefresh, redraw } from "./live.js";
 import { markSprite } from "./mark.js";
 import { navigate } from "./router.js";
 
@@ -143,16 +144,14 @@ export function renderShell(initial = EMPTY) {
 
   function draw() {
     const route = path.split("/")[1] ?? "";
-    replace(
-      suite,
+    redraw(suite, [
       state.links.guardian &&
         h("a", { class: "cs-suite-link", href: state.links.guardian }, markIcon("g", true), "Guardian"),
       state.links.coraxia &&
         h("a", { class: "cs-suite-link", href: state.links.coraxia }, markIcon("c", true), "Coraxia"),
-    );
+    ]);
     suite.hidden = !state.links.guardian && !state.links.coraxia;
-    replace(
-      nav,
+    redraw(nav, [
       item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
       item(
         "/repositories",
@@ -176,7 +175,7 @@ export function renderShell(initial = EMPTY) {
             ),
           ),
         ),
-    );
+    ]);
   }
 
   draw();
@@ -203,8 +202,8 @@ export function mountShell() {
   const app = /** @type {HTMLElement} */ (document.getElementById("app"));
   const shell = renderShell();
   app.append(h("a", { class: "skip", href: "#main" }, "Skip to content"), markSprite(), shell.root);
-  getCounts()
-    .then(counts => shell.update(stateFrom(counts)))
-    .catch(() => {});
+  const load = () => getCounts().then(counts => shell.update(stateFrom(counts)));
+  load().catch(() => {});
+  onRefresh(load);
   return { main: shell.main, highlight: shell.highlight };
 }

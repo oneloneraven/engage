@@ -1,16 +1,17 @@
 import { getBreakdown, getProduct } from "../api.js";
 import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
+import { onRefresh, redraw, updatedStamp } from "../live.js";
 import { changeText, formatCount, formatDay, formatTime, monitorTone, monitorWord } from "../format.js";
 import { sparkline } from "../sparkline.js";
 
 /**
  * @typedef {{ slug: string, name: string, route: string }} PageProduct
- * @typedef {(body: HTMLElement, detail: import("../api.js").ProductDetail) => void} Draw
+ * @typedef {(detail: import("../api.js").ProductDetail) => (import("../dom.js").Child | import("../dom.js").Child[])[]} Draw
  */
 
 /**
- * A hub page drawn from the product's detail, fetched once.
+ * A hub page drawn from the product's detail, which a refresh redraws when it changed.
  * @param {HTMLElement} container
  * @param {PageProduct} product
  * @param {string} title
@@ -22,17 +23,19 @@ function detailPage(container, product, title, draw) {
   const body = h("div", { class: "signal-page" }, loading());
   container.append(body);
   let alive = true;
-  getProduct(product.route)
-    .then(detail => {
-      if (alive) draw(body, detail);
-    })
-    .catch(error => {
-      if (alive) replace(body, failure(error.message));
-    });
+  const load = async () => {
+    const detail = await getProduct(product.route);
+    if (alive) redraw(body, draw(detail));
+  };
+  load().catch(error => {
+    if (alive) replace(body, failure(error.message));
+  });
+  const stop = onRefresh(load);
   return {
     update() {},
     destroy() {
       alive = false;
+      stop();
     },
   };
 }
@@ -43,21 +46,18 @@ function detailPage(container, product, title, draw) {
  * @param {{ product: PageProduct }} options
  */
 export const healthPage = (container, { product }) =>
-  detailPage(container, product, "Health", (body, { health, requests }) => {
+  detailPage(container, product, "Health", ({ health, requests }) => {
     if (health.monitors.length === 0 && requests.length === 0) {
-      replace(
-        body,
+      return [
         setupState(
           `Each of ${product.name}'s monitors with its status, and why it's not healthy when it isn't.`,
           "No monitors yet.",
           "health",
           "health-and-engagement.md#1-health-from-better-stack",
         ),
-      );
-      return;
+      ];
     }
-    replace(
-      body,
+    return [
       (health.reason || health.checkedAt) &&
         panel(
           "status-title",
@@ -108,7 +108,7 @@ export const healthPage = (container, { product }) =>
           ),
         ),
       requests.map(requestsPanel),
-    );
+    ];
   });
 
 const PERCENT = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 2 });
@@ -255,8 +255,28 @@ export function usagePage(container, context, { product }) {
   let metric = context.params[0] || null;
   let drawn = 0;
 
+  /** @param {import("../api.js").EngagementSignal[]} usage */
+  const figures = usage =>
+    usage.length === 0
+      ? [
+          setupState(
+            `How many people use ${product.name}, each figure with its last 90 days.`,
+            "No usage source yet.",
+            "engagement",
+            "health-and-engagement.md",
+          ),
+        ]
+      : [
+          h(
+            "div",
+            { class: "cs-stats usage" },
+            usage.map(metric => usageCard(hub, metric)),
+          ),
+        ];
+
   function draw() {
     const mine = ++drawn;
+    updatedStamp().hidden = metric !== null;
     replace(body, loading());
     if (metric) {
       document.title = `Usage – ${product.name} – Engage`;
@@ -274,33 +294,19 @@ export function usagePage(container, context, { product }) {
     document.title = `Usage – ${product.name} – Engage`;
     getProduct(product.route)
       .then(({ usage }) => {
-        if (mine !== drawn) return;
-        if (usage.length === 0) {
-          replace(
-            body,
-            setupState(
-              `How many people use ${product.name}, each figure with its last 90 days.`,
-              "No usage source yet.",
-              "engagement",
-              "health-and-engagement.md",
-            ),
-          );
-          return;
-        }
-        replace(
-          body,
-          h(
-            "div",
-            { class: "cs-stats usage" },
-            usage.map(metric => usageCard(hub, metric)),
-          ),
-        );
+        if (mine === drawn) replace(body, ...figures(usage));
       })
       .catch(error => {
         if (mine === drawn) replace(body, failure(error.message));
       });
   }
   draw();
+  const stop = onRefresh(async () => {
+    if (metric) return;
+    const mine = drawn;
+    const { usage } = await getProduct(product.route);
+    if (mine === drawn) redraw(body, figures(usage));
+  });
 
   return {
     update(next) {
@@ -311,6 +317,7 @@ export function usagePage(container, context, { product }) {
     },
     destroy() {
       drawn++;
+      stop();
     },
   };
 }

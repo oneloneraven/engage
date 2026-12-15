@@ -2,6 +2,7 @@ import { decideRelease, getProduct, getRelease, listReleases } from "../api.js";
 import { emptyRow, fact, panel, pill, table } from "../components.js";
 import { emptyState, failure, guarded, h, link, loading, replace, setupState } from "../dom.js";
 import { formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
+import { onRefresh, redraw, refreshNow } from "../live.js";
 
 const NOTE_MAX = 1000;
 const RETURN_MS = 30 * 60_000;
@@ -52,6 +53,8 @@ export function releasesPage(container, context, { product, base }) {
   document.title = `Releases – ${product.name} – Engage`;
   let releaseId = context.params[0] || null;
   let alive = true;
+  /** @type {string | null} the state of the release drawn beside the list, once it's drawn */
+  let drawnState = null;
   const lists = h("div", { class: "release-lists" });
   const listStatus = h("div", { class: "status" }, loading());
   const detail = h("div", { class: "release-detail" });
@@ -85,57 +88,62 @@ export function releasesPage(container, context, { product, base }) {
         : h("td", { class: "cs-num muted" }, waitedFor(release.createdAt)),
     );
 
-  async function loadList() {
+  /**
+   * Draws the lists. A refresh that can't load them throws and leaves them as they were.
+   * @param {boolean} [live]
+   */
+  async function loadList(live = false) {
+    /** @type {[{ releases: import("../api.js").Release[] }, { gated: unknown[] }]} */
+    let loaded;
     try {
-      const [{ releases }, { gated }] = await Promise.all([
-        listReleases({ product: product.slug }),
-        getProduct(product.route),
+      loaded = await Promise.all([listReleases({ product: product.slug }), getProduct(product.route)]);
+    } catch (error) {
+      if (live) throw error;
+      if (alive) replace(listStatus, failure(/** @type {Error} */ (error).message));
+      return;
+    }
+    if (!alive) return;
+    const [{ releases }, { gated }] = loaded;
+    const waiting = releases.filter(release => release.state === "pending");
+    const earlier = releases.filter(release => release.state !== "pending");
+    if (gated.length === 0 && releases.length === 0) {
+      redraw(listStatus, [
+        setupState(
+          `Releases waiting for your approval before they go out, and the ones you've decided, for ${product.name}'s repositories.`,
+          "No repositories are gated yet.",
+          "the release gate",
+          "release-gate.md",
+        ),
       ]);
-      if (!alive) return;
-      const waiting = releases.filter(release => release.state === "pending");
-      const earlier = releases.filter(release => release.state !== "pending");
-      if (gated.length === 0 && releases.length === 0) {
-        replace(
-          listStatus,
-          setupState(
-            `Releases waiting for your approval before they go out, and the ones you've decided, for ${product.name}'s repositories.`,
-            "No repositories are gated yet.",
-            "the release gate",
-            "release-gate.md",
-          ),
-        );
-        replace(lists);
-        if (releaseId === null) replace(detail);
-        return;
-      }
-      replace(listStatus);
-      replace(
-        lists,
+      redraw(lists, []);
+      if (releaseId === null) replace(detail);
+      return;
+    }
+    redraw(listStatus, []);
+    redraw(lists, [
+      panel(
+        "waiting-title",
+        "Waiting",
+        table(
+          [{ text: "Release" }, { text: "Repository" }, { text: "Waiting", class: "cs-num" }],
+          waiting.length ? waiting.map(release => row(release, false)) : emptyRow(3, "Nothing is waiting to go out."),
+        ),
+      ),
+      earlier.length > 0 &&
         panel(
-          "waiting-title",
-          "Waiting",
+          "earlier-title",
+          "Earlier",
           table(
-            [{ text: "Release" }, { text: "Repository" }, { text: "Waiting", class: "cs-num" }],
-            waiting.length ? waiting.map(release => row(release, false)) : emptyRow(3, "Nothing is waiting to go out."),
+            [{ text: "Release" }, { text: "Repository" }, { text: "State" }, { text: "Date", class: "cs-num" }],
+            earlier.map(release => row(release, true)),
           ),
         ),
-        earlier.length > 0 &&
-          panel(
-            "earlier-title",
-            "Earlier",
-            table(
-              [{ text: "Release" }, { text: "Repository" }, { text: "State" }, { text: "Date", class: "cs-num" }],
-              earlier.map(release => row(release, true)),
-            ),
-          ),
-      );
-    } catch (error) {
-      if (alive) replace(listStatus, failure(/** @type {Error} */ (error).message));
-    }
+    ]);
   }
 
   /** @param {boolean} [finish] whether a waiting release asks Engage to finish its approval, which only a fresh draw does */
   async function drawDetail(finish = true) {
+    drawnState = null;
     root.classList.toggle("has-item", releaseId !== null);
     if (releaseId === null) {
       replace(detail, emptyState("Pick a release from the list to review it."));
@@ -144,86 +152,110 @@ export function releasesPage(container, context, { product, base }) {
     const id = releaseId;
     replace(detail, loading("Loading the release…"));
     try {
-      const { release, approveUrl, pulls, checks, redeploy, reason } = await getRelease(id);
+      const response = await getRelease(id);
       if (!alive || id !== releaseId) return;
-      if (release.product !== product.slug) {
-        replace(detail, failure(`That release isn't one of ${product.name}'s.`));
-        return;
-      }
-      const [checksTone, checksWord] = CHECKS[checks.conclusion];
-      const facts = panel(
-        "release-title",
-        releaseTitle(release),
-        h(
-          "dl",
-          { class: "cs-kv" },
-          fact("Repository", release.repo),
-          fact("Commit", release.sha.slice(0, 7)),
-          redeploy && fact("Redeploy", `This commit is already released to ${release.environment}.`),
-          reason && fact("Reason", reason),
-          fact(
-            "Checks",
-            pill(checksTone, checksWord),
-            checks.url && [
-              " ",
-              h(
-                "a",
-                { href: checks.url, rel: "noopener noreferrer", target: "_blank" },
-                checks.conclusion === "failure" ? "Open the failed check on GitHub" : "Open the run on GitHub",
-              ),
-            ],
-          ),
-          fact("Asked", h("time", { datetime: release.createdAt }, formatTime(release.createdAt))),
-        ),
-        { scroll: false, focusable: true },
-      );
-      const heading = /** @type {HTMLElement} */ (facts.querySelector("h2"));
-      const status = h("div", { class: "status" });
-      const checking = finish && release.state === "pending" && Boolean(approveUrl);
-      if (release.state !== "pending") forgetApproving(release.id);
-      const decision = release.state === "pending" ? decisionPanel(release, approveUrl, status, checking) : null;
-      replace(
-        detail,
-        h("p", { class: "back" }, link(base, "Back to releases")),
-        facts,
-        panel(
-          "pulls-title",
-          "What's going out",
-          table(
-            [{ text: "Pull request" }, { text: "Title" }],
-            pulls.length === 0
-              ? emptyRow(
-                  2,
-                  redeploy
-                    ? `No changes from this repository: this rebuilds ${release.ref ?? release.sha.slice(0, 7)}.`
-                    : "No pull requests found since the last release to this environment.",
-                )
-              : pulls.map(pull =>
-                  h(
-                    "tr",
-                    null,
-                    h(
-                      "td",
-                      null,
-                      h("a", { href: pull.url, rel: "noopener noreferrer", target: "_blank" }, `#${pull.number}`),
-                    ),
-                    h("td", { class: "wrap" }, pull.title),
-                  ),
-                ),
-          ),
-        ),
-        decision
-          ? decision.panel
-          : panel("outcome-title", "Outcome", h("p", { class: "panel-body" }, `This release was ${release.state}.`), {
-              scroll: false,
-            }),
-        status,
-      );
-      heading.focus();
-      if (checking && decision) finishApproval(release.id, status, false, decision.reveal);
+      showDetail(response, finish, true);
     } catch (error) {
       if (alive && id === releaseId) replace(detail, failure(/** @type {Error} */ (error).message));
     }
+  }
+
+  /**
+   * @param {Awaited<ReturnType<typeof getRelease>>} response
+   * @param {boolean} finish whether a waiting release asks Engage to finish its approval
+   * @param {boolean} focus whether the release's heading takes focus
+   */
+  function showDetail({ release, approveUrl, pulls, checks, redeploy, reason }, finish, focus) {
+    if (release.product !== product.slug) {
+      replace(detail, failure(`That release isn't one of ${product.name}'s.`));
+      return;
+    }
+    const [checksTone, checksWord] = CHECKS[checks.conclusion];
+    const facts = panel(
+      "release-title",
+      releaseTitle(release),
+      h(
+        "dl",
+        { class: "cs-kv" },
+        fact("Repository", release.repo),
+        fact("Commit", release.sha.slice(0, 7)),
+        redeploy && fact("Redeploy", `This commit is already released to ${release.environment}.`),
+        reason && fact("Reason", reason),
+        fact(
+          "Checks",
+          pill(checksTone, checksWord),
+          checks.url && [
+            " ",
+            h(
+              "a",
+              { href: checks.url, rel: "noopener noreferrer", target: "_blank" },
+              checks.conclusion === "failure" ? "Open the failed check on GitHub" : "Open the run on GitHub",
+            ),
+          ],
+        ),
+        fact("Asked", h("time", { datetime: release.createdAt }, formatTime(release.createdAt))),
+      ),
+      { scroll: false, focusable: true },
+    );
+    const heading = /** @type {HTMLElement} */ (facts.querySelector("h2"));
+    const status = h("div", { class: "status" });
+    const checking = finish && release.state === "pending" && Boolean(approveUrl);
+    if (release.state !== "pending") forgetApproving(release.id);
+    const decision = release.state === "pending" ? decisionPanel(release, approveUrl, status, checking) : null;
+    replace(
+      detail,
+      h("p", { class: "back" }, link(base, "Back to releases")),
+      facts,
+      panel(
+        "pulls-title",
+        "What's going out",
+        table(
+          [{ text: "Pull request" }, { text: "Title" }],
+          pulls.length === 0
+            ? emptyRow(
+                2,
+                redeploy
+                  ? `No changes from this repository: this rebuilds ${release.ref ?? release.sha.slice(0, 7)}.`
+                  : "No pull requests found since the last release to this environment.",
+              )
+            : pulls.map(pull =>
+                h(
+                  "tr",
+                  null,
+                  h(
+                    "td",
+                    null,
+                    h("a", { href: pull.url, rel: "noopener noreferrer", target: "_blank" }, `#${pull.number}`),
+                  ),
+                  h("td", { class: "wrap" }, pull.title),
+                ),
+              ),
+        ),
+      ),
+      decision
+        ? decision.panel
+        : panel("outcome-title", "Outcome", h("p", { class: "panel-body" }, `This release was ${release.state}.`), {
+            scroll: false,
+          }),
+      status,
+    );
+    drawnState = release.state;
+    if (focus) heading.focus();
+    if (checking && decision) finishApproval(release.id, status, false, decision.reveal);
+  }
+
+  /** Whether the open release is mid-decision: a note being written, a rejection being confirmed, or an approval settling. */
+  const deciding = () =>
+    Boolean(detail.querySelector(".confirm, [role=status]")) ||
+    Boolean(/** @type {HTMLTextAreaElement | null} */ (detail.querySelector("textarea"))?.value.trim());
+
+  /** Redraws the open release when it was decided somewhere else, unless it's mid-decision here. */
+  async function refreshOpen() {
+    const id = releaseId;
+    if (id === null || drawnState === null || deciding()) return;
+    const response = await getRelease(id);
+    if (!alive || id !== releaseId || drawnState === null || deciding()) return;
+    if (response.release.state !== drawnState) showDetail(response, false, detail.contains(document.activeElement));
   }
 
   /**
@@ -243,6 +275,7 @@ export function releasesPage(container, context, { product, base }) {
       forgetApproving(releaseId);
       replace(status);
       await Promise.all([loadList(), drawDetail(false)]);
+      refreshNow();
     } catch (error) {
       if (!alive || releaseId !== releaseIdNow()) return;
       const { code, message } = /** @type {Error & { code?: string }} */ (error);
@@ -250,6 +283,7 @@ export function releasesPage(container, context, { product, base }) {
         forgetApproving(releaseId);
         replace(status);
         await Promise.all([loadList(), drawDetail(false)]);
+        refreshNow();
         return;
       }
       const again = guarded(h("button", { type: "button", class: "cs-button" }, "Check again"), () =>
@@ -302,6 +336,7 @@ export function releasesPage(container, context, { product, base }) {
       try {
         await decideRelease(release.id, "reject", note.value.trim());
         await Promise.all([loadList(), drawDetail()]);
+        refreshNow();
       } catch (error) {
         replace(status, failure(/** @type {Error} */ (error).message));
       }
@@ -358,6 +393,7 @@ export function releasesPage(container, context, { product, base }) {
 
   loadList();
   drawDetail();
+  const stop = onRefresh(() => Promise.all([loadList(true), refreshOpen()]));
 
   return {
     update(next) {
@@ -373,6 +409,7 @@ export function releasesPage(container, context, { product, base }) {
     },
     destroy() {
       alive = false;
+      stop();
     },
   };
 }

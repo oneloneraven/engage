@@ -12,6 +12,7 @@ import {
   table,
 } from "../components.js";
 import { failure, h, loading, replace } from "../dom.js";
+import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { agoText, changeText, formatCount, formatDay, formatToday, splitText, waitedFor } from "../format.js";
 import { UNHEALTHY, loadHub, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
@@ -184,57 +185,67 @@ export function homePage(container) {
   container.append(root);
   let alive = true;
 
-  const header = () =>
-    h(
-      "div",
-      { class: "cs-page-header" },
-      h("h1", { class: "cs-title" }, "Home"),
-      h("span", { class: "cs-context" }, formatToday(new Date())),
-    );
+  const today = h("span", { class: "cs-context" }, formatToday(new Date()));
+  const header = h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Home"), today);
+  const body = h("div", { class: "home-body" });
+  let shown = false;
 
-  const draw = () =>
-    loadHub()
-      .then(({ counts, products }) => {
-        if (!alive) return;
-        const unowned = counts.noProductRepositoriesFailing ?? [];
-        const total = products.reduce((sum, { count }) => sum + count, 0) + unowned.length;
-        const needs = needRows(products, unowned);
-        replace(
-          root,
-          header(),
-          statTiles(counts, products, unowned, total),
-          panel(
-            "needs-title",
-            "Needs you",
-            needsTable(needs, {
-              product: true,
-              empty: "Nothing needs you. New feedback lands here and pings Discord.",
-            }),
-            { meta: "Most urgent first", rule: true },
-          ),
-          panel(
-            "products-title",
-            "Products",
-            table(
-              ["Product", "Health", "Usage, 30 days", "Trend", "Beta", "Latest release", "Inbox"].map(text => ({
-                text,
-              })),
-              products.length
-                ? products.flatMap(product => productRows(product))
-                : emptyRow(7, "No products yet. Add one to the registry and it appears here."),
-            ),
-          ),
-        );
-      })
-      .catch(error => {
-        if (alive) replace(root, header(), failure(error.message));
-      });
-  draw();
+  /** @param {Awaited<ReturnType<typeof loadHub>>} hub */
+  function content({ counts, products }) {
+    const unowned = counts.noProductRepositoriesFailing ?? [];
+    const total = products.reduce((sum, { count }) => sum + count, 0) + unowned.length;
+    const needs = needRows(products, unowned);
+    return [
+      statTiles(counts, products, unowned, total),
+      panel(
+        "needs-title",
+        "Needs you",
+        needsTable(needs, {
+          product: true,
+          empty: "Nothing needs you. New feedback lands here and pings Discord.",
+        }),
+        { meta: "Most urgent first", rule: true },
+      ),
+      panel(
+        "products-title",
+        "Products",
+        table(
+          ["Product", "Health", "Usage, 30 days", "Trend", "Beta", "Latest release", "Inbox"].map(text => ({
+            text,
+          })),
+          products.length
+            ? products.flatMap(product => productRows(product))
+            : emptyRow(7, "No products yet. Add one to the registry and it appears here."),
+        ),
+      ),
+    ];
+  }
+
+  async function load() {
+    const hub = await loadHub();
+    if (!alive) return;
+    today.textContent = formatToday(new Date());
+    redraw(body, content(hub));
+    if (!shown) {
+      shown = true;
+      markUpdated();
+      const stamp = updatedStamp();
+      stamp.hidden = false;
+      header.append(stamp);
+      replace(root, header, body);
+    }
+  }
+
+  load().catch(error => {
+    if (alive) replace(root, header, failure(error.message));
+  });
+  const stop = onRefresh(load);
 
   return {
     update() {},
     destroy() {
       alive = false;
+      stop();
     },
   };
 }

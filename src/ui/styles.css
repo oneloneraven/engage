@@ -1087,3 +1087,12 @@ button:disabled {
 .inbox-card .inbox-count {
   font-size: 22px;
 }
+
+.cs-page-header .updated {
+  margin-inline-start: auto;
+  font-size: var(--text-small);
+}
+
+.hub-health {
+  display: contents;
+}
