@@ -55,8 +55,19 @@ async function request(method, path, body) {
 
 const item = (/** @type {string} */ id) => `/api/items/${encodeURIComponent(id)}`;
 
-/** @returns {Promise<Counts>} */
-export const getCounts = () => request("GET", "/api/counts");
+/** @type {Promise<Counts> | null} */
+let countsInFlight = null;
+
+/**
+ * Callers asking while a request is in flight share it, so the navigation and the page refreshing together fetch once.
+ * @returns {Promise<Counts>}
+ */
+export function getCounts() {
+  countsInFlight ??= request("GET", "/api/counts").finally(() => {
+    countsInFlight = null;
+  });
+  return countsInFlight;
+}
 
 /**
  * @param {Record<string, string | undefined>} filters

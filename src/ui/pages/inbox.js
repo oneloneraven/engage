@@ -1,6 +1,7 @@
 import { listItems } from "../api.js";
 import { emptyState, failure, guarded, h, icon, prefersReducedMotion, replace } from "../dom.js";
 import { formatDay, itemTitle, kindLabel } from "../format.js";
+import { onRefresh } from "../live.js";
 import { navigate } from "../router.js";
 import { mountItem } from "./item.js";
 
@@ -87,6 +88,7 @@ export function inboxPage(container, context, { product, base }) {
   let cursor = null;
   let alive = true;
   let loadCount = 0;
+  let shown = "";
   /** @type {Map<string, HTMLElement>} */
   const rows = new Map();
   /** @type {{ destroy: () => void } | null} */
@@ -208,29 +210,44 @@ export function inboxPage(container, context, { product, base }) {
     return { collected, next };
   }
 
+  /** @param {Awaited<ReturnType<typeof fetchRows>>} result */
+  function show(result) {
+    shown = JSON.stringify(result);
+    cursor = result.next;
+    reconcile(result.collected);
+    more.hidden = cursor === null;
+    replace(
+      listStatus,
+      result.collected.length === 0 &&
+        emptyState(
+          filters.state || filters.q || filters.kind
+            ? "Nothing matches those filters."
+            : "Nothing in the inbox. New feedback lands here and pings Discord.",
+        ),
+    );
+  }
+
   async function load() {
     const ticket = ++loadCount;
     listStatus.replaceChildren();
     try {
-      const target = Math.max(TARGET_ROWS, rows.size);
-      const result = await fetchRows(target, null);
+      const result = await fetchRows(Math.max(TARGET_ROWS, rows.size), null);
       if (!alive || ticket !== loadCount) return;
-      cursor = result.next;
-      reconcile(result.collected);
-      more.hidden = cursor === null;
-      if (result.collected.length === 0) {
-        replace(
-          listStatus,
-          emptyState(
-            filters.state || filters.q || filters.kind
-              ? "Nothing matches those filters."
-              : "Nothing in the inbox. New feedback lands here and pings Discord.",
-          ),
-        );
-      }
+      show(result);
     } catch (error) {
       if (alive && ticket === loadCount) replace(listStatus, failure(/** @type {Error} */ (error).message));
     }
+  }
+
+  /** Brings the list up to date when it changed, keeping focus on the same message. A load started meanwhile wins. */
+  async function refresh() {
+    const ticket = loadCount;
+    const result = await fetchRows(Math.max(TARGET_ROWS, rows.size), null);
+    if (!alive || ticket !== loadCount || JSON.stringify(result) === shown) return;
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && list.contains(active) ? active.closest("li")?.dataset.id : null;
+    show(result);
+    if (focused) rows.get(focused)?.querySelector("a")?.focus({ preventScroll: true });
   }
 
   guarded(more, async () => {
@@ -241,6 +258,7 @@ export function inboxPage(container, context, { product, base }) {
       if (!alive || ticket !== loadCount) return;
       cursor = result.next;
       for (const item of result.collected) {
+        if (rows.has(item.id)) continue;
         const fresh = rowFor(item);
         rows.set(item.id, fresh);
         list.append(fresh);
@@ -388,6 +406,7 @@ export function inboxPage(container, context, { product, base }) {
 
   drawItem();
   load();
+  const stop = onRefresh(refresh);
   if (context.query.has("search")) search.focus();
 
   return {
@@ -413,6 +432,7 @@ export function inboxPage(container, context, { product, base }) {
     },
     destroy() {
       alive = false;
+      stop();
       clearTimeout(searchTimer);
       itemPane?.destroy();
     },
