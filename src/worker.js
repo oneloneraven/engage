@@ -1,5 +1,6 @@
 import { adminRouteTemplate, routeAdmin } from "./admin/router.js";
 import { refreshGuardian } from "./guardian/snapshot.js";
+import { reconcileReleases } from "./releases/reconcile.js";
 import { handleGithubWebhook } from "./github/webhook.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity } from "./lib/access.js";
@@ -64,7 +65,7 @@ import { refreshVersions } from "./signals/versions.js";
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
   "17 3 * * *": [runRetention, snapshotMetrics, snapshotRequests],
-  "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian],
+  "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian, reconcileReleases],
 };
 
 const FEED_PATH = /^\/v1\/testimonials\/([^/]+)$/;
