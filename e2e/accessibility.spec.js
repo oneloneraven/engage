@@ -79,6 +79,14 @@ for (const colorScheme of ["light", "dark"])
           await browser.mockRestoreAll();
         });
 
+      it("the confirmation to release a beta to everyone has no WCAG 2.2 AA violations", async () => {
+        await browser.url("/");
+        await $('tr[data-part="app"]').$("button=Release to everyone").click();
+        await $("dialog.promote-dialog").waitForDisplayed();
+        expect(await violations()).toEqual([]);
+        await browser.keys("Escape");
+      });
+
       it("Home with every kind of row waiting has no WCAG 2.2 AA violations", async () => {
         const now = Date.now();
         const signals = {

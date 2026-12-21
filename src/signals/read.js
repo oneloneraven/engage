@@ -1,4 +1,5 @@
 import { judgeStates } from "./health.js";
+import { arrayIn, partsOf } from "./parts.js";
 import { requestSourcesOf } from "./requests.js";
 
 const DAY_MS = 86_400_000;
@@ -20,7 +21,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ value: number | null, series: Point[], change: number | null }} Figure
  * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
  * @typedef {{ version: string, production: string, since: string, amber: boolean }} BetaSignal
- * @typedef {{ id: string, name: string, repos: string[], health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
+ * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, promoteRepo: string | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts: PartSignal[] }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
@@ -180,14 +181,16 @@ function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
 export async function readSignals(env, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - 2 * WINDOW_DAYS * DAY_MS);
-  const [products, health, snapshots, versions] = await Promise.all([
+  const [products, health, snapshots, versions, gated] = await Promise.all([
     env.DB.prepare("SELECT slug, engagement, parts, beta_amber_days FROM products ORDER BY slug").all(),
     env.DB.prepare("SELECT product, status, reason, link, monitors, checked_at FROM health_state").all(),
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
       .bind(since, dayOf(yesterday))
       .all(),
-    env.DB.prepare("SELECT product, environment, version, first_seen FROM deployed_versions").all(),
+    env.DB.prepare("SELECT product, part, environment, version, first_seen FROM deployed_versions").all(),
+    env.DB.prepare("SELECT repo FROM release_repos").all(),
   ]);
+  const gatedRepos = new Set(gated.results.map(row => String(row.repo).toLowerCase()));
 
   /** @type {Record<string, Signals>} */
   const signals = {};
@@ -206,6 +209,20 @@ export async function readSignals(env, now) {
     const fresh = healthRow !== undefined && now.getTime() - Date.parse(String(healthRow.checked_at)) <= STALE_MS;
     /** @type {MonitorState[]} */
     const states = healthRow ? arrayIn(healthRow.monitors) : [];
+    const betaOf = (/** @type {string} */ partId) => {
+      const found = (/** @type {string} */ environment) =>
+        versions.results.find(v => v.product === slug && v.part === partId && v.environment === environment);
+      const production = found("production");
+      const beta = found("beta");
+      return production && beta && production.version !== beta.version
+        ? {
+            version: String(beta.version),
+            production: String(production.version),
+            since: String(beta.first_seen),
+            amber: now.getTime() - Date.parse(String(beta.first_seen)) > Number(row.beta_amber_days) * DAY_MS,
+          }
+        : null;
+    };
     const parts = partsOf(row.parts).map(part => {
       const mine = states.filter(state => part.monitors.includes(state.name));
       const judged = judgeStates(mine);
@@ -213,6 +230,8 @@ export async function readSignals(env, now) {
         id: part.id,
         name: part.name,
         repos: part.repos,
+        beta: part.versions ? betaOf(part.id) : null,
+        promoteRepo: part.versions && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions.repo : null,
         health: !part.monitors.length
           ? { status: "unmonitored", reason: null, link: null, checkedAt: productHealth.checkedAt }
           : fresh
@@ -221,54 +240,10 @@ export async function readSignals(env, now) {
         engagement: headlinesOf(entries.filter(entry => part.metrics.includes(entry.metric))).map(figureOf),
       };
     });
-    const production = versions.results.find(v => v.product === slug && v.environment === "production");
-    const beta = versions.results.find(v => v.product === slug && v.environment === "beta");
-    const ahead =
-      production && beta && production.version !== beta.version
-        ? {
-            version: String(beta.version),
-            production: String(production.version),
-            since: String(beta.first_seen),
-            amber: now.getTime() - Date.parse(String(beta.first_seen)) > Number(row.beta_amber_days) * DAY_MS,
-          }
-        : null;
+    const ahead = betaOf("");
     signals[slug] = { health: productHealth, engagement, beta: ahead, parts };
   }
   return signals;
-}
-
-const PART = /^[a-z0-9-]{1,40}$/;
-
-/**
- * A product's parts (app, website and so on), each naming the monitors, usage figures and repositories that are its own.
- * @param {unknown} raw
- * @returns {{ id: string, name: string, monitors: string[], metrics: string[], repos: string[] }[]}
- */
-function partsOf(raw) {
-  const strings = (/** @type {unknown} */ list) => (Array.isArray(list) ? list.filter(v => typeof v === "string") : []);
-  return arrayIn(raw)
-    .filter(part => typeof part?.id === "string" && PART.test(part.id) && typeof part.name === "string")
-    .map(part => ({
-      id: part.id,
-      name: part.name,
-      monitors: strings(part.monitors),
-      metrics: strings(part.metrics),
-      repos: strings(part.repos),
-    }));
-}
-
-/**
- * @param {unknown} raw JSON text
- * @param {(parsed: any) => unknown} pick
- * @returns {any[]} the picked array, or empty when the text or the pick isn't one
- */
-function arrayIn(raw, pick = parsed => parsed) {
-  try {
-    const value = pick(JSON.parse(String(raw)));
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
 }
 
 /**

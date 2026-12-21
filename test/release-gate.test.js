@@ -39,7 +39,7 @@ const appEnv = () => ({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem
 
 /**
  * Stubs GitHub (the App's tokens and the run) and Discord. `run` is the run's JSON, or a status for a failure.
- * @param {{ run: { run_attempt: number } | number }} options
+ * @param {{ run: Record<string, unknown> | number }} options
  */
 function stubRun({ run }) {
   /** @type {string[]} */
@@ -79,7 +79,7 @@ async function deliver(body, { signed = true, env: extra = {} } = {}) {
 const releases = async () =>
   (
     await env.DB.prepare(
-      "SELECT id, repo, product, environment, sha, ref, run_id, run_attempt, installation_id, state FROM releases",
+      "SELECT id, repo, product, environment, sha, ref, run_id, run_attempt, promote_tag, installation_id, state FROM releases",
     ).all()
   ).results;
 
@@ -212,4 +212,34 @@ test("a run that reports no usable attempt is recorded with none", async () => {
   stubRun({ run: /** @type {any} */ ({ run_attempt: "two" }) });
   await deliver(payload(), { env: appEnv() });
   expect((await releases())[0].run_attempt).toBeNull();
+});
+
+const PROMOTE_RUN = {
+  run_attempt: 1,
+  event: "workflow_dispatch",
+  path: ".github/workflows/promote.yml",
+  display_title: "Promote v1.2.3",
+  head_branch: "v1.2.3",
+};
+
+test("a Promote run's request records the tag it promotes", async () => {
+  stubRun({ run: PROMOTE_RUN });
+  await deliver(payload(), { env: appEnv() });
+  expect((await releases())[0]).toMatchObject({ run_attempt: 1, promote_tag: "v1.2.3" });
+});
+
+test("a run that isn't exactly a Promote of its own tag records no tag", async () => {
+  stubRun({ run: { ...PROMOTE_RUN, head_branch: "main" } });
+  await deliver(payload(), { env: appEnv() });
+  expect((await releases())[0]).toMatchObject({ run_attempt: 1, promote_tag: null });
+});
+
+test("a redelivery while GitHub is down doesn't erase the promote tag", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  stubRun({ run: PROMOTE_RUN });
+  await deliver(payload(), { env: appEnv() });
+  clearInstallationTokens();
+  stubRun({ run: 503 });
+  await deliver(payload(), { env: appEnv() });
+  expect((await releases())[0].promote_tag).toBe("v1.2.3");
 });

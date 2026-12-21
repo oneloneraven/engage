@@ -100,3 +100,12 @@ test("a release recorded before the attempt was kept has none", async () => {
   ).run();
   expect((await getRelease(env, "old"))?.runAttempt).toBeNull();
 });
+
+test("a release keeps its promote tag, and a request without one never erases it", async () => {
+  const first = await createRelease(env, { ...base, promoteTag: "v1.2.3" });
+  expect(await getRelease(env, first.id)).toMatchObject({ promoteTag: "v1.2.3" });
+  await createRelease(env, { ...base, runAttempt: 2, promoteTag: null });
+  expect(await getRelease(env, first.id)).toMatchObject({ promoteTag: "v1.2.3", runAttempt: 2 });
+  const plain = await createRelease(env, { ...base, runId: 43 });
+  expect(await getRelease(env, plain.id)).toMatchObject({ promoteTag: null });
+});
