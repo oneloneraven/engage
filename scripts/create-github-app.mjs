@@ -111,7 +111,6 @@ function createApp() {
 /** @param {string} itemId */
 function setWorkerSecrets(itemId) {
   const secrets = {
-    GITHUB_APP_ID: readField(itemId, "App id"),
     GITHUB_APP_PRIVATE_KEY: readField(itemId, "private key"),
     GITHUB_WEBHOOK_SECRET: readField(itemId, "webhook secret"),
   };
@@ -119,6 +118,9 @@ function setWorkerSecrets(itemId) {
     run("pnpm", ["exec", "wrangler", "secret", "put", name, "--env", "production"], value);
     console.log(`Set the production Worker secret ${name}.`);
   }
+  console.log(
+    `The client id is ${readField(itemId, "client id")}: set it in wrangler.jsonc, under env.production.vars, as GITHUB_APP_CLIENT_ID.`,
+  );
 }
 
 async function main() {
@@ -149,7 +151,7 @@ async function main() {
       "webhook secret": { value: app.webhook_secret, hidden: true },
       "App URL": { value: app.html_url, hidden: false },
     },
-    `Engage's GitHub App ${app.html_url}. Its id, key and webhook secret are the production Worker secrets GITHUB_APP_ID, GITHUB_APP_PRIVATE_KEY and GITHUB_WEBHOOK_SECRET.`,
+    `Engage's GitHub App ${app.html_url}. Its key and webhook secret are the production Worker secrets GITHUB_APP_PRIVATE_KEY and GITHUB_WEBHOOK_SECRET; its client id is the GITHUB_APP_CLIENT_ID variable in wrangler.jsonc.`,
   );
   console.log(`Created ${app.html_url} and stored it in Pass (${VAULT} / ${FOLDER} / ${TITLE}).`);
   console.log("Install it on All repositories in the page that opens.");

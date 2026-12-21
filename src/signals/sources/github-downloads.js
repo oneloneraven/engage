@@ -7,7 +7,7 @@ const REPO = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/;
 /** @typedef {import("../../github/app.js").GithubEnv} DownloadsEnv */
 
 /** @param {DownloadsEnv} env */
-export const ready = env => Boolean(env.GITHUB_APP_ID && env.GITHUB_APP_PRIVATE_KEY);
+export const ready = env => Boolean(env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_PRIVATE_KEY);
 
 /** Download counts are running totals with no history. */
 export const canLookBack = false;

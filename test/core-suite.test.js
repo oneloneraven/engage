@@ -191,7 +191,7 @@ async function deliver(repo, environment, overrides = {}) {
         "X-Hub-Signature-256": `sha256=${await hmacHex(SECRET, body)}`,
       },
     }),
-    makeEnv({ GITHUB_WEBHOOK_SECRET: SECRET, GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: pem, ...overrides }),
+    makeEnv({ GITHUB_WEBHOOK_SECRET: SECRET, GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem, ...overrides }),
   );
 }
 

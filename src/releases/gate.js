@@ -50,7 +50,7 @@ async function runAttempt(env, repo, runId, product) {
 /**
  * GitHub asks Engage to approve a deployment. A gated repository and environment become a pending release and a
  * content-free ping; anything else is acknowledged and ignored, so other repositories can't fill the list.
- * @param {{ DB: import("../lib/db.js").Database, ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} env
+ * @param {{ DB: import("../lib/db.js").Database, ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string, GITHUB_APP_CLIENT_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} env
  * @param {ProtectionRulePayload} payload
  * @returns {Promise<Response>}
  */

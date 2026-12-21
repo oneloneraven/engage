@@ -14,7 +14,7 @@ const GONE = /^github-(404|422)$/;
 const SQUASH_TITLE = /\(#(\d+)\)$/;
 
 /** @typedef {import("./store.js").Release} Release */
-/** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, CORAXIA_URL?: string, CORAXIA_CLIENT_ID?: string, CORAXIA_CLIENT_SECRET?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
+/** @typedef {{ DB: import("../lib/db.js").Database, GITHUB_APP_CLIENT_ID?: string, GITHUB_APP_PRIVATE_KEY?: string, CORAXIA_URL?: string, CORAXIA_CLIENT_ID?: string, CORAXIA_CLIENT_SECRET?: string, APP_ENV?: string, RELEASE_VERSION?: string }} ReviewEnv */
 /** @typedef {{ number: number, title: string, url: string }} Pull */
 /** @typedef {{ conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }} Checks */
 /** @typedef {{ html_url: string, event: string, display_title: string, workflow_id: number }} Run */

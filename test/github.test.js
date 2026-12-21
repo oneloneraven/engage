@@ -62,7 +62,7 @@ function stubGithub() {
   return calls;
 }
 
-const githubEnv = () => makeEnv({ GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
+const githubEnv = () => makeEnv({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
 
 describe("appJwt", () => {
   it("signs an RS256 JWT for the App that verifies with its public key", async () => {

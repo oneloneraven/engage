@@ -58,7 +58,7 @@ function adminEnv(overrides = {}) {
     EMAIL: fakeEmail(),
     ATTACHMENTS: makeBucket(),
     REPLY_ADDRESS_SECRET: "reply-secret",
-    GITHUB_APP_ID: "123",
+    GITHUB_APP_CLIENT_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
     ...overrides,
   });
@@ -425,7 +425,7 @@ describe("issue draft and issue creation", () => {
     expect(await unregistered.json()).toEqual({ error: "repo-not-registered" });
     const unconfigured = await call("POST", "/api/items/a/issue", {
       body: draft,
-      env: adminEnv({ GITHUB_APP_ID: undefined }),
+      env: adminEnv({ GITHUB_APP_CLIENT_ID: undefined }),
     });
     expect(unconfigured.status).toBe(502);
     expect(await unconfigured.json()).toEqual({ error: "github-app-not-configured" });
