@@ -11,7 +11,7 @@ const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 /** @typedef {{ GITHUB_APP_CLIENT_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} GithubEnv */
 /** @typedef {{ repo: string, title: string, body: string, labels: string[] }} IssueDraft */
 
-/** @type {Map<string, { token: string, expiresAt: number }>} */
+/** @type {Map<string, { token: string, installationId: number, expiresAt: number }>} */
 const tokens = new Map();
 
 /** @param {Uint8Array | string} value */
@@ -65,14 +65,13 @@ export async function githubCall(method, path, token, body) {
 }
 
 /**
- * An installation token for the organisation that owns `owner`, cached until five minutes before it expires.
  * @param {GithubEnv} env
  * @param {string} owner
- * @returns {Promise<string>}
+ * @returns {Promise<{ token: string, installationId: number }>}
  */
-export async function installationToken(env, owner) {
+async function installationFor(env, owner) {
   const cached = tokens.get(owner);
-  if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached.token;
+  if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached;
   if (!env.GITHUB_APP_CLIENT_ID || !env.GITHUB_APP_PRIVATE_KEY) throw new Error("github-app-not-configured");
   const jwt = await appJwt(env.GITHUB_APP_CLIENT_ID, env.GITHUB_APP_PRIVATE_KEY);
   const installation = /** @type {{ id: number }} */ (
@@ -81,8 +80,29 @@ export async function installationToken(env, owner) {
   const granted = /** @type {{ token: string, expires_at: string }} */ (
     await githubCall("POST", `/app/installations/${installation.id}/access_tokens`, jwt)
   );
-  tokens.set(owner, { token: granted.token, expiresAt: Date.parse(granted.expires_at) });
-  return granted.token;
+  const entry = { token: granted.token, installationId: installation.id, expiresAt: Date.parse(granted.expires_at) };
+  tokens.set(owner, entry);
+  return entry;
+}
+
+/**
+ * An installation token for the organisation that owns `owner`, cached until five minutes before it expires.
+ * @param {GithubEnv} env
+ * @param {string} owner
+ * @returns {Promise<string>}
+ */
+export async function installationToken(env, owner) {
+  return (await installationFor(env, owner)).token;
+}
+
+/**
+ * The App's installation id for `owner`, from the same cache as its token.
+ * @param {GithubEnv} env
+ * @param {string} owner
+ * @returns {Promise<number>}
+ */
+export async function installationId(env, owner) {
+  return (await installationFor(env, owner)).installationId;
 }
 
 export function clearInstallationTokens() {
