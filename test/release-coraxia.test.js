@@ -27,7 +27,7 @@ beforeAll(async () => {
 
 const testEnv = (overrides = {}) =>
   makeEnv({
-    GITHUB_APP_ID: "123",
+    GITHUB_APP_CLIENT_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
     CORAXIA_URL: CORAXIA,
     CORAXIA_CLIENT_ID: CLIENT_ID,
@@ -252,7 +252,7 @@ test("a GitHub App that isn't configured leaves the release pending", async () =
   const id = await seed();
   stub();
   await expect(
-    reviewRelease(testEnv({ GITHUB_APP_ID: undefined }), id, "approved", "owner@example.test"),
+    reviewRelease(testEnv({ GITHUB_APP_CLIENT_ID: undefined }), id, "approved", "owner@example.test"),
   ).rejects.toThrow("github-app-not-configured");
   expect((await row(id)).state).toBe("pending");
 });

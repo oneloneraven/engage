@@ -28,7 +28,7 @@ const adminEnv = () =>
     ADMIN_HOST: "localhost",
     ADMIN_ACCESS_CHECK: "off",
     ASSETS: { fetch: async () => new Response("asset") },
-    GITHUB_APP_ID: "123",
+    GITHUB_APP_CLIENT_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
     CORAXIA_URL: "https://coraxia.example.test",
     CORAXIA_CLIENT_ID: "client.access",

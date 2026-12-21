@@ -41,7 +41,7 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 const testEnv = () =>
-  makeEnv({ GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: pem, PUBLIC_HOST: "engage-api.oneloneraven.com" });
+  makeEnv({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem, PUBLIC_HOST: "engage-api.oneloneraven.com" });
 
 /**
  * @param {string} id

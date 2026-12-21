@@ -33,7 +33,7 @@ import { refreshVersions } from "./signals/versions.js";
  *     delete: (keys: string | string[]) => Promise<unknown>,
  *   },
  *   EMAIL: import("./email/outbound.js").OutboundEnv["EMAIL"],
- *   GITHUB_APP_ID?: string,
+ *   GITHUB_APP_CLIENT_ID?: string,
  *   GITHUB_APP_PRIVATE_KEY?: string,
  *   REPLY_ADDRESS_SECRET?: string,
  *   TURNSTILE_SECRET_KEY?: string,

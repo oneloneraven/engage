@@ -46,7 +46,7 @@ const testEnv = (overrides = {}) =>
   makeEnv({
     CLOUDFLARE_ACCOUNT_ID: "acct",
     CLOUDFLARE_ANALYTICS_TOKEN: "cf-analytics",
-    GITHUB_APP_ID: "123",
+    GITHUB_APP_CLIENT_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
     ...overrides,
   });

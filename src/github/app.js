@@ -8,7 +8,7 @@ export const HEADERS = {
 };
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 
-/** @typedef {{ GITHUB_APP_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} GithubEnv */
+/** @typedef {{ GITHUB_APP_CLIENT_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} GithubEnv */
 /** @typedef {{ repo: string, title: string, body: string, labels: string[] }} IssueDraft */
 
 /** @type {Map<string, { token: string, expiresAt: number }>} */
@@ -32,13 +32,13 @@ async function importKey(pem) {
 
 /**
  * A short-lived JWT that authenticates as the App itself.
- * @param {string} appId
+ * @param {string} clientId
  * @param {string} pem a PKCS#8 private key
  * @param {number} [nowS]
  */
-export async function appJwt(appId, pem, nowS = Math.floor(Date.now() / 1000)) {
+export async function appJwt(clientId, pem, nowS = Math.floor(Date.now() / 1000)) {
   const unsigned = `${base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${base64url(
-    JSON.stringify({ iat: nowS - 60, exp: nowS + 540, iss: appId }),
+    JSON.stringify({ iat: nowS - 60, exp: nowS + 540, iss: clientId }),
   )}`;
   const signature = await crypto.subtle.sign(
     "RSASSA-PKCS1-v1_5",
@@ -73,8 +73,8 @@ export async function githubCall(method, path, token, body) {
 export async function installationToken(env, owner) {
   const cached = tokens.get(owner);
   if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached.token;
-  if (!env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) throw new Error("github-app-not-configured");
-  const jwt = await appJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY);
+  if (!env.GITHUB_APP_CLIENT_ID || !env.GITHUB_APP_PRIVATE_KEY) throw new Error("github-app-not-configured");
+  const jwt = await appJwt(env.GITHUB_APP_CLIENT_ID, env.GITHUB_APP_PRIVATE_KEY);
   const installation = /** @type {{ id: number }} */ (
     await githubCall("GET", `/orgs/${encodeURIComponent(owner)}/installation`, jwt)
   );

@@ -35,7 +35,7 @@ beforeAll(async () => {
   pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`;
 });
 
-const appEnv = () => ({ GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
+const appEnv = () => ({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
 
 /**
  * Stubs GitHub (the App's tokens and the run) and Discord. `run` is the run's JSON, or a status for a failure.
@@ -191,7 +191,7 @@ test("a GitHub failure still records the release, with no attempt", async () => 
 test("a missing App configuration records the release with no attempt", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const discord = stubRun({ run: { run_attempt: 1 } });
-  await deliver(payload(), { env: { GITHUB_APP_ID: undefined, GITHUB_APP_PRIVATE_KEY: undefined } });
+  await deliver(payload(), { env: { GITHUB_APP_CLIENT_ID: undefined, GITHUB_APP_PRIVATE_KEY: undefined } });
   expect((await releases())[0].run_attempt).toBeNull();
   expect(discord).toHaveLength(1);
   expect(warn.mock.calls.join("")).toContain("release.attempt-unknown");

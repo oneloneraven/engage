@@ -59,7 +59,8 @@
         "CORAXIA_URL": "https://coraxia.oneloneraven.com",
         "CORAXIA_CLIENT_ID": "0e73b56d33ebfb1800ef7135e9fa78d5.access",
         "GUARDIAN_ADMIN_URL": "https://guardian.oneloneraven.com",
-        "GUARDIAN_RESULTS_URL": "https://guardian-api.oneloneraven.com/v1/results"
+        "GUARDIAN_RESULTS_URL": "https://guardian-api.oneloneraven.com/v1/results",
+        "GITHUB_APP_CLIENT_ID": "Iv23lio1Kg9UuQAECHlP"
       },
       "assets": {
         "directory": "./dist",

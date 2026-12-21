@@ -50,7 +50,7 @@ const testEnv = (overrides = {}) =>
     CLOUDFLARE_ANALYTICS_TOKEN: "cf-analytics",
     CL_USAGE_CLIENT_ID: "client-id",
     CL_USAGE_CLIENT_SECRET: "client-secret",
-    GITHUB_APP_ID: "123",
+    GITHUB_APP_CLIENT_ID: "123",
     GITHUB_APP_PRIVATE_KEY: pem,
     ...overrides,
   });
