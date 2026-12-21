@@ -37,9 +37,11 @@ const run = (overrides = {}) => ({
 /**
  * Stubs GitHub and Discord. `repos` maps a repository to its waiting runs and each run's pending environments, or to a
  * status for a failure. Repositories not listed have no waiting runs.
+ * `lookups` maps a run id to the status its own read returns, or to an HTTP error status.
  * @param {Record<string, { runs: { run: Record<string, unknown>, environments: string[] }[] } | number>} repos
+ * @param {Record<number, string | number>} [lookups]
  */
-function stubGithub(repos) {
+function stubGithub(repos, lookups = {}) {
   /** @type {string[]} */
   const discord = [];
   fetchSpy.mockImplementation(async (input, init) => {
@@ -56,6 +58,12 @@ function stubGithub(repos) {
       const entry = repos[waiting[1]];
       if (typeof entry === "number") return new Response("{}", { status: entry });
       return Response.json({ workflow_runs: (entry?.runs ?? []).map(r => r.run) });
+    }
+    const lookup = /\/repos\/[^/]+\/[^/]+\/actions\/runs\/(\d+)$/.exec(url);
+    if (lookup) {
+      const answer = lookups[Number(lookup[1])];
+      if (typeof answer === "number") return new Response("{}", { status: answer });
+      return answer ? Response.json({ id: Number(lookup[1]), status: answer }) : new Response("{}", { status: 500 });
     }
     const pending = /\/repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)\/pending_deployments$/.exec(url);
     if (pending) {
@@ -229,4 +237,46 @@ test("a waiting Promote run is recorded with the tag it promotes, and only when 
     { run_id: 4242, promote_tag: "v1.2.3" },
     { run_id: 5000, promote_tag: null },
   ]);
+});
+
+const stateOf = async () => (await releases()).map(r => r.state);
+
+test("a pending release whose run completed is expired and audited", async () => {
+  await seed("pending", 1);
+  stubGithub({}, { 4242: "completed" });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await stateOf()).toEqual(["expired"]);
+  const audit = await env.DB.prepare(
+    "SELECT actor, action FROM audit_events WHERE target_id = 'seed-pending-1' AND action = 'release.expired'",
+  ).all();
+  expect(audit.results).toEqual([{ actor: "github", action: "release.expired" }]);
+});
+
+test("a pending release whose run GitHub no longer has is expired", async () => {
+  await seed("pending", 1);
+  stubGithub({}, { 4242: 404 });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await stateOf()).toEqual(["expired"]);
+});
+
+test("a pending release whose run still waits is untouched, with no extra read", async () => {
+  await seed("pending", 1);
+  stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } }, { 4242: "completed" });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await stateOf()).toEqual(["pending"]);
+  expect(fetchSpy.mock.calls.some(([url]) => String(url).endsWith("/actions/runs/4242"))).toBe(false);
+});
+
+test("a pending release whose run is in progress is untouched", async () => {
+  await seed("pending", 1);
+  stubGithub({}, { 4242: "in_progress" });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await stateOf()).toEqual(["pending"]);
+});
+
+test("a pending release is untouched when its run can't be read", async () => {
+  await seed("pending", 1);
+  stubGithub({}, { 4242: 500 });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await stateOf()).toEqual(["pending"]);
 });
