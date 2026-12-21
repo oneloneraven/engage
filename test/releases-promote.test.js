@@ -82,7 +82,8 @@ const audits = async () =>
   (await baseEnv.DB.prepare("SELECT actor, action, target_type, target_id, detail FROM audit_events").all()).results;
 
 beforeEach(async () => {
-  for (const table of ["deployed_versions", "releases", "audit_events"]) await baseEnv.DB.exec(`DELETE FROM ${table}`);
+  for (const table of ["deployed_versions", "releases", "audit_events", "promote_requests"])
+    await baseEnv.DB.exec(`DELETE FROM ${table}`);
   clearInstallationTokens();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -194,6 +195,40 @@ describe("POST /api/products/:slug/parts/:part/promote", () => {
     expect(body.release.approveUrl).toContain("coraxia.example");
     expect(calls).toEqual([]);
     expect(await audits()).toEqual([]);
+  });
+
+  test("a second request within ten minutes dispatches nothing, and one after ten minutes does", async () => {
+    await deployed("production", "v1.2.2");
+    await deployed("beta", "v1.2.3");
+    const calls = stubGithub();
+    const dispatched = () => calls.filter(call => call.url.endsWith("/dispatches")).length;
+    expect((await post()).status).toBe(202);
+    const again = await post();
+    expect([again.status, await again.json()]).toEqual([200, { tag: "v1.2.3", started: false, release: null }]);
+    expect(dispatched()).toBe(1);
+    expect(await audits()).toHaveLength(1);
+
+    const old = new Date(Date.now() - 11 * 60_000).toISOString();
+    await baseEnv.DB.prepare("UPDATE promote_requests SET requested_at = ?").bind(old).run();
+    expect((await post()).status).toBe(202);
+    expect(dispatched()).toBe(2);
+
+    const recent = new Date(Date.now() - 9 * 60_000).toISOString();
+    await baseEnv.DB.prepare("UPDATE promote_requests SET requested_at = ?").bind(recent).run();
+    expect((await post()).status).toBe(200);
+    expect(dispatched()).toBe(2);
+  });
+
+  test("a failed dispatch frees the claim, so a retry dispatches straight away", async () => {
+    await deployed("production", "v1.2.2");
+    await deployed("beta", "v1.2.3");
+    stubGithub({ dispatch: 503 });
+    expect((await post()).status).toBe(502);
+    expect((await baseEnv.DB.prepare("SELECT COUNT(*) AS n FROM promote_requests").first())?.n).toBe(0);
+    vi.restoreAllMocks();
+    const calls = stubGithub();
+    expect((await post()).status).toBe(202);
+    expect(calls.filter(call => call.url.endsWith("/dispatches"))).toHaveLength(1);
   });
 
   test("a waiting Promote for another tag doesn't stop this one", async () => {

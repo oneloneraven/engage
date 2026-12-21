@@ -5,6 +5,7 @@ import { gatedRepo } from "./registry.js";
 import { getRelease } from "./store.js";
 
 const WORKFLOW_PATH = /^\.github\/workflows\/promote\.yml(@.+)?$/;
+const CLAIM_MS = 10 * 60_000;
 const TITLE = /^Promote (v\d+\.\d+\.\d+)$/;
 
 /**
@@ -27,7 +28,8 @@ export function promoteTagOf(run) {
 
 /**
  * Starts the Promote workflow for a part's beta, from the stored versions alone: nothing the browser sends decides the
- * tag. A Promote already waiting for that tag is returned instead of starting another.
+ * tag. A Promote already waiting for that tag is returned instead of starting another, and one started in the last ten minutes
+ * is claimed so a second request can't dispatch again before GitHub's request for the run arrives.
  * @param {PromoteStartEnv} env
  * @param {string} actor
  * @param {string} slug
@@ -60,6 +62,16 @@ export async function startPromote(env, actor, slug, partId) {
     .first();
   if (waiting) return { release: await getRelease(env, String(waiting.id)), tag: beta, started: false };
 
+  const now = Date.now();
+  const claimed = await env.DB.prepare(
+    `INSERT INTO promote_requests (repo, tag, requested_at) VALUES (?, ?, ?)
+     ON CONFLICT (repo, tag) DO UPDATE SET requested_at = excluded.requested_at WHERE promote_requests.requested_at < ?
+     RETURNING repo`,
+  )
+    .bind(gated.repo, beta, new Date(now).toISOString(), new Date(now - CLAIM_MS).toISOString())
+    .first();
+  if (!claimed) return { release: null, tag: beta, started: false };
+
   try {
     const token = await promoteToken(env, gated.repo);
     await githubCall("POST", `/repos/${gated.repo}/actions/workflows/promote.yml/dispatches`, token, {
@@ -67,6 +79,7 @@ export async function startPromote(env, actor, slug, partId) {
       inputs: { tag: beta },
     });
   } catch (error) {
+    await env.DB.prepare("DELETE FROM promote_requests WHERE repo = ? AND tag = ?").bind(gated.repo, beta).run();
     throw new Error(promoteFailure(error));
   }
   await recordAudit(env, {

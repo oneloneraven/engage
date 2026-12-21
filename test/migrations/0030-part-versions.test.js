@@ -85,3 +85,12 @@ test("releases gain a nullable promote tag and Deaftly's app part gains its rele
     versions: undefined,
   });
 });
+
+test("a Promote can be claimed once per repository and tag", () => {
+  const db = before();
+  db.exec(read(NAME));
+  const claim = db.prepare("INSERT INTO promote_requests (repo, tag, requested_at) VALUES (?, ?, 'now')");
+  claim.run("oneloneraven/deaftly", "v1.2.3");
+  claim.run("oneloneraven/deaftly", "v1.2.4");
+  expect(() => claim.run("oneloneraven/deaftly", "v1.2.3")).toThrow();
+});

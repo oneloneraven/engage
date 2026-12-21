@@ -2450,6 +2450,20 @@ describe("releasing a beta to everyone", () => {
     expect(mock.calls[0].postData ?? "").toBe("");
   });
 
+  it("says the release already started, instead of closing, when a Promote for the tag was just requested", async () => {
+    const mock = await browser.mock(api(PROMOTE), { method: "post" });
+    await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
+    await browser.url("/");
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().$("button=Release to everyone").click();
+    await expect(dialog().$('[role="status"]')).toHaveText(
+      "Release to everyone already started for v1.17.0. Waiting for GitHub.",
+    );
+    await expect(dialog().$("button=Release to everyone")).not.toBeExisting();
+    await dialog().$("button=Close").click();
+    await expect(dialog()).not.toBeExisting();
+  });
+
   it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
     await browser.url("/");
     await betaCell().$("button=Release to everyone").click();

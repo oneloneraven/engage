@@ -54,10 +54,20 @@ function confirmPromote({ slug, part, tag, opener }) {
   });
   guarded(confirm, async () => {
     replace(status);
+    let result;
     try {
-      await promotePart(slug, part.id);
+      result = await promotePart(slug, part.id);
     } catch (error) {
       replace(status, failure(/** @type {Error} */ (error).message));
+      return;
+    }
+    if (!result.started && !result.release) {
+      replace(
+        status,
+        h("p", { role: "status" }, `Release to everyone already started for ${tag}. Waiting for GitHub.`),
+      );
+      confirm.remove();
+      cancel.textContent = "Close";
       return;
     }
     close();

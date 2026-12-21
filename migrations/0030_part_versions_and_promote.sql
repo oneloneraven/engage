@@ -17,6 +17,14 @@ ALTER TABLE deployed_versions_new RENAME TO deployed_versions;
 -- The tag a waiting Promote run releases, read from the run when Engage records the release.
 ALTER TABLE releases ADD COLUMN promote_tag TEXT;
 
+-- A Promote Engage has started for a tag, until GitHub's request for its run arrives: stops a second click dispatching again.
+CREATE TABLE promote_requests (
+  repo TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  PRIMARY KEY (repo, tag)
+);
+
 UPDATE products SET parts = (
   SELECT json_group_array(
     CASE WHEN json_extract(value, '$.id') = 'app'
