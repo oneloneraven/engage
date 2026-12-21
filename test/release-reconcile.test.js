@@ -71,7 +71,7 @@ function stubGithub(repos) {
 const releases = async () =>
   (
     await env.DB.prepare(
-      "SELECT repo, product, environment, sha, ref, run_id, run_attempt, callback_url, installation_id, state FROM releases ORDER BY repo, run_id, environment, run_attempt",
+      "SELECT repo, product, environment, sha, ref, run_id, run_attempt, promote_tag, callback_url, installation_id, state FROM releases ORDER BY repo, run_id, environment, run_attempt",
     ).all()
   ).results;
 
@@ -107,6 +107,7 @@ test("a waiting run the webhook never reported becomes a pending release and a p
       ref: "main",
       run_id: 4242,
       run_attempt: 1,
+      promote_tag: null,
       callback_url: `https://api.github.com/repos/${LOGBOOK}/actions/runs/4242/deployment_protection_rule`,
       installation_id: 42,
       state: "pending",
@@ -206,4 +207,26 @@ test("Discord hears only about releases that were created", async () => {
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toHaveLength(2);
   expect(discord).toHaveLength(1);
+});
+
+test("a waiting Promote run is recorded with the tag it promotes, and only when it runs on that tag", async () => {
+  const promote = {
+    event: "workflow_dispatch",
+    path: ".github/workflows/promote.yml",
+    display_title: "Promote v1.2.3",
+    head_branch: "v1.2.3",
+  };
+  stubGithub({
+    [LOGBOOK]: {
+      runs: [
+        { run: run({ ...promote }), environments: ["production"] },
+        { run: run({ ...promote, id: 5000, head_branch: "main" }), environments: ["production"] },
+      ],
+    },
+  });
+  await reconcileReleases(testEnv(), NOW);
+  expect(await releases()).toMatchObject([
+    { run_id: 4242, promote_tag: "v1.2.3" },
+    { run_id: 5000, promote_tag: null },
+  ]);
 });

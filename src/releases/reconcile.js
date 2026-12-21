@@ -2,6 +2,7 @@ import { notifyRelease } from "../discord.js";
 import { githubCall, installationId, installationToken } from "../github/app.js";
 import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";
+import { promoteTagOf } from "./promote.js";
 import { listGatedRepos } from "./registry.js";
 import { createRelease } from "./store.js";
 
@@ -10,7 +11,7 @@ import { createRelease } from "./store.js";
  *   DB: import("../lib/db.js").Database, ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string,
  * }} ReconcileEnv
  */
-/** @typedef {{ id: number, head_sha: string, head_branch?: string | null, run_attempt?: unknown }} WaitingRun */
+/** @typedef {{ id: number, head_sha: string, head_branch?: string | null, run_attempt?: unknown, event?: unknown, path?: unknown, display_title?: unknown }} WaitingRun */
 
 /**
  * Whether the run already has a release for this environment and attempt, in any state. A release with no known
@@ -62,6 +63,7 @@ async function reconcileRepo(env, gated) {
         ref: run.head_branch ?? null,
         runId: run.id,
         runAttempt: attempt,
+        promoteTag: promoteTagOf(run),
         callbackUrl: `https://api.github.com/repos/${gated.repo}/actions/runs/${run.id}/deployment_protection_rule`,
         installationId: id,
       });

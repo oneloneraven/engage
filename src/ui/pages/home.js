@@ -11,6 +11,7 @@ import {
   statTile,
   table,
 } from "../components.js";
+import { promoteControl } from "../promote.js";
 import { failure, h, loading, replace } from "../dom.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { agoText, changeText, formatCount, formatDay, formatToday, splitText, waitedFor } from "../format.js";
@@ -87,7 +88,7 @@ const releaseCell = (hub, latest) =>
  * inbox, then a row per part with that part's own health, usage and latest release.
  * @param {Awaited<ReturnType<typeof loadHub>>["products"][number]} entry
  */
-function productRows({ slug, product }) {
+function productRows({ slug, product, needs }) {
   const hub = `/${encodeURIComponent(product.route ?? slug)}`;
   const inbox = `${hub}/inbox`;
   const signals = product.signals;
@@ -122,7 +123,12 @@ function productRows({ slug, product }) {
         h("td", { class: "part-cell" }, h("span", { class: "visually-hidden" }, `${product.name}: `), part.name),
         healthCell(part.health),
         usageCells(hub, part.engagement),
-        h("td"),
+        h(
+          "td",
+          { class: "beta-cell" },
+          part.beta ? betaBadge(part.beta) : h("span", { class: "muted" }, BLANK),
+          promoteControl({ slug, hub, part, releases: needs.releases }),
+        ),
         releaseCell(hub, part.latestRelease),
         h("td"),
       ),

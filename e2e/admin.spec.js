@@ -2348,3 +2348,169 @@ describe("live updates", () => {
     await expect(visits).toHaveText("512");
   });
 });
+
+describe("releasing a beta to everyone", () => {
+  const PROMOTE = "/api/products/deaftly/parts/app/promote";
+  const betaCell = () => partRow("deaftly", "app").$(".beta-cell");
+  const dialog = () => $("dialog.promote-dialog");
+
+  const deaftlyCounts = (release = null) => ({
+    new: 0,
+    open: 0,
+    replyOwed: 0,
+    releasesWaiting: release ? 1 : 0,
+    byProduct: {
+      deaftly: {
+        name: "Deaftly",
+        route: "deaftly",
+        colour: "ember",
+        new: 0,
+        open: 0,
+        replyOwed: 0,
+        latestRelease: null,
+        signals: {
+          health: { status: "unmonitored", reason: null, link: null, checkedAt: null },
+          engagement: [],
+          beta: null,
+          parts: [
+            {
+              id: "app",
+              name: "App",
+              repos: ["oneloneraven/deaftly"],
+              promoteRepo: "oneloneraven/deaftly",
+              beta: {
+                version: "v1.17.0",
+                production: "v1.16.4",
+                since: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+                amber: false,
+              },
+              health: { status: "unmonitored", reason: null, link: null, checkedAt: null },
+              engagement: [],
+              latestRelease: null,
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  const promoteRelease = (promoteTag, approveUrl = "https://coraxia.example/approve?release=p1") => ({
+    id: "p1",
+    product: "deaftly",
+    productName: "Deaftly",
+    repo: "oneloneraven/deaftly",
+    ref: promoteTag,
+    sha: "abcdef1234567",
+    environment: "release",
+    state: "pending",
+    promoteTag,
+    createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+    approveUrl,
+  });
+
+  it("shows the app's beta badge with a Release to everyone button, from the real data", async () => {
+    await browser.url("/");
+    await partRow("deaftly", "app").waitForExist();
+    await expect(betaCell().$(".beta-badge")).toHaveText("Beta v1.17.0, 3 days ahead of production");
+    await expect(betaCell().$("button=Release to everyone")).toBeExisting();
+    await expect(partRow("deaftly", "website").$(".beta-badge")).not.toBeExisting();
+    await expect(partRow("deaftly", "website").$("button")).not.toBeExisting();
+  });
+
+  it("asks first, names the tag and the Google Play caveat, and cancels without sending anything", async () => {
+    const mock = await browser.mock(api(PROMOTE), { method: "post" });
+    await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
+    await browser.url("/");
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().waitForDisplayed();
+    await expect(dialog().$("h2")).toHaveText("Release v1.17.0 to everyone?");
+    await expect(dialog()).toHaveText(
+      expect.stringContaining(
+        "Google Play production is updated only if it's switched on for this product; otherwise this updates GitHub and the website.",
+      ),
+    );
+    await expect(dialog()).toHaveAttribute("aria-labelledby", "promote-title-app");
+    await dialog().$("button=Cancel").click();
+    await expect(dialog()).not.toBeExisting();
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().waitForDisplayed();
+    await browser.keys("Escape");
+    await expect(dialog()).not.toBeExisting();
+    expect(mock.calls).toHaveLength(0);
+  });
+
+  it("sends the request for the part, once, when confirmed", async () => {
+    const mock = await browser.mock(api(PROMOTE), { method: "post" });
+    await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
+    await browser.url("/");
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().$("button=Release to everyone").click();
+    await browser.waitUntil(async () => mock.calls.length === 1);
+    await expect(dialog()).not.toBeExisting();
+    expect(mock.calls[0].postData ?? "").toBe("");
+  });
+
+  it("says the release already started, instead of closing, when a Promote for the tag was just requested", async () => {
+    const mock = await browser.mock(api(PROMOTE), { method: "post" });
+    await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
+    await browser.url("/");
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().$("button=Release to everyone").click();
+    await expect(dialog().$('[role="status"]')).toHaveText(
+      "Release to everyone already started for v1.17.0. Waiting for GitHub.",
+    );
+    await expect(dialog().$("button=Release to everyone")).not.toBeExisting();
+    await dialog().$("button=Close").click();
+    await expect(dialog()).not.toBeExisting();
+  });
+
+  it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
+    await browser.url("/");
+    await betaCell().$("button=Release to everyone").click();
+    await dialog().$("button=Release to everyone").click();
+    await expect(dialog().$('[role="alert"]')).toHaveText(
+      "Couldn't start the release: the Promote App isn't connected on this server yet.",
+    );
+    await expect(dialog()).toBeDisplayed();
+    await dialog().$("button=Cancel").click();
+  });
+
+  it("shows Approve in Coraxia and a link to the release instead of the button once Promote is waiting", async () => {
+    await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
+    await browser.url("/");
+    await partRow("deaftly", "app").waitForExist();
+    await expect(betaCell().$("button=Release to everyone")).not.toBeExisting();
+    await expect(betaCell().$("a*=Approve in Coraxia")).toHaveAttribute(
+      "href",
+      "https://coraxia.example/approve?release=p1",
+    );
+    await expect(betaCell().$("a*=View release")).toHaveAttribute("href", "/deaftly/releases/p1");
+  });
+
+  it("keeps the button when the waiting Promote is for a different tag", async () => {
+    await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.16.0")] } });
+    await browser.url("/");
+    await partRow("deaftly", "app").waitForExist();
+    await expect(betaCell().$("button=Release to everyone")).toBeExisting();
+    await expect(betaCell().$("a*=Approve in Coraxia")).not.toBeExisting();
+  });
+
+  it("offers no button for a part Engage can't promote", async () => {
+    const counts = deaftlyCounts();
+    counts.byProduct.deaftly.signals.parts[0].promoteRepo = null;
+    await mockHome({ counts });
+    await browser.url("/");
+    await partRow("deaftly", "app").waitForExist();
+    await expect(betaCell().$(".beta-badge")).toBeExisting();
+    await expect(betaCell().$("button")).not.toBeExisting();
+  });
+
+  it("shows the same badge and button in the product's overview", async () => {
+    await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
+    await browser.url("/deaftly");
+    const line = $('.part-betas li[data-part="app"]');
+    await line.waitForExist();
+    await expect(line.$(".beta-badge")).toHaveText("Beta v1.17.0, 3 days ahead of production");
+    await expect(line.$("a*=Approve in Coraxia")).toBeExisting();
+  });
+});

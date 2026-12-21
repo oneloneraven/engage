@@ -194,3 +194,12 @@ export const getRepositories = () => request("GET", "/api/repositories");
 
 export const getProductPage = (route, path) =>
   request("GET", `/api/products/${encodeURIComponent(route)}/${encodeURIComponent(path)}`);
+
+/**
+ * Starts Promote for a part's beta. Which tag is decided on the server.
+ * @param {string} slug
+ * @param {string} part
+ * @returns {Promise<{ tag: string, started: boolean, release: Release | null }>}
+ */
+export const promotePart = (slug, part) =>
+  request("POST", `/api/products/${encodeURIComponent(slug)}/parts/${encodeURIComponent(part)}/promote`);

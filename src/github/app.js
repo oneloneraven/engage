@@ -9,10 +9,13 @@ export const HEADERS = {
 const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 
 /** @typedef {{ GITHUB_APP_CLIENT_ID?: string, GITHUB_APP_PRIVATE_KEY?: string }} GithubEnv */
+/** @typedef {{ PROMOTE_APP_CLIENT_ID?: string, PROMOTE_APP_PRIVATE_KEY?: string }} PromoteEnv */
 /** @typedef {{ repo: string, title: string, body: string, labels: string[] }} IssueDraft */
 
 /** @type {Map<string, { token: string, installationId: number, expiresAt: number }>} */
 const tokens = new Map();
+/** @type {Map<string, { token: string, expiresAt: number }>} */
+const promoteTokens = new Map();
 
 /** @param {Uint8Array | string} value */
 function base64url(value) {
@@ -105,8 +108,33 @@ export async function installationId(env, owner) {
   return (await installationFor(env, owner)).installationId;
 }
 
+/**
+ * An installation token from the Promote App for one repository, which is the only thing that App is installed on.
+ * Cached per repository until five minutes before it expires.
+ * @param {PromoteEnv} env
+ * @param {string} repo
+ * @returns {Promise<string>}
+ */
+export async function promoteToken(env, repo) {
+  const { owner, name } = splitRepo(repo);
+  const key = `${owner}/${name}`.toLowerCase();
+  const cached = promoteTokens.get(key);
+  if (cached && cached.expiresAt - TOKEN_MARGIN_MS > Date.now()) return cached.token;
+  if (!env.PROMOTE_APP_CLIENT_ID || !env.PROMOTE_APP_PRIVATE_KEY) throw new Error("promote-app-not-configured");
+  const jwt = await appJwt(env.PROMOTE_APP_CLIENT_ID, env.PROMOTE_APP_PRIVATE_KEY);
+  const installation = /** @type {{ id: number }} */ (
+    await githubCall("GET", `/repos/${owner}/${name}/installation`, jwt)
+  );
+  const granted = /** @type {{ token: string, expires_at: string }} */ (
+    await githubCall("POST", `/app/installations/${installation.id}/access_tokens`, jwt)
+  );
+  promoteTokens.set(key, { token: granted.token, expiresAt: Date.parse(granted.expires_at) });
+  return granted.token;
+}
+
 export function clearInstallationTokens() {
   tokens.clear();
+  promoteTokens.clear();
 }
 
 /** @param {string} repo */

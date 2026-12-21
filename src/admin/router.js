@@ -9,6 +9,7 @@ import { log } from "../lib/log.js";
 import { codePointLength } from "../lib/text.js";
 import { getProduct } from "../registry.js";
 import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
+import { startPromote } from "../releases/promote.js";
 import { releaseContext, reviewRelease } from "../releases/review.js";
 import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
@@ -48,6 +49,12 @@ const CLIENT_ERRORS = {
   "product-unavailable": 502,
   "reply-secret-missing": 502,
   "github-app-not-configured": 502,
+  "promote-app-not-configured": 502,
+  "promote-unavailable": 502,
+  "promote-failed": 502,
+  "nothing-to-promote": 409,
+  "no-release-source": 409,
+  "repo-not-gated": 409,
   "send-failed": 502,
 };
 
@@ -302,6 +309,14 @@ const releaseDecide =
   };
 
 /** @param {RouteContext} context */
+async function partPromote({ env, actor, params: [slug, part] }) {
+  const { release, tag, started } = await startPromote(env, actor, slug, part);
+  if (!started)
+    return json({ tag, started, release: release && { ...release, approveUrl: approvalLink(env, release) } });
+  return json({ tag, started, release: null }, 202);
+}
+
+/** @param {RouteContext} context */
 async function countsRead({ env }) {
   return json(await counts(env));
 }
@@ -373,6 +388,7 @@ const ROUTES = [
   { pattern: /^\/api\/products\/([a-z0-9-]+)$/, handlers: { GET: productRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/([a-z0-9-]+)$/, handlers: { GET: productPageRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/usage\/([a-z0-9-]+)$/, handlers: { GET: breakdownRead } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote$/, handlers: { POST: partPromote } },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },
   { pattern: /^\/api\/releases\/([^/]+)$/, handlers: { GET: releaseRead } },
   { pattern: /^\/api\/releases\/([^/]+)\/approve$/, handlers: { POST: releaseDecide("approved") } },

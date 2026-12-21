@@ -258,6 +258,22 @@ function signalsSql(now) {
       first_seen: new Date(now.getTime() - 9 * DAY_MS).toISOString(),
       last_seen: now.toISOString(),
     }),
+    insert("deployed_versions", {
+      product: "deaftly",
+      part: "app",
+      environment: "production",
+      version: "v1.16.4",
+      first_seen: new Date(now.getTime() - 20 * DAY_MS).toISOString(),
+      last_seen: now.toISOString(),
+    }),
+    insert("deployed_versions", {
+      product: "deaftly",
+      part: "app",
+      environment: "beta",
+      version: "v1.17.0",
+      first_seen: new Date(now.getTime() - 3 * DAY_MS).toISOString(),
+      last_seen: now.toISOString(),
+    }),
     ...Array.from({ length: 60 }, (_, n) =>
       insert("metric_snapshots", {
         product: "cl",

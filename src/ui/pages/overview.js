@@ -1,5 +1,6 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
+import { promoteControl } from "../promote.js";
 import { changeText, formatCount, formatDay } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
@@ -29,6 +30,31 @@ function usage(hub, engagement) {
       engagement.label,
     ),
   );
+}
+
+/**
+ * A product's beta: one line per part that has one, with what to do about it, or the product's own.
+ * @param {Awaited<ReturnType<typeof import("../needs.js").loadHub>>["products"][number]} entry
+ * @param {string} hub
+ */
+function betas({ slug, product, needs }, hub) {
+  const signals = product.signals;
+  const parts = (signals?.parts ?? []).filter(part => part.beta);
+  if (parts.length)
+    return h(
+      "ul",
+      { class: "part-betas" },
+      parts.map(part =>
+        h(
+          "li",
+          { "data-part": part.id },
+          h("span", { class: "part-name" }, `${part.name}: `),
+          part.beta && betaBadge(part.beta),
+          promoteControl({ slug, hub, part, releases: needs.releases }),
+        ),
+      ),
+    );
+  return signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK);
 }
 
 /**
@@ -70,7 +96,7 @@ export function overview(entry) {
         health?.reason &&
           !UNHEALTHY.includes(health.status) &&
           fact("Health", h("span", { class: "health-reason" }, health.reason)),
-        fact("Beta", signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK)),
+        fact("Beta", betas(entry, hub)),
         fact(
           "Latest release",
           latest

@@ -1,0 +1,202 @@
+import { env as baseEnv } from "cloudflare:test";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { clearInstallationTokens } from "../src/github/app.js";
+import { partsOf } from "../src/signals/parts.js";
+import { readSignals } from "../src/signals/read.js";
+import { partVersionsOf, refreshVersions } from "../src/signals/versions.js";
+import { makeEnv } from "./helpers.js";
+
+const EARLIER = new Date("2026-11-20T09:00:00.000Z");
+const NOW = new Date("2026-11-25T12:05:00.000Z");
+const DAY_MS = 86_400_000;
+const REPO = "oneloneraven/deaftly";
+
+/** @type {string} */
+let pem;
+
+beforeAll(async () => {
+  const keys = /** @type {CryptoKeyPair} */ (
+    await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    )
+  );
+  const der = new Uint8Array(/** @type {ArrayBuffer} */ (await crypto.subtle.exportKey("pkcs8", keys.privateKey)));
+  pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`;
+});
+
+const appEnv = () => makeEnv({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
+
+const apk = { assets: [{ name: "deaftly-1.apk" }] };
+/** @param {string} tag @param {Record<string, unknown>} [rest] */
+const release = (tag, rest = {}) => ({ tag_name: tag, draft: false, prerelease: false, assets: [], ...rest });
+
+/** @param {{ releases?: unknown[] | number, latest?: unknown | number }} answers */
+function stubReleases({ releases = [], latest = release("v1.0.0") }) {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
+    if (url.endsWith("/app/installations/42/access_tokens"))
+      return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    if (url.endsWith(`/repos/${REPO}/releases?per_page=30`))
+      return typeof releases === "number" ? new Response("{}", { status: releases }) : Response.json(releases);
+    if (url.endsWith(`/repos/${REPO}/releases/latest`))
+      return typeof latest === "number" ? new Response("{}", { status: latest }) : Response.json(latest);
+    return new Response("unexpected", { status: 599 });
+  });
+}
+
+/** @param {string} environment */
+const rowOf = environment =>
+  baseEnv.DB.prepare(
+    "SELECT version, first_seen, last_seen FROM deployed_versions WHERE product = 'deaftly' AND part = 'app' AND environment = ?",
+  )
+    .bind(environment)
+    .first();
+
+beforeEach(async () => {
+  await baseEnv.DB.exec("DELETE FROM deployed_versions");
+  clearInstallationTokens();
+});
+afterEach(() => vi.restoreAllMocks());
+
+test("a beta is the newest pre-release that isn't a draft and carries an APK; production is the latest release", () => {
+  const releases = [
+    release("v1.3.0", { draft: true, prerelease: true, ...apk }),
+    release("v1.2.1", { prerelease: true }),
+    release("v1.2.0", { prerelease: true, ...apk }),
+    release("v1.1.0", { prerelease: true, ...apk }),
+  ];
+  expect(partVersionsOf(releases, release("v1.0.0"))).toEqual({ beta: "v1.2.0", production: "v1.0.0" });
+});
+
+test("no beta when no pre-release has an APK, or its tag isn't a plain version", () => {
+  expect(partVersionsOf([release("v1.2.0", { prerelease: true })], release("v1.0.0")).beta).toBeNull();
+  expect(partVersionsOf([release("v1.2.0", { ...apk })], release("v1.0.0")).beta).toBeNull();
+  expect(partVersionsOf([release("v 1/2", { prerelease: true, ...apk })], release("v1.0.0")).beta).toBeNull();
+  expect(partVersionsOf([], null)).toEqual({ beta: null, production: null });
+  expect(partVersionsOf([], release("<script>")).production).toBeNull();
+});
+
+test("a pre-release older than production, left behind by a promotion, isn't a beta; a newer one is", () => {
+  const older = [release("v1.23.11", { prerelease: true, ...apk })];
+  expect(partVersionsOf(older, release("v1.23.12"))).toEqual({ beta: null, production: "v1.23.12" });
+  expect(partVersionsOf(older, release("v1.23.11")).beta).toBeNull();
+  const newer = [release("v1.24.0", { prerelease: true, ...apk }), release("v1.23.11", { prerelease: true, ...apk })];
+  expect(partVersionsOf(newer, release("v1.23.12")).beta).toBe("v1.24.0");
+  const mixed = [
+    release("v1.23.13", { prerelease: true }),
+    ...older,
+    release("v1.23.14", { prerelease: true, ...apk }),
+  ];
+  expect(partVersionsOf(mixed, release("v1.23.12")).beta).toBe("v1.23.14");
+});
+
+test("versions compare numerically, so v1.10.0 is newer than v1.9.0", () => {
+  const beta = [release("v1.10.0", { prerelease: true, ...apk })];
+  expect(partVersionsOf(beta, release("v1.9.0")).beta).toBe("v1.10.0");
+  const old = [release("v1.9.0", { prerelease: true, ...apk })];
+  expect(partVersionsOf(old, release("v1.10.0")).beta).toBeNull();
+});
+
+test("the refresh records a part's beta and production under its part, leaving the product's own rows", async () => {
+  await baseEnv.DB.prepare(
+    "INSERT INTO deployed_versions (product, environment, version, first_seen, last_seen) VALUES ('deaftly', 'beta', 'v9', ?, ?)",
+  )
+    .bind(EARLIER.toISOString(), EARLIER.toISOString())
+    .run();
+  stubReleases({ releases: [release("v1.2.0", { prerelease: true, ...apk })] });
+  await refreshVersions(appEnv(), NOW);
+  const now = NOW.toISOString();
+  expect(await rowOf("beta")).toEqual({ version: "v1.2.0", first_seen: now, last_seen: now });
+  expect(await rowOf("production")).toEqual({ version: "v1.0.0", first_seen: now, last_seen: now });
+  expect(
+    await baseEnv.DB.prepare("SELECT version FROM deployed_versions WHERE product = 'deaftly' AND part = ''").first(),
+  ).toEqual({ version: "v9" });
+});
+
+test("the same version only moves last seen; a different one resets first seen", async () => {
+  stubReleases({ releases: [release("v1.2.0", { prerelease: true, ...apk })] });
+  await refreshVersions(appEnv(), EARLIER);
+  await refreshVersions(appEnv(), NOW);
+  expect(await rowOf("beta")).toEqual({
+    version: "v1.2.0",
+    first_seen: EARLIER.toISOString(),
+    last_seen: NOW.toISOString(),
+  });
+  stubReleases({ releases: [release("v1.3.0", { prerelease: true, ...apk })] });
+  await refreshVersions(appEnv(), new Date(NOW.getTime() + DAY_MS));
+  expect((await rowOf("beta"))?.first_seen).toBe(new Date(NOW.getTime() + DAY_MS).toISOString());
+});
+
+test("a failed read leaves the rows and logs a class, never a body", async () => {
+  stubReleases({ releases: [release("v1.2.0", { prerelease: true, ...apk })] });
+  await refreshVersions(appEnv(), EARLIER);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+  stubReleases({ releases: 502 });
+  await refreshVersions(appEnv(), NOW);
+  expect(await rowOf("beta")).toMatchObject({ version: "v1.2.0", last_seen: EARLIER.toISOString() });
+  const output = JSON.stringify([...warn.mock.calls, ...logged.mock.calls]);
+  expect(output).toContain("github-502");
+  expect(output).not.toContain("ghs_");
+});
+
+test("no release yet is production-less, and a beta that is no longer one is removed", async () => {
+  stubReleases({ releases: [release("v1.2.0", { prerelease: true, ...apk })] });
+  await refreshVersions(appEnv(), EARLIER);
+  stubReleases({ releases: [release("v1.2.0", { ...apk })], latest: 404 });
+  await refreshVersions(appEnv(), NOW);
+  expect(await rowOf("beta")).toBeNull();
+  expect(await rowOf("production")).toMatchObject({ version: "v1.0.0" });
+});
+
+test("a versions source naming a repository that isn't the part's own is ignored", () => {
+  const parts = partsOf(
+    JSON.stringify([
+      { id: "a", name: "A", repos: [REPO], versions: { source: "github-releases", repo: REPO } },
+      { id: "b", name: "B", repos: [REPO], versions: { source: "github-releases", repo: "someone/else" } },
+      { id: "c", name: "C", repos: [REPO], versions: { source: "elsewhere", repo: REPO } },
+      { id: "d", name: "D", repos: [REPO] },
+    ]),
+  );
+  expect(parts.map(part => part.versions?.repo ?? null)).toEqual([REPO, null, null, null]);
+});
+
+/** @param {string} environment @param {string} version @param {number} daysAgo */
+const deployed = (environment, version, daysAgo) =>
+  baseEnv.DB.prepare(
+    "INSERT INTO deployed_versions (product, part, environment, version, first_seen, last_seen) VALUES ('deaftly', 'app', ?, ?, ?, ?)",
+  )
+    .bind(environment, version, new Date(NOW.getTime() - daysAgo * DAY_MS).toISOString(), NOW.toISOString())
+    .run();
+
+test("a part's beta shows only when it differs from production, amber after the product's days", async () => {
+  await deployed("production", "v1.0.0", 30);
+  await deployed("beta", "v1.1.0", 3);
+  const part = async () => (await readSignals(makeEnv(), NOW)).deaftly.parts.find(candidate => candidate.id === "app");
+  expect((await part())?.beta).toEqual({
+    version: "v1.1.0",
+    production: "v1.0.0",
+    since: new Date(NOW.getTime() - 3 * DAY_MS).toISOString(),
+    amber: false,
+  });
+  expect((await part())?.promoteRepo).toBe(REPO);
+  await baseEnv.DB.exec("UPDATE products SET beta_amber_days = 2 WHERE slug = 'deaftly'");
+  try {
+    expect((await part())?.beta?.amber).toBe(true);
+  } finally {
+    await baseEnv.DB.exec("UPDATE products SET beta_amber_days = 7 WHERE slug = 'deaftly'");
+  }
+  await baseEnv.DB.exec("UPDATE deployed_versions SET version = 'v1.0.0' WHERE environment = 'beta'");
+  expect((await part())?.beta).toBeNull();
+  expect((await readSignals(makeEnv(), NOW)).deaftly.beta).toBeNull();
+});
+
+test("a part without a release source has no beta, and the other part's versions don't leak in", async () => {
+  await deployed("production", "v1.0.0", 30);
+  await deployed("beta", "v1.1.0", 3);
+  const website = (await readSignals(makeEnv(), NOW)).deaftly.parts.find(candidate => candidate.id === "website");
+  expect(website).toMatchObject({ beta: null, promoteRepo: null });
+});
