@@ -4,7 +4,7 @@ import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";
 import { promoteTagOf } from "./promote.js";
 import { listGatedRepos } from "./registry.js";
-import { createRelease } from "./store.js";
+import { createRelease, decideRelease } from "./store.js";
 
 /**
  * @typedef {Parameters<typeof installationToken>[0] & {
@@ -31,6 +31,44 @@ async function alreadyRecorded(env, runId, environment, attempt) {
 }
 
 /**
+ * Expires every pending release of the repository whose run is no longer waiting, once GitHub confirms the run
+ * completed or no longer exists. A run GitHub can't be read for leaves its releases as they are.
+ * @param {ReconcileEnv} env
+ * @param {import("./registry.js").GatedRepo} gated
+ * @param {string} token
+ * @param {Set<number>} waitingIds
+ */
+async function expireFinished(env, gated, token, waitingIds) {
+  const { results } = await env.DB.prepare("SELECT id, run_id FROM releases WHERE repo = ? AND state = 'pending'")
+    .bind(gated.repo)
+    .all();
+  /** @type {Map<number, boolean>} */
+  const finished = new Map();
+  for (const row of /** @type {{ id: string, run_id: number }[]} */ (results)) {
+    if (waitingIds.has(row.run_id)) continue;
+    let isFinished = finished.get(row.run_id);
+    if (isFinished === undefined) {
+      try {
+        const current = /** @type {{ status?: string }} */ (
+          await githubCall("GET", `/repos/${gated.repo}/actions/runs/${row.run_id}`, token)
+        );
+        isFinished = current.status === "completed";
+      } catch (error) {
+        isFinished = error instanceof Error && error.message === "github-404";
+      }
+      finished.set(row.run_id, isFinished);
+    }
+    if (!isFinished) continue;
+    try {
+      await decideRelease(env, row.id, "expired", "github");
+    } catch {
+      continue;
+    }
+    log(env, "info", "release.expired-run-completed", { repo: gated.repo, runId: row.run_id });
+  }
+}
+
+/**
  * @param {ReconcileEnv} env
  * @param {import("./registry.js").GatedRepo} gated
  * @returns {Promise<number>} how many pending releases were recorded
@@ -42,6 +80,7 @@ async function reconcileRepo(env, gated) {
   const { workflow_runs: runs = [] } = /** @type {{ workflow_runs?: WaitingRun[] }} */ (
     await githubCall("GET", `/repos/${gated.repo}/actions/runs?status=waiting&per_page=100`, token)
   );
+  await expireFinished(env, gated, token, new Set(runs.map(run => run.id)));
   let recorded = 0;
   for (const run of runs) {
     const pending = /** @type {{ environment?: { name?: string } }[]} */ (
