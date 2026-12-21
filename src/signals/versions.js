@@ -55,23 +55,44 @@ async function probe(url) {
 /** @param {unknown} tag @returns {string | null} */
 const versionTag = tag => (typeof tag === "string" && VERSION.test(tag) ? tag : null);
 
+const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)/;
+
 /**
- * A part's beta is its newest release that isn't a draft, is a pre-release and carries an APK, so only builds that can
- * reach testers count. Its production is the latest release.
+ * Whether `tag` is a strictly newer version than `than`, compared numerically so v1.10.0 is newer than v1.9.0. A tag
+ * that isn't a version is never newer.
+ * @param {string} tag
+ * @param {string} than
+ */
+function isNewer(tag, than) {
+  const a = SEMVER.exec(tag)?.slice(1).map(Number);
+  const b = SEMVER.exec(than)?.slice(1).map(Number);
+  if (!a || !b) return false;
+  for (let n = 0; n < 3; n++) if (a[n] !== b[n]) return a[n] > b[n];
+  return false;
+}
+
+/**
+ * A part's beta is its newest release that isn't a draft, is a pre-release, carries an APK and is newer than production,
+ * so only builds that can reach testers count, and the older pre-releases a Promote leaves behind never come back as
+ * betas. With no production, any such pre-release counts. Its production is the latest release.
  * @param {GithubRelease[]} releases newest first
  * @param {GithubRelease | null} latest
  * @returns {{ beta: string | null, production: string | null }}
  */
 export function partVersionsOf(releases, latest) {
-  const candidate = releases.find(
-    release =>
+  const production = versionTag(latest?.tag_name);
+  const candidate = releases.find(release => {
+    const tag = versionTag(release.tag_name);
+    return (
+      tag !== null &&
       release.draft !== true &&
       release.prerelease === true &&
       Array.isArray(release.assets) &&
       release.assets.some(asset => typeof asset?.name === "string" && asset.name.endsWith(".apk")) &&
-      versionTag(release.tag_name),
-  );
-  return { beta: versionTag(candidate?.tag_name), production: versionTag(latest?.tag_name) };
+      (production === null || isNewer(tag, production))
+    );
+  });
+  return { beta: versionTag(candidate?.tag_name), production };
 }
 
 /**

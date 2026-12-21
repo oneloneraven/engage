@@ -6,6 +6,7 @@ import { getRelease } from "./store.js";
 
 const WORKFLOW_PATH = /^\.github\/workflows\/promote\.yml(@.+)?$/;
 const CLAIM_MS = 10 * 60_000;
+const APPROVED_MS = 30 * 60_000;
 const TITLE = /^Promote (v\d+\.\d+\.\d+)$/;
 
 /**
@@ -28,7 +29,7 @@ export function promoteTagOf(run) {
 
 /**
  * Starts the Promote workflow for a part's beta, from the stored versions alone: nothing the browser sends decides the
- * tag. A Promote already waiting for that tag is returned instead of starting another, and one started in the last ten minutes
+ * tag. A Promote already waiting for that tag, or approved in the last half hour while versions catch up, is returned instead of starting another, and one started in the last ten minutes
  * is claimed so a second request can't dispatch again before GitHub's request for the run arrives.
  * @param {PromoteStartEnv} env
  * @param {string} actor
@@ -56,9 +57,10 @@ export async function startPromote(env, actor, slug, partId) {
   if (!gated) throw new Error("repo-not-gated");
 
   const waiting = await env.DB.prepare(
-    "SELECT id FROM releases WHERE lower(repo) = lower(?) AND state = 'pending' AND promote_tag = ? LIMIT 1",
+    `SELECT id FROM releases WHERE lower(repo) = lower(?) AND promote_tag = ?
+       AND (state = 'pending' OR (state = 'approved' AND decided_at > ?)) LIMIT 1`,
   )
-    .bind(gated.repo, beta)
+    .bind(gated.repo, beta, new Date(Date.now() - APPROVED_MS).toISOString())
     .first();
   if (waiting) return { release: await getRelease(env, String(waiting.id)), tag: beta, started: false };
 

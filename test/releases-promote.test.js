@@ -231,6 +231,37 @@ describe("POST /api/products/:slug/parts/:part/promote", () => {
     expect(calls.filter(call => call.url.endsWith("/dispatches"))).toHaveLength(1);
   });
 
+  test("a Promote approved in the last half hour counts as started, and an older one doesn't", async () => {
+    await deployed("production", "v1.2.2");
+    await deployed("beta", "v1.2.3");
+    const { id } = await createRelease(baseEnv, {
+      repo: REPO,
+      product: "deaftly",
+      environment: "release",
+      sha: "abc",
+      ref: "v1.2.3",
+      runId: 9,
+      runAttempt: 1,
+      promoteTag: "v1.2.3",
+      callbackUrl: "https://api.github.com/x",
+      installationId: 7,
+    });
+    const decide = (/** @type {number} */ minutesAgo) =>
+      baseEnv.DB.prepare("UPDATE releases SET state = 'approved', decided_at = ?, decided_by = 'owner' WHERE id = ?")
+        .bind(new Date(Date.now() - minutesAgo * 60_000).toISOString(), id)
+        .run();
+    const calls = stubGithub();
+    await decide(20);
+    const recent = await post();
+    expect(recent.status).toBe(200);
+    expect(await recent.json()).toMatchObject({ started: false, release: { id, state: "approved" } });
+    expect(calls).toEqual([]);
+
+    await decide(31);
+    expect((await post()).status).toBe(202);
+    expect(calls.filter(call => call.url.endsWith("/dispatches"))).toHaveLength(1);
+  });
+
   test("a waiting Promote for another tag doesn't stop this one", async () => {
     await deployed("production", "v1.2.2");
     await deployed("beta", "v1.2.3");

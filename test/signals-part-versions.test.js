@@ -79,6 +79,27 @@ test("no beta when no pre-release has an APK, or its tag isn't a plain version",
   expect(partVersionsOf([], release("<script>")).production).toBeNull();
 });
 
+test("a pre-release older than production, left behind by a promotion, isn't a beta; a newer one is", () => {
+  const older = [release("v1.23.11", { prerelease: true, ...apk })];
+  expect(partVersionsOf(older, release("v1.23.12"))).toEqual({ beta: null, production: "v1.23.12" });
+  expect(partVersionsOf(older, release("v1.23.11")).beta).toBeNull();
+  const newer = [release("v1.24.0", { prerelease: true, ...apk }), release("v1.23.11", { prerelease: true, ...apk })];
+  expect(partVersionsOf(newer, release("v1.23.12")).beta).toBe("v1.24.0");
+  const mixed = [
+    release("v1.23.13", { prerelease: true }),
+    ...older,
+    release("v1.23.14", { prerelease: true, ...apk }),
+  ];
+  expect(partVersionsOf(mixed, release("v1.23.12")).beta).toBe("v1.23.14");
+});
+
+test("versions compare numerically, so v1.10.0 is newer than v1.9.0", () => {
+  const beta = [release("v1.10.0", { prerelease: true, ...apk })];
+  expect(partVersionsOf(beta, release("v1.9.0")).beta).toBe("v1.10.0");
+  const old = [release("v1.9.0", { prerelease: true, ...apk })];
+  expect(partVersionsOf(old, release("v1.10.0")).beta).toBeNull();
+});
+
 test("the refresh records a part's beta and production under its part, leaving the product's own rows", async () => {
   await baseEnv.DB.prepare(
     "INSERT INTO deployed_versions (product, environment, version, first_seen, last_seen) VALUES ('deaftly', 'beta', 'v9', ?, ?)",
