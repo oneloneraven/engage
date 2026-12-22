@@ -257,7 +257,7 @@ export async function readSignals(env, now) {
         name: part.name,
         repos: part.repos,
         beta: part.versions ? betaOf(part.id) : null,
-        production: productionOf(part.id),
+        production: part.versions ? productionOf(part.id) : null,
         requests: part.requests ? requestsOf(part.requests) : null,
         internal: part.internal,
         promoteRepo:

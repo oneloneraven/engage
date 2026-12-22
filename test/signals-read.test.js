@@ -438,3 +438,10 @@ test("readSignals reads request snapshots once, however many parts want them", a
     prepare.mockRestore();
   }
 });
+
+test("a part without a version source has no production version, even with one stored", async () => {
+  await parts([{ id: "site", name: "Website" }]);
+  await partDeployed("production", "v1.0.0", daysAgo(20));
+  const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(site.production).toBeNull();
+});
