@@ -73,7 +73,7 @@ export function renderSwitcher(current) {
       "aria-controls": "switcher-menu",
     },
     markIcon(current.letter),
-    current.name,
+    h("span", { class: "switcher-name" }, current.name),
     caret,
   );
   const menu = h("div", {

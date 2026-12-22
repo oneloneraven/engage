@@ -1130,6 +1130,17 @@ button:disabled {
   display: contents;
 }
 
+/* The status has to be said in words and in full, so the narrowest phones give up the tool's name for it. */
+@media (width < 400px) {
+  .switcher-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 a.cs-topbar-status {
   min-height: var(--control-small);
   color: var(--muted);

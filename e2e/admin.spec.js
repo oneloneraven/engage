@@ -258,6 +258,38 @@ describe("shell", () => {
     }
   });
 
+  for (const [change, short] of [
+    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All passing"],
+    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 3 }, "3 failing"],
+    [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Not connected"],
+  ])
+    it(`at 360px shows "${short}" whole, keeping the switcher's name for screen readers`, async () => {
+      await browser.setViewport({ width: 360, height: 800 });
+      try {
+        await withCounts(() => change);
+        const label = $(".cs-topbar-status-short");
+        await expect(label).toHaveText(short);
+        expect(await isClipped(label)).toBe(false);
+        expect(await pageOverflow()).toBeLessThanOrEqual(0);
+        await expect(switcher()).toHaveComputedLabel("Engage");
+        expect((await sizeOf($(".switcher-name"))).width).toBeLessThanOrEqual(1);
+        await expect(switcher().$(".cs-mark")).toBeDisplayed();
+      } finally {
+        await browser.setViewport({ width: 1280, height: 900 });
+      }
+    });
+
+  it("keeps the switcher's name in view from 400px", async () => {
+    await browser.setViewport({ width: 400, height: 800 });
+    try {
+      await browser.url("/");
+      await switcher().waitForExist();
+      expect((await sizeOf($(".switcher-name"))).width).toBeGreaterThan(20);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+
   it("marks the current nav item as the route changes", async () => {
     for (const [path, name] of [
       ["/", "Home"],
