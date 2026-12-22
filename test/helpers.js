@@ -138,3 +138,17 @@ export function makeBucket() {
     },
   };
 }
+
+/**
+ * Runs the check with Deaftly's website part, its second, having no release source.
+ * @param {() => Promise<void>} check
+ */
+export async function withoutReleaseSource(check) {
+  const before = await env.DB.prepare("SELECT parts FROM products WHERE slug = 'deaftly'").first();
+  await env.DB.exec("UPDATE products SET parts = json_remove(parts, '$[1].versions') WHERE slug = 'deaftly'");
+  try {
+    await check();
+  } finally {
+    await env.DB.prepare("UPDATE products SET parts = ? WHERE slug = 'deaftly'").bind(before?.parts).run();
+  }
+}

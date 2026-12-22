@@ -4,7 +4,7 @@ import { clearInstallationTokens } from "../src/github/app.js";
 import { partsOf } from "../src/signals/parts.js";
 import { readSignals } from "../src/signals/read.js";
 import { partVersionsOf, refreshVersions } from "../src/signals/versions.js";
-import { makeEnv } from "./helpers.js";
+import { makeEnv, withoutReleaseSource } from "./helpers.js";
 
 const EARLIER = new Date("2026-11-20T09:00:00.000Z");
 const NOW = new Date("2026-11-25T12:05:00.000Z");
@@ -197,6 +197,8 @@ test("a part's beta shows only when it differs from production, amber after the 
 test("a part without a release source has no beta, and the other part's versions don't leak in", async () => {
   await deployed("production", "v1.0.0", 30);
   await deployed("beta", "v1.1.0", 3);
-  const website = (await readSignals(makeEnv(), NOW)).deaftly.parts.find(candidate => candidate.id === "website");
-  expect(website).toMatchObject({ beta: null, promoteRepo: null });
+  await withoutReleaseSource(async () => {
+    const website = (await readSignals(makeEnv(), NOW)).deaftly.parts.find(candidate => candidate.id === "website");
+    expect(website).toMatchObject({ beta: null, promoteRepo: null });
+  });
 });
