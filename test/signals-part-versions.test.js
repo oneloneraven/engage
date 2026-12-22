@@ -39,7 +39,7 @@ function stubReleases({ releases = [], latest = release("v1.0.0") }) {
     if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
     if (url.endsWith("/app/installations/42/access_tokens"))
       return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
-    if (url.endsWith(`/repos/${REPO}/releases?per_page=30`))
+    if (url.endsWith(`/repos/${REPO}/releases?per_page=100`))
       return typeof releases === "number" ? new Response("{}", { status: releases }) : Response.json(releases);
     if (url.endsWith(`/repos/${REPO}/releases/latest`))
       return typeof latest === "number" ? new Response("{}", { status: latest }) : Response.json(latest);
@@ -68,20 +68,24 @@ test("a beta is the newest pre-release that isn't a draft and carries an APK; pr
     release("v1.2.0", { prerelease: true, ...apk }),
     release("v1.1.0", { prerelease: true, ...apk }),
   ];
-  expect(partVersionsOf(releases, release("v1.0.0"), ".apk")).toEqual({ beta: "v1.2.0", production: "v1.0.0" });
+  expect(partVersionsOf(releases, release("v1.0.0"), ".apk")).toMatchObject({ beta: "v1.2.0", production: "v1.0.0" });
 });
 
 test("no beta when no pre-release has an APK, or its tag isn't a plain version", () => {
   expect(partVersionsOf([release("v1.2.0", { prerelease: true })], release("v1.0.0"), ".apk").beta).toBeNull();
   expect(partVersionsOf([release("v1.2.0", { ...apk })], release("v1.0.0"), ".apk").beta).toBeNull();
   expect(partVersionsOf([release("v 1/2", { prerelease: true, ...apk })], release("v1.0.0"), ".apk").beta).toBeNull();
-  expect(partVersionsOf([], null, ".apk")).toEqual({ beta: null, production: null });
+  expect(partVersionsOf([], null, ".apk")).toEqual({ beta: null, production: null, lead: null });
   expect(partVersionsOf([], release("<script>"), ".apk").production).toBeNull();
 });
 
 test("a pre-release older than production, left behind by a promotion, isn't a beta; a newer one is", () => {
   const older = [release("v1.23.11", { prerelease: true, ...apk })];
-  expect(partVersionsOf(older, release("v1.23.12"), ".apk")).toEqual({ beta: null, production: "v1.23.12" });
+  expect(partVersionsOf(older, release("v1.23.12"), ".apk")).toEqual({
+    beta: null,
+    production: "v1.23.12",
+    lead: null,
+  });
   expect(partVersionsOf(older, release("v1.23.11"), ".apk").beta).toBeNull();
   const newer = [release("v1.24.0", { prerelease: true, ...apk }), release("v1.23.11", { prerelease: true, ...apk })];
   expect(partVersionsOf(newer, release("v1.23.12"), ".apk").beta).toBe("v1.24.0");
@@ -105,6 +109,71 @@ test("versions compare numerically, so v1.10.0 is newer than v1.9.0", () => {
   expect(partVersionsOf(beta, release("v1.9.0"), ".apk").beta).toBe("v1.10.0");
   const old = [release("v1.9.0", { prerelease: true, ...apk })];
   expect(partVersionsOf(old, release("v1.10.0"), ".apk").beta).toBeNull();
+});
+
+/** @param {string} tag @param {string} published @param {string} [attached] */
+const betaRelease = (tag, published, attached) =>
+  release(tag, {
+    prerelease: true,
+    published_at: published,
+    assets: attached ? [{ name: "deaftly-1.apk", created_at: attached }] : [],
+  });
+
+test("beta's lead counts every beta newer than production, from when the first could reach testers", () => {
+  const releases = [
+    betaRelease("v1.26.0", "2026-11-22T14:51:18Z", "2026-11-22T15:14:00Z"),
+    betaRelease("v1.25.0", "2026-11-22T12:00:33Z"),
+    betaRelease("v1.24.0", "2026-11-21T22:47:03Z", "2026-11-21T23:09:40Z"),
+    betaRelease("v1.23.11", "2026-11-21T16:52:10Z", "2026-11-21T17:06:35Z"),
+  ];
+  expect(partVersionsOf(releases, release("v1.23.12"), ".apk").lead).toEqual({
+    since: "2026-11-21T23:09:40.000Z",
+    releases: 2,
+  });
+  expect(partVersionsOf(releases, release("v1.23.12"), null).lead).toEqual({
+    since: "2026-11-21T22:47:03.000Z",
+    releases: 3,
+  });
+});
+
+test("a Promote leaves only the betas newer than it in the lead", () => {
+  const releases = [
+    betaRelease("v1.3.0", "2026-11-24T09:00:00Z"),
+    release("v1.2.0", { published_at: "2026-11-23T09:00:00Z" }),
+    betaRelease("v1.1.0", "2026-11-22T09:00:00Z"),
+  ];
+  expect(partVersionsOf(releases, release("v1.2.0"), null).lead).toEqual({
+    since: "2026-11-24T09:00:00.000Z",
+    releases: 1,
+  });
+});
+
+test("the lead has no start when GitHub gives no usable date, and still counts", () => {
+  const releases = [betaRelease("v1.2.0", "soon"), release("v1.1.0", { prerelease: true })];
+  expect(partVersionsOf(releases, release("v1.0.0"), null).lead).toEqual({ since: null, releases: 2 });
+});
+
+test("a new beta moves the version, not the start of the lead", async () => {
+  const first = betaRelease("v1.2.0", "2026-11-15T09:00:00Z", "2026-11-15T09:30:00Z");
+  const beta = async () => (await readSignals(makeEnv(), NOW)).deaftly.parts.find(part => part.id === "app")?.beta;
+  stubReleases({ releases: [first] });
+  await refreshVersions(appEnv(), EARLIER);
+  expect(await beta()).toMatchObject({ version: "v1.2.0", since: "2026-11-15T09:30:00.000Z", releases: 1 });
+  stubReleases({ releases: [betaRelease("v1.3.0", "2026-11-25T11:00:00Z", "2026-11-25T11:30:00Z"), first] });
+  await refreshVersions(appEnv(), NOW);
+  expect(await beta()).toMatchObject({
+    version: "v1.3.0",
+    since: "2026-11-15T09:30:00.000Z",
+    releases: 2,
+    amber: true,
+  });
+});
+
+test("with nothing in production, a beta's time is when it was first seen", async () => {
+  stubReleases({ releases: [betaRelease("v1.2.0", "2026-11-15T09:00:00Z", "2026-11-15T09:30:00Z")], latest: 404 });
+  await refreshVersions(appEnv(), NOW);
+  const parts = (await readSignals(makeEnv(), NOW)).deaftly.parts;
+  expect(parts.find(part => part.id === "app")?.beta).toMatchObject({ production: null, since: NOW.toISOString() });
 });
 
 test("the refresh records a part's beta and production under its part, leaving the product's own rows", async () => {
@@ -215,6 +284,7 @@ test("a part's beta shows only when it differs from production, amber after the 
     version: "v1.1.0",
     production: "v1.0.0",
     since: new Date(NOW.getTime() - 3 * DAY_MS).toISOString(),
+    releases: null,
     amber: false,
   });
   expect((await part())?.promoteRepo).toBe(REPO);

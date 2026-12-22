@@ -212,6 +212,7 @@ test("beta shows when its version differs from production's, amber after the con
     version: "v1.15.0",
     production: "v1.14.0",
     since: daysAgo(3),
+    releases: null,
     amber: false,
   });
   await baseEnv.DB.exec("UPDATE products SET beta_amber_days = 2 WHERE slug = 'cl'");
@@ -397,7 +398,7 @@ test("a part with a beta and no production read keeps its beta", async () => {
   await partDeployed("beta", "v1.1.0", daysAgo(3));
   const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
   expect(site.production).toBeNull();
-  expect(site.beta).toEqual({ version: "v1.1.0", production: null, since: daysAgo(3), amber: false });
+  expect(site.beta).toEqual({ version: "v1.1.0", production: null, since: daysAgo(3), releases: null, amber: false });
 });
 
 test("a part's request health covers its own dataset over the 30 days to yesterday", async () => {

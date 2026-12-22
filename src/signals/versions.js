@@ -49,7 +49,9 @@ async function probe(url) {
 }
 
 /**
- * @typedef {{ tag_name?: unknown, draft?: unknown, prerelease?: unknown, assets?: { name?: unknown }[] }} GithubRelease
+ * @typedef {{ tag_name?: unknown, draft?: unknown, prerelease?: unknown, published_at?: unknown, assets?: { name?: unknown, created_at?: unknown }[] }} GithubRelease
+ * @typedef {{ since: string | null, releases: number }} Lead how many betas are newer than production, and since when
+ * @typedef {{ beta: string | null, production: string | null, lead: Lead | null }} PartVersions
  */
 
 /** @param {unknown} tag @returns {string | null} */
@@ -71,31 +73,44 @@ function isNewer(tag, than) {
   return false;
 }
 
+/** @param {GithubRelease} release @param {string} ending */
+const assetOf = (release, ending) =>
+  Array.isArray(release.assets)
+    ? release.assets.find(asset => typeof asset?.name === "string" && asset.name.endsWith(ending))
+    : undefined;
+
 /**
  * A part's beta is its newest release that isn't a draft, is a pre-release and is newer than production, so the older
  * pre-releases a Promote leaves behind never come back as betas. A part that names a beta asset also needs it attached,
  * so only builds that can reach testers count. With no production, any such pre-release counts. Its production is the
- * latest release.
+ * latest release. The beta's lead runs from when the first such pre-release could reach testers, so a new beta doesn't
+ * restart it.
  * @param {GithubRelease[]} releases newest first
  * @param {GithubRelease | null} latest
  * @param {string | null} betaAsset the ending an asset must have, such as `.apk`
- * @returns {{ beta: string | null, production: string | null }}
+ * @returns {PartVersions}
  */
 export function partVersionsOf(releases, latest, betaAsset) {
   const production = versionTag(latest?.tag_name);
-  const candidate = releases.find(release => {
+  const betas = releases.filter(release => {
     const tag = versionTag(release.tag_name);
     return (
       tag !== null &&
       release.draft !== true &&
       release.prerelease === true &&
-      (betaAsset === null ||
-        (Array.isArray(release.assets) &&
-          release.assets.some(asset => typeof asset?.name === "string" && asset.name.endsWith(betaAsset)))) &&
+      (betaAsset === null || assetOf(release, betaAsset) !== undefined) &&
       (production === null || isNewer(tag, production))
     );
   });
-  return { beta: versionTag(candidate?.tag_name), production };
+  if (!betas.length) return { beta: null, production, lead: null };
+  const starts = betas
+    .map(release => Date.parse(String(betaAsset ? assetOf(release, betaAsset)?.created_at : release.published_at)))
+    .filter(Number.isFinite);
+  return {
+    beta: versionTag(betas[0].tag_name),
+    production,
+    lead: { since: starts.length ? new Date(Math.min(...starts)).toISOString() : null, releases: betas.length },
+  };
 }
 
 /**
@@ -105,13 +120,13 @@ export function partVersionsOf(releases, latest, betaAsset) {
  * @param {string} part
  * @param {string} repo
  * @param {string | null} betaAsset
- * @returns {Promise<{ beta: string | null, production: string | null } | null>}
+ * @returns {Promise<PartVersions | null>}
  */
 async function readPartVersions(env, product, part, repo, betaAsset) {
   try {
     const token = await installationToken(env, repo.split("/")[0]);
     const releases = /** @type {GithubRelease[]} */ (
-      await githubCall("GET", `/repos/${repo}/releases?per_page=30`, token)
+      await githubCall("GET", `/repos/${repo}/releases?per_page=100`, token)
     );
     const latest = /** @type {GithubRelease | null} */ (
       await githubCall("GET", `/repos/${repo}/releases/latest`, token).catch(error => {
@@ -159,11 +174,13 @@ export async function refreshVersions(env, now) {
 
   const at = now.toISOString();
   const upsert = env.DB.prepare(
-    `INSERT INTO deployed_versions (product, part, environment, version, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO deployed_versions (product, part, environment, version, first_seen, last_seen, ahead_since, releases_ahead)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (product, part, environment) DO UPDATE SET
        first_seen = CASE WHEN deployed_versions.version = excluded.version THEN deployed_versions.first_seen
                          ELSE excluded.first_seen END,
-       version = excluded.version, last_seen = excluded.last_seen`,
+       version = excluded.version, last_seen = excluded.last_seen,
+       ahead_since = excluded.ahead_since, releases_ahead = excluded.releases_ahead`,
   );
   const statements = [];
   for (const { product, name, version } of seen) {
@@ -171,15 +188,18 @@ export async function refreshVersions(env, now) {
       log(env, "warn", "versions.probe-failed", { product });
       continue;
     }
-    statements.push(upsert.bind(product, "", name, version, at, at));
+    statements.push(upsert.bind(product, "", name, version, at, at, null, null));
   }
   for (const { product, part, versions } of partsSeen) {
     if (!versions) continue;
-    for (const [environment, version] of /** @type {const} */ ([
-      ["beta", versions.beta],
-      ["production", versions.production],
+    for (const [environment, version, lead] of /** @type {const} */ ([
+      ["beta", versions.beta, versions.lead],
+      ["production", versions.production, null],
     ])) {
-      if (version !== null) statements.push(upsert.bind(product, part, environment, version, at, at));
+      if (version !== null)
+        statements.push(
+          upsert.bind(product, part, environment, version, at, at, lead?.since ?? null, lead?.releases ?? null),
+        );
       else if (environment === "beta")
         statements.push(
           env.DB.prepare("DELETE FROM deployed_versions WHERE product = ? AND part = ? AND environment = 'beta'").bind(
