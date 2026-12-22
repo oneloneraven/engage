@@ -41,9 +41,9 @@ test("the change on last month", () => {
 
 test("the beta badge says how far ahead beta is", () => {
   const now = Date.parse("2026-11-25T12:00:00Z");
-  expect(betaText({ version: "v1.15.0", since: "2026-11-22T11:00:00Z" }, now)).toBe(
-    "Beta v1.15.0, 3 days ahead of production",
-  );
+  const beta = { version: "v1.15.0", since: "2026-11-22T11:00:00Z", production: "v1.14.0" };
+  expect(betaText(beta, now)).toBe("Beta v1.15.0, 3 days ahead of production");
+  expect(betaText({ ...beta, production: null }, now)).toBe("Beta v1.15.0, first seen 3 days ago");
 });
 
 test("cells and failing checks are named in words", () => {

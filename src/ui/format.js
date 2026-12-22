@@ -120,11 +120,13 @@ export function itemHeading(item) {
 }
 
 /**
- * @param {{ version: string, since: string }} beta
+ * @param {{ version: string, since: string, production: string | null }} beta
  * @param {number} [now]
  */
-export const betaText = (beta, now = Date.now()) =>
-  `Beta ${beta.version}, ${waitedFor(beta.since, now)} ahead of production`;
+export const betaText = (beta, now = Date.now()) => {
+  const age = waitedFor(beta.since, now);
+  return `Beta ${beta.version}, ${beta.production ? `${age} ahead of production` : `first seen ${age} ago`}`;
+};
 
 const UNITS = /** @type {Record<string, [string, string]>} */ ({
   visits: ["visit", "visits"],
