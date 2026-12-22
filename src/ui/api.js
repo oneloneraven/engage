@@ -10,7 +10,7 @@ import { sentenceFor } from "./errors.js";
  * @typedef {import("../signals/read.js").PartSignal} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts?: PartSignal[] }} Signals
  * @typedef {{ id: string, ref: string | null, sha: string, environment: string, at: string }} LatestRelease
- * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, releasesWaiting?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
+ * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, icon?: string | null, hasInbox?: boolean, oldestReplyOwedAt?: string | null, latestMessageAt?: string | null, releasesWaiting?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
  * @typedef {{ new: number, open: number, replyOwed: number, releasesWaiting: number, links?: { guardian?: string, coraxia?: string }, healthFailing?: number, guardianConnected?: boolean, guardianStandard?: string | null, guardianRefreshedAt?: string | null, oldestReplyOwedAt?: string | null, repositoriesFailing?: number, noProductRepositoriesFailing?: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, ProductCounts> }} Counts
  */
 

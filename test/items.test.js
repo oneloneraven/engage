@@ -529,3 +529,59 @@ describe("list previews", () => {
     expect(await previewOf("out")).toBeNull();
   });
 });
+
+/** @param {string} itemId @param {"in" | "out"} direction @param {string} createdAt */
+async function message(itemId, direction, createdAt) {
+  await baseEnv.DB.prepare(
+    "INSERT INTO messages (id, item_id, direction, body_text, created_at) VALUES (?, ?, ?, 'x', ?)",
+  )
+    .bind(crypto.randomUUID(), itemId, direction, createdAt)
+    .run();
+}
+
+test("each product's oldest reply owed ignores junk and other products", async () => {
+  await seed("junk-owed", { reply_owed_at: T(2), junk: 1 });
+  await seed("owed-late", { reply_owed_at: T(6) });
+  await seed("owed-early", { reply_owed_at: T(4) });
+  await seed("deaftly-owed", { product: "deaftly", reply_owed_at: T(3) });
+  const { byProduct } = await counts(baseEnv);
+  expect(byProduct.cl.oldestReplyOwedAt).toBe(T(4));
+  expect(byProduct.deaftly.oldestReplyOwedAt).toBe(T(3));
+  expect(byProduct.core.oldestReplyOwedAt).toBeNull();
+});
+
+test("each product's latest message is its newest inbound one, ignoring replies and junk", async () => {
+  await seed("a");
+  await seed("b", { junk: 1 });
+  await seed("c", { read_at: T(2), archived_at: T(3) });
+  await message("a", "in", T(2));
+  await message("a", "out", T(9));
+  await message("b", "in", T(8));
+  await message("c", "in", T(5));
+  const { byProduct, new: total } = await counts(baseEnv);
+  expect(byProduct.cl.latestMessageAt).toBe(T(5));
+  expect(byProduct.cl).toMatchObject({ new: 1, open: 0 });
+  expect(total).toBe(1);
+  expect(byProduct.deaftly.latestMessageAt).toBeNull();
+});
+
+test("a product has an inbox when it has a real email domain or a web domain", async () => {
+  const has = async () => Object.entries((await counts(baseEnv)).byProduct).map(([slug, p]) => [slug, p.hasInbox]);
+  expect(Object.fromEntries(await has())).toEqual({
+    "beyond-borders": false,
+    brand: false,
+    cl: true,
+    core: false,
+    deaftly: true,
+  });
+  await baseEnv.DB.exec(`UPDATE products SET domains = '["brand.example"]' WHERE slug = 'brand'`);
+  try {
+    expect(Object.fromEntries(await has()).brand).toBe(true);
+  } finally {
+    await baseEnv.DB.exec("UPDATE products SET domains = '[]' WHERE slug = 'brand'");
+  }
+});
+
+test("each product's counts carry its icon", async () => {
+  expect((await counts(baseEnv)).byProduct.cl.icon).toBe("/products/cl.svg");
+});

@@ -400,7 +400,7 @@ function toolLinks(env) {
 /**
  * @param {ItemsEnv} env
  * @param {Date} [now]
- * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, oldestReplyOwedAt: string | null, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
+ * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, oldestReplyOwedAt: string | null, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
  */
 export async function counts(env, now = new Date()) {
   const [perProduct, owed, waiting, latest, signals, drift] = await Promise.all([
@@ -408,9 +408,19 @@ export async function counts(env, now = new Date()) {
       `SELECT products.slug AS slug, products.name AS name, products.colour AS colour, products.route AS route,
         COALESCE(SUM(CASE WHEN ${NEW} THEN 1 ELSE 0 END), 0) AS new_count,
         COALESCE(SUM(CASE WHEN ${OPEN} THEN 1 ELSE 0 END), 0) AS open_count,
-        COALESCE(SUM(CASE WHEN items.reply_owed_at IS NOT NULL AND items.junk = 0 THEN 1 ELSE 0 END), 0) AS owed_count
+        COALESCE(SUM(CASE WHEN items.reply_owed_at IS NOT NULL AND items.junk = 0 THEN 1 ELSE 0 END), 0) AS owed_count,
+        MIN(CASE WHEN items.junk = 0 THEN items.reply_owed_at END) AS oldest_owed,
+        products.icon AS icon,
+        (products.email_domain NOT LIKE '%.invalid' OR products.domains <> '[]') AS has_inbox,
+        latest_in.at AS latest_message
       FROM products LEFT JOIN items ON items.product = products.slug
-      GROUP BY products.slug, products.name, products.colour, products.route ORDER BY products.slug`,
+      LEFT JOIN (
+        SELECT received.product AS product, MAX(messages.created_at) AS at
+        FROM messages JOIN items AS received ON received.id = messages.item_id
+        WHERE messages.direction = 'in' AND received.junk = 0
+        GROUP BY received.product
+      ) AS latest_in ON latest_in.product = products.slug
+      GROUP BY products.slug ORDER BY products.slug`,
     ).all(),
     env.DB.prepare(
       "SELECT COUNT(*) AS n, MIN(reply_owed_at) AS oldest FROM items WHERE reply_owed_at IS NOT NULL AND junk = 0",
@@ -426,7 +436,7 @@ export async function counts(env, now = new Date()) {
     readSignals(env, now),
     failingRepositories(env, now),
   ]);
-  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
+  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
   const byProduct = {};
   let totalNew = 0;
   let totalOpen = 0;
@@ -445,6 +455,10 @@ export async function counts(env, now = new Date()) {
       new: Number(row.new_count),
       open: Number(row.open_count),
       replyOwed: Number(row.owed_count),
+      icon: row.icon == null ? null : String(row.icon),
+      hasInbox: row.has_inbox === 1,
+      oldestReplyOwedAt: row.oldest_owed == null ? null : String(row.oldest_owed),
+      latestMessageAt: row.latest_message == null ? null : String(row.latest_message),
       releasesWaiting: Number(waiting.results.find(release => release.product === row.slug)?.n ?? 0),
       latestRelease: latestFor(null),
       repositoriesFailing: drift.byProduct[String(row.slug)] ?? [],
