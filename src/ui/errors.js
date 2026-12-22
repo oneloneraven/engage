@@ -17,6 +17,7 @@ const SENTENCES = {
   "coraxia-unavailable": "Couldn't confirm the approval with Coraxia just now",
   "nothing-to-promote": "There's nothing to release: the beta is already what everyone has. Reload the page.",
   "no-release-source": "Engage can't tell which beta this part has, so it can't release it.",
+  "not-promotable": "This part has no Promote workflow, so Engage can't release it.",
   "repo-not-gated": "Engage doesn't gate this repository's releases, so it can't start a release for it.",
   "promote-app-not-configured": "Couldn't start the release: the Promote App isn't connected on this server yet.",
   "promote-unavailable":

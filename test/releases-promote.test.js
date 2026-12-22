@@ -300,6 +300,14 @@ describe("POST /api/products/:slug/parts/:part/promote", () => {
     });
   });
 
+  test("a part with no Promote workflow is 409 and nothing is dispatched or audited", async () => {
+    const calls = stubGithub();
+    const response = await post("/api/products/deaftly/parts/website/promote");
+    expect([response.status, await response.json()]).toEqual([409, { error: "not-promotable" }]);
+    expect(calls).toEqual([]);
+    expect(await audits()).toEqual([]);
+  });
+
   test("a repository Engage doesn't gate is 409", async () => {
     await deployed("production", "v1.2.2");
     await deployed("beta", "v1.2.3");

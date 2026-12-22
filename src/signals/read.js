@@ -231,7 +231,8 @@ export async function readSignals(env, now) {
         name: part.name,
         repos: part.repos,
         beta: part.versions ? betaOf(part.id) : null,
-        promoteRepo: part.versions && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions.repo : null,
+        promoteRepo:
+          part.versions?.promote && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions.repo : null,
         health: !part.monitors.length
           ? { status: "unmonitored", reason: null, link: null, checkedAt: productHealth.checkedAt }
           : fresh

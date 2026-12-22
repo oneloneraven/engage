@@ -68,36 +68,43 @@ test("a beta is the newest pre-release that isn't a draft and carries an APK; pr
     release("v1.2.0", { prerelease: true, ...apk }),
     release("v1.1.0", { prerelease: true, ...apk }),
   ];
-  expect(partVersionsOf(releases, release("v1.0.0"))).toEqual({ beta: "v1.2.0", production: "v1.0.0" });
+  expect(partVersionsOf(releases, release("v1.0.0"), ".apk")).toEqual({ beta: "v1.2.0", production: "v1.0.0" });
 });
 
 test("no beta when no pre-release has an APK, or its tag isn't a plain version", () => {
-  expect(partVersionsOf([release("v1.2.0", { prerelease: true })], release("v1.0.0")).beta).toBeNull();
-  expect(partVersionsOf([release("v1.2.0", { ...apk })], release("v1.0.0")).beta).toBeNull();
-  expect(partVersionsOf([release("v 1/2", { prerelease: true, ...apk })], release("v1.0.0")).beta).toBeNull();
-  expect(partVersionsOf([], null)).toEqual({ beta: null, production: null });
-  expect(partVersionsOf([], release("<script>")).production).toBeNull();
+  expect(partVersionsOf([release("v1.2.0", { prerelease: true })], release("v1.0.0"), ".apk").beta).toBeNull();
+  expect(partVersionsOf([release("v1.2.0", { ...apk })], release("v1.0.0"), ".apk").beta).toBeNull();
+  expect(partVersionsOf([release("v 1/2", { prerelease: true, ...apk })], release("v1.0.0"), ".apk").beta).toBeNull();
+  expect(partVersionsOf([], null, ".apk")).toEqual({ beta: null, production: null });
+  expect(partVersionsOf([], release("<script>"), ".apk").production).toBeNull();
 });
 
 test("a pre-release older than production, left behind by a promotion, isn't a beta; a newer one is", () => {
   const older = [release("v1.23.11", { prerelease: true, ...apk })];
-  expect(partVersionsOf(older, release("v1.23.12"))).toEqual({ beta: null, production: "v1.23.12" });
-  expect(partVersionsOf(older, release("v1.23.11")).beta).toBeNull();
+  expect(partVersionsOf(older, release("v1.23.12"), ".apk")).toEqual({ beta: null, production: "v1.23.12" });
+  expect(partVersionsOf(older, release("v1.23.11"), ".apk").beta).toBeNull();
   const newer = [release("v1.24.0", { prerelease: true, ...apk }), release("v1.23.11", { prerelease: true, ...apk })];
-  expect(partVersionsOf(newer, release("v1.23.12")).beta).toBe("v1.24.0");
+  expect(partVersionsOf(newer, release("v1.23.12"), ".apk").beta).toBe("v1.24.0");
   const mixed = [
     release("v1.23.13", { prerelease: true }),
     ...older,
     release("v1.23.14", { prerelease: true, ...apk }),
   ];
-  expect(partVersionsOf(mixed, release("v1.23.12")).beta).toBe("v1.23.14");
+  expect(partVersionsOf(mixed, release("v1.23.12"), ".apk").beta).toBe("v1.23.14");
+});
+
+test("without a required asset, a newer pre-release with no assets is the beta; drafts and older ones still aren't", () => {
+  const releases = [release("v1.3.0", { draft: true, prerelease: true }), release("v1.2.0", { prerelease: true })];
+  expect(partVersionsOf(releases, release("v1.0.0"), null).beta).toBe("v1.2.0");
+  expect(partVersionsOf(releases, release("v1.0.0"), ".apk").beta).toBeNull();
+  expect(partVersionsOf(releases, release("v1.2.0"), null).beta).toBeNull();
 });
 
 test("versions compare numerically, so v1.10.0 is newer than v1.9.0", () => {
   const beta = [release("v1.10.0", { prerelease: true, ...apk })];
-  expect(partVersionsOf(beta, release("v1.9.0")).beta).toBe("v1.10.0");
+  expect(partVersionsOf(beta, release("v1.9.0"), ".apk").beta).toBe("v1.10.0");
   const old = [release("v1.9.0", { prerelease: true, ...apk })];
-  expect(partVersionsOf(old, release("v1.10.0")).beta).toBeNull();
+  expect(partVersionsOf(old, release("v1.10.0"), ".apk").beta).toBeNull();
 });
 
 test("the refresh records a part's beta and production under its part, leaving the product's own rows", async () => {
@@ -143,6 +150,33 @@ test("a failed read leaves the rows and logs a class, never a body", async () =>
   expect(output).not.toContain("ghs_");
 });
 
+test("a read that throws leaves every stored version as it was", async () => {
+  await deployed("production", "v1.0.0", 30);
+  await deployed("beta", "v1.1.0", 3);
+  const all = async () =>
+    (await baseEnv.DB.prepare("SELECT * FROM deployed_versions ORDER BY product, part, environment").all()).results;
+  const before = await all();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("offline"));
+  await refreshVersions(appEnv(), NOW);
+  expect(await all()).toEqual(before);
+});
+
+test("a part with versions but no Promote workflow has no promote repository", async () => {
+  const parts = (await readSignals(makeEnv(), NOW)).deaftly.parts;
+  expect(parts.find(part => part.id === "website")?.promoteRepo).toBeNull();
+});
+
+test("only the three parts with a Promote workflow are promotable", async () => {
+  const rows = (await baseEnv.DB.prepare("SELECT slug, parts FROM products ORDER BY slug").all()).results;
+  const promotable = rows.flatMap(row =>
+    partsOf(row.parts)
+      .filter(part => part.versions?.promote)
+      .map(part => `${row.slug}/${part.id}`),
+  );
+  expect(promotable).toEqual(["brand/website", "cl/web-app", "deaftly/app"]);
+});
+
 test("no release yet is production-less, and a beta that is no longer one is removed", async () => {
   stubReleases({ releases: [release("v1.2.0", { prerelease: true, ...apk })] });
   await refreshVersions(appEnv(), EARLIER);
@@ -162,6 +196,7 @@ test("a versions source naming a repository that isn't the part's own is ignored
     ]),
   );
   expect(parts.map(part => part.versions?.repo ?? null)).toEqual([REPO, null, null, null]);
+  expect(parts[0].versions?.promote).toBe(false);
 });
 
 /** @param {string} environment @param {string} version @param {number} daysAgo */

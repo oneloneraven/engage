@@ -62,13 +62,13 @@ test("every product has a route that's a safe, unreserved path segment", async (
   });
 });
 
-const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null) => ({
+const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
   id,
   name,
   monitors,
   metrics,
   repos,
-  versions: { source: "github-releases", repo: repos[0], betaAsset },
+  versions: { source: "github-releases", repo: repos[0], betaAsset, promote },
   requests,
   internal,
 });
@@ -87,13 +87,26 @@ test("every product has explicit parts and an icon", async () => {
           ["active-users", "visits"],
           ["oneloneraven/climbing-logbook"],
           null,
+          false,
+          null,
+          true,
         ),
       ],
     },
     deaftly: {
       icon: "/products/deaftly.svg",
       parts: [
-        part("app", "Android app", [], ["site-downloads", "downloads"], ["oneloneraven/deaftly"], null, false, ".apk"),
+        part(
+          "app",
+          "Android app",
+          [],
+          ["site-downloads", "downloads"],
+          ["oneloneraven/deaftly"],
+          null,
+          false,
+          ".apk",
+          true,
+        ),
         part(
           "website",
           "Website",
@@ -134,6 +147,9 @@ test("every product has explicit parts and an icon", async () => {
           ["visits"],
           ["oneloneraven/oneloneraven-website"],
           "oneloneraven_website_requests",
+          false,
+          null,
+          true,
         ),
       ],
     },
@@ -162,6 +178,8 @@ test("a part keeps its request dataset, internal flag and beta asset only when t
       { id: "b", name: "B", repos: ["a/b"], requests: "Not A Dataset", internal: "yes", versions: source("apk") },
       { id: "c", name: "C", repos: ["a/b"], requests: "x".repeat(65), versions: source(7) },
       { id: "d", name: "D", repos: ["a/b"], versions: source(undefined) },
+      { id: "e", name: "E", repos: ["a/b"], versions: { ...source(undefined), promote: true } },
+      { id: "f", name: "F", repos: ["a/b"], versions: { ...source(undefined), promote: "yes" } },
     ]),
   );
   expect(parts.map(p => [p.requests, p.internal, p.versions?.betaAsset])).toEqual([
@@ -169,5 +187,8 @@ test("a part keeps its request dataset, internal flag and beta asset only when t
     [null, false, null],
     [null, false, null],
     [null, false, null],
+    [null, false, null],
+    [null, false, null],
   ]);
+  expect(parts.map(p => p.versions?.promote)).toEqual([false, false, false, false, true, false]);
 });

@@ -42,6 +42,7 @@ export async function startPromote(env, actor, slug, partId) {
   const part = product && partsOf(product.parts).find(candidate => candidate.id === partId);
   if (!part) throw new Error("not-found");
   if (!part.versions) throw new Error("no-release-source");
+  if (!part.versions.promote) throw new Error("not-promotable");
   const { repo } = part.versions;
 
   const { results } = await env.DB.prepare(

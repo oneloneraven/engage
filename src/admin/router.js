@@ -54,6 +54,7 @@ const CLIENT_ERRORS = {
   "promote-failed": 502,
   "nothing-to-promote": 409,
   "no-release-source": 409,
+  "not-promotable": 409,
   "repo-not-gated": 409,
   "send-failed": 502,
 };
