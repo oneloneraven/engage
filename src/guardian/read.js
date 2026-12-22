@@ -116,7 +116,7 @@ export async function readGuardian(env, now) {
  * The repositories with a failing check, each once, by the product that owns them and with no product.
  * @param {{ DB: import("../lib/db.js").Database } & import("./client.js").GuardianEnv} env
  * @param {Date} now
- * @returns {Promise<{ connected: boolean, byProduct: Record<string, FailingRepository[]>, noProduct: FailingRepository[], total: number, standard: string | null, refreshedAt: string | null }>}
+ * @returns {Promise<{ connected: boolean, byProduct: Record<string, FailingRepository[]>, noProduct: FailingRepository[], total: number, checked: number, standard: string | null, refreshedAt: string | null }>}
  */
 export async function failingRepositories(env, now) {
   const { connected, repositories, standard, refreshedAt } = await readGuardian(env, now);
@@ -132,5 +132,6 @@ export async function failingRepositories(env, now) {
     if (product === null) noProduct.push(entry);
     else byProduct[product] = [...(byProduct[product] ?? []), entry];
   }
-  return { connected, byProduct, noProduct, total, standard, refreshedAt };
+  const checked = repositories.filter(repository => repository.url !== null).length;
+  return { connected, byProduct, noProduct, total, checked, standard, refreshedAt };
 }

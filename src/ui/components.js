@@ -9,6 +9,21 @@ export const BLANK = "–";
  */
 
 /**
+ * A product's icon, or its colour swatch at the same size when it has none. Its name is always beside it.
+ * @param {{ icon: string | null, colour: string | null }} product
+ * @param {16 | 20 | 24} size
+ * @returns {HTMLElement}
+ */
+export const productIcon = ({ icon, colour }, size) =>
+  icon
+    ? h("img", { class: `product-icon product-icon-${size}`, src: icon, alt: "" })
+    : h("span", {
+        class: `cs-swatch product-icon product-icon-${size}`,
+        "data-colour": colour ?? "",
+        "aria-hidden": "true",
+      });
+
+/**
  * A status as a word beside a dot.
  * @param {Tone} tone
  * @param {string} text

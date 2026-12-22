@@ -585,3 +585,21 @@ test("a product has an inbox when it has a real email domain or a web domain", a
 test("each product's counts carry its icon", async () => {
   expect((await counts(baseEnv)).byProduct.cl.icon).toBe("/products/cl.svg");
 });
+
+test("the counts say how many repositories Guardian checked, leaving out its other targets", async () => {
+  const insert = (/** @type {string} */ target) =>
+    baseEnv.DB.prepare(
+      "INSERT INTO guardian_results (target, check_id, title, status, reason, checked_at) VALUES (?, 'labels', 'Labels', 'pass', '', ?)",
+    ).bind(target, T(1));
+  await baseEnv.DB.batch(["engage", "guardian", "organisation", "cloudflare"].map(insert));
+  try {
+    const env = makeEnv({
+      GUARDIAN_RESULTS_URL: "https://guardian.example/v1/results",
+      GUARDIAN_CLIENT_ID: "id",
+      GUARDIAN_CLIENT_SECRET: "secret",
+    });
+    expect((await counts(env)).repositoriesChecked).toBe(2);
+  } finally {
+    await baseEnv.DB.exec("DELETE FROM guardian_results");
+  }
+});

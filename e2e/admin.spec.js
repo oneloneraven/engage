@@ -90,7 +90,7 @@ describe("core suite styles", () => {
 
   it("keeps the mark sprite rendered so its fire gradient paints", async () => {
     await browser.url("/");
-    await $(".cs-brand .cs-mark").waitForExist();
+    await $(".cs-switcher-button .cs-mark").waitForExist();
     const display = await browser.execute(() => {
       const sprite = document.querySelector("#mark-e")?.closest("svg");
       return sprite ? getComputedStyle(sprite).display : "missing";
@@ -103,15 +103,31 @@ describe("core suite styles", () => {
 describe("shell", () => {
   const navItem = name => $("nav[aria-label=Main]").$(`a*=${name}`);
 
-  it("has the E mark, links to the other tools and the nav", async () => {
+  const switcher = () => $(".cs-switcher-button");
+  const menu = () => $('.cs-switcher [role="menu"]');
+  const focused = () =>
+    browser.execute(
+      () =>
+        document.activeElement?.querySelector(".cs-switcher-name")?.textContent ??
+        document.activeElement?.className ??
+        "",
+    );
+
+  async function withCounts(change) {
     await browser.url("/");
-    const brand = $(".cs-brand");
-    await expect(brand).toHaveText("Engage");
-    await expect(brand.$('svg[aria-hidden="true"]')).toBeExisting();
-    const suite = $("nav[aria-label='Core Suite']");
-    await expect(suite.$("a=Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
-    await expect(suite.$("a=Coraxia")).toHaveAttribute("href", "http://127.0.0.1:4175");
-    await expect($$(".cs-suite-link .cs-mark-small")).toBeElementsArrayOfSize(2);
+    const counts = await browser.execute(async () => (await fetch("/api/counts")).json());
+    const mock = await browser.mock(api("/api/counts"));
+    await mock.respond({ ...counts, ...change(counts) });
+    await browser.url("/");
+    await switcher().waitForExist();
+  }
+
+  it("has the E mark, the switcher and the nav, with each product's icon", async () => {
+    await browser.url("/");
+    await expect(switcher()).toHaveText("Engage");
+    await expect(switcher().$(".cs-mark svg")).toHaveAttribute("aria-hidden", "true");
+    await expect(switcher()).toHaveAttribute("aria-expanded", "false");
+    await expect(menu()).not.toBeDisplayed();
     for (const [name, href] of [
       ["Home", "/"],
       ["Repositories", "/repositories"],
@@ -123,19 +139,122 @@ describe("shell", () => {
     ])
       await expect(navItem(name)).toHaveAttribute("href", href);
     await expect($(".cs-nav-label")).toHaveText("Products");
-    await expect(navItem("Climbing Logbook").$(".cs-swatch")).toBeExisting();
+    for (const name of ["Climbing Logbook", "Deaftly", "Core Suite", "Beyond Borders", "One Lone Raven"]) {
+      const image = navItem(name).$("img.product-icon");
+      await expect(image).toHaveAttribute("alt", "");
+      await browser.waitUntil(async () => browser.execute(el => el.complete && el.naturalWidth > 0, await image));
+    }
     await expect(navItem("Climbing Logbook").$(".cs-nav-count")).toHaveText(expect.stringContaining("1"));
     await expect(navItem("Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("1"));
   });
 
-  it("leaves out a tool link whose address isn't configured", async () => {
+  it("falls back to a swatch for a product without an icon", async () => {
+    await withCounts(counts => ({
+      byProduct: { ...counts.byProduct, cl: { ...counts.byProduct.cl, icon: null } },
+    }));
+    await expect(navItem("Climbing Logbook").$(".cs-swatch")).toHaveAttribute("data-colour", "gold");
+  });
+
+  it("links nowhere to Coraxia from the top bar", async () => {
     await browser.url("/");
-    const counts = await browser.execute(async () => (await fetch("/api/counts")).json());
-    const mock = await browser.mock(api("/api/counts"));
-    await mock.respond({ ...counts, links: { coraxia: counts.links.coraxia } });
+    await switcher().waitForExist();
+    await expect($$('.cs-topbar a[href^="http://127.0.0.1:4175"]')).toBeElementsArrayOfSize(0);
+    await expect($(".cs-topbar")).not.toHaveText(expect.stringContaining("Coraxia"));
+  });
+
+  it("opens the switcher on Engage and Guardian, and Escape returns focus to its button", async () => {
     await browser.url("/");
-    await $("nav[aria-label='Core Suite']").$("a=Coraxia").waitForExist();
-    await expect($("nav[aria-label='Core Suite']").$("a=Guardian")).not.toBeExisting();
+    await $(".cs-topbar-status").waitForExist();
+    for (const key of ["Enter", " ", "ArrowDown"]) {
+      await browser.execute(el => el.focus(), await switcher());
+      await browser.keys(key);
+      await expect(menu()).toBeDisplayed();
+      await expect(switcher()).toHaveAttribute("aria-expanded", "true");
+      await expect(focused()).resolves.toBe("Engage");
+      await browser.keys("Escape");
+      await expect(menu()).not.toBeDisplayed();
+      await expect(focused()).resolves.toBe("cs-switcher-button");
+    }
+    await browser.keys("Enter");
+    await expect($$('.cs-switcher [role="menuitem"]')).toBeElementsArrayOfSize(2);
+    await expect(menu()).toHaveText(expect.stringContaining("Feedback, releases and health"));
+    await expect(menu()).toHaveText(expect.stringContaining("Standards across every repository"));
+    await expect(menu().$("a*=Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
+    await browser.keys("ArrowDown");
+    await expect(focused()).resolves.toBe("Guardian");
+    await browser.keys("ArrowDown");
+    await expect(focused()).resolves.toBe("Engage");
+    await browser.keys("ArrowUp");
+    await expect(focused()).resolves.toBe("Guardian");
+  });
+
+  it("closes the switcher on an outside click, on Tab and after going to Engage", async () => {
+    await browser.url("/search");
+    await switcher().click();
+    await expect(menu()).toBeDisplayed();
+    await $(".cs-main").click();
+    await expect(menu()).not.toBeDisplayed();
+    await switcher().click();
+    await switcher().click();
+    await expect(menu()).not.toBeDisplayed();
+    await switcher().click();
+    await browser.keys("Tab");
+    await expect(menu()).not.toBeDisplayed();
+    await switcher().click();
+    await menu().$("a*=Engage").click();
+    await expect(menu()).not.toBeDisplayed();
+    expect(new URL(await browser.getUrl()).pathname).toBe("/");
+  });
+
+  it("leaves Guardian out of the switcher when its address isn't configured", async () => {
+    await withCounts(() => ({ links: {} }));
+    await switcher().click();
+    await expect($$('.cs-switcher [role="menuitem"]')).toBeElementsArrayOfSize(1);
+    await expect($("a.cs-topbar-status")).not.toBeExisting();
+  });
+
+  for (const [change, text] of [
+    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All 3 repositories passing"],
+    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 2 }, "2 repositories failing"],
+    [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Guardian not connected"],
+  ])
+    it(`says "${text}" in the top bar, linking to Guardian`, async () => {
+      await withCounts(() => change);
+      const status = $("a.cs-topbar-status");
+      await expect(status.$(".cs-topbar-status-text")).toHaveText(text);
+      await expect(status.$(".cs-topbar-status-short")).not.toBeDisplayed();
+      await expect(status).toHaveAttribute("href", "http://127.0.0.1:4177");
+    });
+
+  it("at 375px shows the status in short and search as a button, without scrolling sideways", async () => {
+    await browser.setViewport({ width: 375, height: 812 });
+    try {
+      await withCounts(() => ({ guardianConnected: false, repositoriesFailing: 0 }));
+      await browser.url("/search");
+      await expect($(".cs-topbar-status-short")).toHaveText("Not connected");
+      const toggle = $("button.search-toggle");
+      const input = $(".cs-search input");
+      await expect(toggle).toHaveAttribute("aria-label", "Search messages");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(input).not.toBeDisplayed();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+      await browser.execute(el => el.focus(), await toggle);
+      await browser.keys("Enter");
+      await expect(input).toBeFocused();
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect((await sizeOf(input)).width).toBeGreaterThan(200);
+      await browser.keys("Escape");
+      await expect(input).not.toBeDisplayed();
+      await expect(toggle).toBeFocused();
+      await toggle.click();
+      await input.setValue("export");
+      await browser.keys("Enter");
+      await browser.waitUntil(async () => (await browser.getUrl()).includes("/search?q=export"));
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
   });
 
   it("marks the current nav item as the route changes", async () => {
@@ -191,7 +310,7 @@ describe("shell", () => {
     await browser.setViewport({ width: 375, height: 812 });
     try {
       await browser.url("/");
-      await $(".cs-brand").waitForExist();
+      await $(".cs-switcher-button").waitForExist();
       const menu = $("button[aria-label=Menu]");
       await expect(menu).toBeDisplayed();
       await expect($("nav[aria-label=Main]")).not.toBeDisplayed();

@@ -135,6 +135,22 @@ export function itemHeading(item) {
 export const betaText = (beta, now = Date.now()) =>
   `Beta ${beta.version}, ${waitedFor(beta.since, now)} ahead of production`;
 
+/** @typedef {{ connected: boolean, failing: number, total: number }} GuardianState */
+
+/**
+ * Guardian's state in words, long and short, and its dot's tone.
+ * @param {GuardianState} guardian
+ * @returns {{ text: string, short: string, tone: "" | "danger" | "muted" }}
+ */
+export function guardianStatus({ connected, failing, total }) {
+  if (!connected) return { text: "Guardian not connected", short: "Not connected", tone: "muted" };
+  const repositories = (/** @type {number} */ n) => `${n} ${n === 1 ? "repository" : "repositories"}`;
+  if (failing > 0) return { text: `${repositories(failing)} failing`, short: `${failing} failing`, tone: "danger" };
+  if (total === 0) return { text: "No Guardian results yet", short: "No results", tone: "muted" };
+  const passing = `${repositories(total)} passing`;
+  return { text: total === 1 ? passing : `All ${passing}`, short: "All passing", tone: "" };
+}
+
 const MONITOR_WORDS = {
   up: "Up",
   down: "Down",

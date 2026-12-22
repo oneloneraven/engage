@@ -400,7 +400,7 @@ function toolLinks(env) {
 /**
  * @param {ItemsEnv} env
  * @param {Date} [now]
- * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, oldestReplyOwedAt: string | null, repositoriesFailing: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
+ * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, oldestReplyOwedAt: string | null, repositoriesFailing: number, repositoriesChecked: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
  */
 export async function counts(env, now = new Date()) {
   const [perProduct, owed, waiting, latest, signals, drift] = await Promise.all([
@@ -483,6 +483,7 @@ export async function counts(env, now = new Date()) {
     guardianRefreshedAt: drift.refreshedAt,
     oldestReplyOwedAt: owed?.oldest == null ? null : String(owed.oldest),
     repositoriesFailing: drift.total,
+    repositoriesChecked: drift.checked,
     noProductRepositoriesFailing: drift.noProduct,
     byProduct,
   };

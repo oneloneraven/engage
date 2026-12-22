@@ -220,6 +220,15 @@ for (const colorScheme of ["light", "dark"])
         await browser.mockRestoreAll();
       });
 
+      it("the open product switcher has no WCAG 2.2 AA violations", async () => {
+        await browser.url("/");
+        await $(".cs-topbar-status").waitForExist();
+        await $(".cs-switcher-button").click();
+        await $('.cs-switcher [role="menu"]').waitForDisplayed();
+        expect(await violations()).toEqual([]);
+        await browser.keys("Escape");
+      });
+
       it("a usage breakdown has no WCAG 2.2 AA violations", async () => {
         await browser.mock(api("/api/products/deaftly/usage/site-downloads")).then(mock =>
           mock.respond(

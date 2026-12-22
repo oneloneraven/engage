@@ -5,6 +5,7 @@ import {
   cellWord,
   changeText,
   checksFailing,
+  guardianStatus,
   healthTone,
   healthWord,
   monitorTone,
@@ -81,4 +82,15 @@ test("a health status and a monitor status each pick the colour of their dot", (
     "muted",
     "muted",
   ]);
+});
+
+test.each([
+  [{ connected: false, failing: 0, total: 0 }, "Guardian not connected", "Not connected", "muted"],
+  [{ connected: true, failing: 0, total: 3 }, "All 3 repositories passing", "All passing", ""],
+  [{ connected: true, failing: 0, total: 1 }, "1 repository passing", "All passing", ""],
+  [{ connected: true, failing: 2, total: 3 }, "2 repositories failing", "2 failing", "danger"],
+  [{ connected: true, failing: 1, total: 3 }, "1 repository failing", "1 failing", "danger"],
+  [{ connected: true, failing: 0, total: 0 }, "No Guardian results yet", "No results", "muted"],
+])("Guardian's status line for %j says it in words", (guardian, text, short, tone) => {
+  expect(guardianStatus(guardian)).toEqual({ text, short, tone });
 });
