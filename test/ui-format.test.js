@@ -5,23 +5,14 @@ import {
   cellWord,
   changeText,
   checksFailing,
+  guardianStatus,
   healthTone,
   healthWord,
   monitorTone,
-  splitText,
+  requestText,
+  usageChange,
+  usageText,
 } from "../src/ui/format.js";
-
-test("the split says who needs you, most first", () => {
-  expect(
-    splitText([
-      { name: "Deaftly", needs: 1 },
-      { name: "Climbing Logbook", needs: 3 },
-      { name: "Beyond Borders", needs: 0 },
-    ]),
-  ).toBe("Climbing Logbook 3 · Deaftly 1");
-  expect(splitText([{ name: "Deaftly", needs: 0 }])).toBe("Nothing waiting");
-  expect(splitText([])).toBe("Nothing waiting");
-});
 
 test("how long ago, in the largest whole unit", () => {
   const now = Date.parse("2026-12-02T12:00:00Z");
@@ -50,9 +41,9 @@ test("the change on last month", () => {
 
 test("the beta badge says how far ahead beta is", () => {
   const now = Date.parse("2026-11-25T12:00:00Z");
-  expect(betaText({ version: "v1.15.0", since: "2026-11-22T11:00:00Z" }, now)).toBe(
-    "Beta v1.15.0, 3 days ahead of production",
-  );
+  const beta = { version: "v1.15.0", since: "2026-11-22T11:00:00Z", production: "v1.14.0" };
+  expect(betaText(beta, now)).toBe("Beta v1.15.0, 3 days ahead of production");
+  expect(betaText({ ...beta, production: null }, now)).toBe("Beta v1.15.0, first seen 3 days ago");
 });
 
 test("cells and failing checks are named in words", () => {
@@ -81,4 +72,31 @@ test("a health status and a monitor status each pick the colour of their dot", (
     "muted",
     "muted",
   ]);
+});
+
+test.each([
+  [{ connected: false, failing: 0, total: 0 }, "Guardian not connected", "Not connected", "muted"],
+  [{ connected: true, failing: 0, total: 3 }, "All 3 repositories passing", "All passing", ""],
+  [{ connected: true, failing: 0, total: 1 }, "1 repository passing", "All passing", ""],
+  [{ connected: true, failing: 2, total: 3 }, "2 repositories failing", "2 failing", "danger"],
+  [{ connected: true, failing: 1, total: 3 }, "1 repository failing", "1 failing", "danger"],
+  [{ connected: true, failing: 0, total: 0 }, "No Guardian results yet", "No results", "muted"],
+])("Guardian's status line for %j says it in words", (guardian, text, short, tone) => {
+  expect(guardianStatus(guardian)).toEqual({ text, short, tone });
+});
+
+test("usage has its unit and its change on the 30 days before", () => {
+  expect(usageText("visits", 1420)).toBe("1,420 visits");
+  expect(usageText("downloads", 1)).toBe("1 download");
+  expect(usageText("something-else", 7)).toBe("7");
+  expect(usageChange(40)).toBe("▲ 40% on previous 30 days");
+  expect(usageChange(-5)).toBe("▼ 5% on previous 30 days");
+  expect(usageChange(0)).toBe("Same as previous 30 days");
+  expect(usageChange(null)).toBe("");
+});
+
+test("request health shows whichever figures there are", () => {
+  expect(requestText({ errorRate: 0.001, p95Ms: 210 })).toBe("p95 210 ms · 0.1% errors");
+  expect(requestText({ errorRate: 0, p95Ms: null })).toBe("0.0% errors");
+  expect(requestText({ errorRate: null, p95Ms: null })).toBe("");
 });

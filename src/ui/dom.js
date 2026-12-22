@@ -52,6 +52,13 @@ export const emptyState = text => h("p", { class: "empty" }, text);
 const RUNBOOKS = "https://github.com/oneloneraven/engage/blob/main/docs/runbooks";
 
 /**
+ * @param {string} runbook its path under docs/runbooks
+ * @param {...(Child | Child[])} children
+ */
+export const runbookLink = (runbook, ...children) =>
+  h("a", { href: `${RUNBOOKS}/${runbook}`, target: "_blank", rel: "noopener noreferrer" }, ...children);
+
+/**
  * A page that isn't set up for this product yet: what it would show, and the runbook that turns it on.
  * @param {string} shows what the page shows once set up
  * @param {string} missing what isn't there yet
@@ -63,13 +70,7 @@ export const setupState = (shows, missing, turnOn, runbook) =>
     "div",
     { class: "setup-state" },
     h("p", null, shows),
-    h(
-      "p",
-      { class: "muted" },
-      `${missing} Turning on ${turnOn}: `,
-      h("a", { href: `${RUNBOOKS}/${runbook}`, target: "_blank", rel: "noopener noreferrer" }, "the runbook"),
-      ".",
-    ),
+    h("p", { class: "muted" }, `${missing} Turning on ${turnOn}: `, runbookLink(runbook, "the runbook"), "."),
   );
 
 /** @param {string} text */

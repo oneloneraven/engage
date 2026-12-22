@@ -1,5 +1,5 @@
 import { env as baseEnv } from "cloudflare:test";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { readProduct, readSignals } from "../src/signals/read.js";
 import { makeEnv } from "./helpers.js";
 
@@ -53,7 +53,7 @@ const ACTIVE = { source: "cl-usage", metric: "active-users", label: "Active clim
 const DOWNLOADS = { source: "github-downloads", metric: "downloads", label: "Downloads", primary: true };
 
 beforeEach(async () => {
-  for (const table of ["health_state", "metric_snapshots", "deployed_versions"])
+  for (const table of ["health_state", "metric_snapshots", "deployed_versions", "request_snapshots"])
     await baseEnv.DB.exec(`DELETE FROM ${table}`);
   await baseEnv.DB.exec(
     "UPDATE products SET engagement = '[]', health_sources = '{}', parts = '[]', beta_amber_days = 7",
@@ -356,4 +356,92 @@ test.each([
 ])("a part with %s is left out", async (_, part) => {
   await parts([part]);
   expect((await readSignals(makeEnv(), NOW)).cl.parts).toEqual([]);
+});
+
+/** @param {string} environment @param {string} version @param {string} firstSeen */
+async function partDeployed(environment, version, firstSeen) {
+  await baseEnv.DB.prepare(
+    "INSERT INTO deployed_versions (product, part, environment, version, first_seen, last_seen) VALUES ('cl', 'site', ?, ?, ?, ?)",
+  )
+    .bind(environment, version, firstSeen, minutesAgo(1))
+    .run();
+}
+
+const SITE = {
+  id: "site",
+  name: "Website",
+  repos: ["a/site"],
+  versions: { source: "github-releases", repo: "a/site" },
+};
+
+/** @param {string} product @param {string} dataset @param {number} n @param {number} requests @param {number} errors @param {number | null} p95 */
+async function requestDay(product, dataset, n, requests, errors, p95) {
+  await baseEnv.DB.prepare(
+    "INSERT INTO request_snapshots (product, dataset, day, requests, server_errors, p95_ms) VALUES (?, ?, ?, ?, ?, ?)",
+  )
+    .bind(product, dataset, day(n), requests, errors, p95)
+    .run();
+}
+
+test("a part has its production version and since when, beside its beta", async () => {
+  await parts([SITE]);
+  await partDeployed("production", "v1.0.0", daysAgo(20));
+  await partDeployed("beta", "v1.1.0", daysAgo(3));
+  const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(site.production).toEqual({ version: "v1.0.0", since: daysAgo(20) });
+  expect(site.beta).toMatchObject({ version: "v1.1.0", production: "v1.0.0" });
+});
+
+test("a part with a beta and no production read keeps its beta", async () => {
+  await parts([SITE]);
+  await partDeployed("beta", "v1.1.0", daysAgo(3));
+  const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(site.production).toBeNull();
+  expect(site.beta).toEqual({ version: "v1.1.0", production: null, since: daysAgo(3), amber: false });
+});
+
+test("a part's request health covers its own dataset over the 30 days to yesterday", async () => {
+  await parts([
+    { ...SITE, requests: "site_requests" },
+    { id: "app", name: "App" },
+    { id: "new", name: "New", requests: "new_requests" },
+  ]);
+  await requestDay("cl", "site_requests", 1, 300, 3, 900);
+  await requestDay("cl", "site_requests", 0, 100, 5, 120);
+  await requestDay("cl", "site_requests", 30, 1000, 1000, 5000);
+  await requestDay("cl", "other_requests", 0, 50, 50, 1);
+  await requestDay("deaftly", "site_requests", 0, 50, 50, 1);
+  const [site, app, fresh] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(site.requests).toEqual({ errorRate: 8 / 400, p95Ms: 120 });
+  expect(app.requests).toBeNull();
+  expect(fresh.requests).toEqual({ errorRate: null, p95Ms: null });
+});
+
+test("a part says whether it's an internal tool", async () => {
+  await parts([
+    { ...SITE, internal: true },
+    { id: "app", name: "App" },
+  ]);
+  expect((await readSignals(makeEnv(), NOW)).cl.parts.map(part => part.internal)).toEqual([true, false]);
+});
+
+test("readSignals reads request snapshots once, however many parts want them", async () => {
+  await parts([
+    { id: "a", name: "A", requests: "a_requests" },
+    { id: "b", name: "B", requests: "b_requests" },
+  ]);
+  const prepare = vi.spyOn(baseEnv.DB, "prepare");
+  try {
+    await readSignals(makeEnv(), NOW);
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes("request_snapshots"))).toHaveLength(1);
+  } finally {
+    prepare.mockRestore();
+  }
+});
+
+test("a part without a version source has no production version, even with one stored", async () => {
+  await parts([{ id: "site", name: "Website" }]);
+  await partDeployed("production", "v1.0.0", daysAgo(20));
+  const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
+  expect(site.production).toBeNull();
 });

@@ -224,12 +224,10 @@ main:focus,
   gap: var(--step-4);
 }
 
-.cs-title .cs-swatch {
+.cs-title .product-icon {
   display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin-right: var(--step-2);
-  vertical-align: 0.05em;
+  margin-right: 10px;
+  vertical-align: -0.2em;
 }
 
 .hub-menu {
@@ -317,20 +315,16 @@ main:focus,
   }
 }
 
-.home {
+.home,
+.home-body {
   display: flex;
   flex-direction: column;
   gap: var(--step-5);
   min-width: 0;
 }
 
-.product-part .part-cell {
-  padding-left: calc(var(--step-5) + var(--step-3));
-}
-
-.product-group + .product-part,
-.product-part + .product-part {
-  border-top-style: dotted;
+.home {
+  container: home / inline-size;
 }
 
 .product-cell {
@@ -344,8 +338,8 @@ main:focus,
   color: var(--text);
 }
 
-.cs-table .what a,
-.cs-table .what span {
+.cs-table:not(.home-table) .what a,
+.cs-table:not(.home-table) .what span {
   color: var(--text);
   font-weight: 600;
 }
@@ -364,15 +358,6 @@ main:focus,
   gap: 6px;
 }
 
-.cell-note {
-  color: var(--muted);
-  font-size: var(--text-small);
-}
-
-.cs-table .cell-note {
-  max-width: 200px;
-}
-
 .mark-sprite {
   position: absolute;
   width: 0;
@@ -385,17 +370,6 @@ main:focus,
   font-weight: 600;
 }
 
-.cs-table .sparkline {
-  width: 72px;
-  height: 18px;
-}
-
-.cs-table .beta-badge {
-  max-width: 180px;
-  white-space: normal;
-}
-
-.cs-table .beta-badge,
 .cs-kv .beta-badge {
   min-height: 22px;
   padding: 0 var(--step-2);
@@ -507,14 +481,6 @@ main:focus,
   display: flex;
   flex-wrap: wrap;
   gap: var(--step-5);
-}
-
-.usage-line + .usage-line {
-  margin-top: var(--step-2);
-}
-
-.trend .usage-line {
-  min-height: 2.6em;
 }
 
 .figure-link {
@@ -1105,11 +1071,6 @@ button:disabled {
   margin-left: 0.5rem;
 }
 
-.beta-cell .promote {
-  display: flex;
-  margin: var(--step-2) 0 0;
-}
-
 .part-betas {
   display: grid;
   gap: 0.5rem;
@@ -1140,4 +1101,430 @@ button:disabled {
 
 .promote-dialog > * + * {
   margin-top: 0.75rem;
+}
+
+.product-icon {
+  flex: none;
+}
+
+.product-icon-16 {
+  width: 16px;
+  height: 16px;
+}
+
+.product-icon-20 {
+  width: 20px;
+  height: 20px;
+}
+
+.product-icon-24 {
+  width: 24px;
+  height: 24px;
+}
+
+.cs-topbar {
+  position: relative;
+}
+
+.status-slot {
+  display: contents;
+}
+
+/* The status has to be said in words and in full, so the narrowest phones give up the tool's name for it. */
+@media (width < 400px) {
+  .switcher-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+a.cs-topbar-status {
+  min-height: var(--control-small);
+  color: var(--muted);
+  text-decoration: none;
+}
+
+a.cs-topbar-status:hover {
+  color: var(--text);
+}
+
+.search-toggle {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .cs-topbar .cs-search {
+    flex: none;
+    height: auto;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+
+  .cs-topbar .cs-search > svg,
+  .cs-topbar .cs-search input {
+    display: none;
+  }
+
+  .search-toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--control);
+    height: var(--control);
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .cs-topbar .cs-search[data-open] {
+    position: absolute;
+    inset: 0;
+    z-index: 11;
+    max-width: none;
+    padding: 0 var(--step-4);
+    background: var(--surface);
+  }
+
+  .cs-topbar .cs-search[data-open] input {
+    display: block;
+    height: var(--control);
+    padding: 0 10px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+  }
+}
+
+@media (max-width: 767px) and (pointer: coarse) {
+  .search-toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.home .cs-panel-meta {
+  margin-left: 0;
+}
+
+.home-table {
+  table-layout: fixed;
+}
+
+.home-table td,
+.home-table th {
+  height: auto;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.home-table tbody td,
+.home-table tbody th {
+  padding: 6px var(--step-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: var(--text-table);
+  font-weight: 400;
+  text-align: left;
+}
+
+.home-table tbody:last-child tr:last-child > * {
+  border-bottom: 0;
+}
+
+.home-table.needs th:nth-child(3),
+.home-table.needs tbody td.cs-actions,
+.home-table.inbox th:nth-child(n + 2):nth-child(-n + 4),
+.home-table.inbox tbody td.cs-num {
+  text-align: right;
+}
+
+.home-table.needs .what a {
+  color: var(--text);
+}
+
+/* Only where there are columns: on stacked rows the widths would squeeze the names. */
+@container home (min-width: 881px) {
+  .home-table tbody tr:last-child > td {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .home-table tbody:last-child tr:last-child > td {
+    border-bottom: 0;
+  }
+
+  .home-table.needs th:nth-child(1) {
+    width: 280px;
+  }
+
+  .home-table.needs th:nth-child(3) {
+    width: 290px;
+  }
+
+  .home-table.inbox th:nth-child(1) {
+    width: 24%;
+  }
+
+  .home-table.inbox th:nth-child(n + 2):nth-child(-n + 4) {
+    width: 11%;
+  }
+
+  .home-table.products th:nth-child(1) {
+    width: 20%;
+  }
+}
+
+.named {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.named > a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.named > .cell {
+  flex: 1;
+}
+
+.home-table .product-group > th {
+  height: 40px;
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
+}
+
+.product-group .named > a {
+  font: 700 var(--text-heading) / 1.4 var(--font-display);
+}
+
+.home-table .part-name {
+  padding-left: calc(var(--step-3) + 34px);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cell-primary,
+.cell-secondary {
+  display: flex;
+  align-items: center;
+  gap: var(--step-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cell-primary {
+  min-height: 26px;
+  font-weight: 600;
+}
+
+.cell-secondary {
+  min-height: 18px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.cell-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-muted .cell-primary,
+div.cell-muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.cell-indent .cell-secondary {
+  padding-left: calc(6px + var(--step-2));
+}
+
+.cell-secondary a {
+  flex: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.cell-primary .figure-link {
+  display: flex;
+  min-width: 0;
+}
+
+.cell .promote {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+.cell .promote .cs-button {
+  height: 24px;
+  padding: 0 var(--step-2);
+}
+
+/* Focus would be cut off by the lines' clipping if it sat outside. */
+.cell a:focus-visible,
+.cell button:focus-visible,
+.named a:focus-visible {
+  outline-offset: -2px;
+}
+
+.beta-version {
+  color: var(--attention-text);
+}
+
+.beta-version.amber {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--attention) 16%, transparent);
+}
+
+.up {
+  color: var(--text);
+}
+
+.down {
+  color: var(--danger);
+}
+
+.inbox-number {
+  color: inherit;
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+  font: 700 16px / 24px var(--font-display);
+  text-align: right;
+}
+
+.inbox-number.zero {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.inbox-number.owed {
+  color: var(--attention-text);
+}
+
+@media (pointer: coarse) {
+  .cell-primary {
+    min-height: 44px;
+  }
+
+  .cell .promote .cs-button {
+    height: 44px;
+  }
+
+  .inbox-number {
+    min-width: 44px;
+    min-height: 44px;
+    line-height: 44px;
+  }
+}
+
+/* Too narrow for columns: each row becomes a block, and each cell carries its column's name. */
+@container home (width < 881px) {
+  .home-table,
+  .home-table tbody {
+    display: block;
+  }
+
+  .home-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .home-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--step-2) var(--step-3);
+    padding: var(--step-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .home-table tbody:last-child tr:last-child {
+    border-bottom: 0;
+  }
+
+  .home-table tbody tr > * {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .home-table tbody tr > :first-child,
+  .home-table tbody tr > [colspan],
+  .home-table.needs tbody tr > * {
+    grid-column: 1 / -1;
+  }
+
+  .home-table.needs tbody td.cs-actions {
+    text-align: left;
+  }
+
+  .home-table.inbox tr {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .home-table.inbox tbody td.cs-num {
+    grid-column: span 2;
+  }
+
+  .home-table.inbox tbody td.cs-num,
+  .home-table.inbox .inbox-number {
+    text-align: left;
+  }
+
+  .home-table.inbox .owed-since,
+  .home-table.inbox .latest {
+    grid-column: span 3;
+  }
+
+  .home-table tbody tr > .part-name {
+    padding: 0;
+  }
+
+  .home-table .product-group {
+    padding: var(--step-2) var(--step-3);
+    background: color-mix(in srgb, var(--raised) 55%, transparent);
+  }
+
+  .home-table .product-group > th {
+    height: auto;
+    background: transparent;
+  }
+
+  .home-table .part-name {
+    font-weight: 600;
+  }
+
+  .home-table.inbox .cell[data-label]::before,
+  .home-table.products .cell[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: var(--text-small);
+    font-weight: 400;
+  }
 }

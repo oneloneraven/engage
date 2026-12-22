@@ -26,14 +26,14 @@ export const waitingPromote = (part, releases) =>
     : undefined;
 
 /**
- * Asks before releasing a beta to everyone. A modal dialog keeps focus inside it and closes on Escape.
+ * Asks before promoting a beta. A modal dialog keeps focus inside it and closes on Escape.
  * @param {{ slug: string, part: PartSignal, tag: string, opener: HTMLElement }} options
  */
 function confirmPromote({ slug, part, tag, opener }) {
-  const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` }, `Release ${tag} to everyone?`);
+  const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` }, `Promote ${tag}?`);
   const status = h("div", { class: "status" });
   const cancel = h("button", { type: "button", class: "cs-button" }, "Cancel");
-  const confirm = h("button", { type: "button", class: "cs-button cs-primary" }, "Release to everyone");
+  const confirm = h("button", { type: "button", class: "cs-button cs-primary" }, "Promote");
   const dialog = h(
     "dialog",
     { class: "promote-dialog", "aria-labelledby": title.id },
@@ -62,10 +62,7 @@ function confirmPromote({ slug, part, tag, opener }) {
       return;
     }
     if (!result.started && !result.release) {
-      replace(
-        status,
-        h("p", { role: "status" }, `Release to everyone already started for ${tag}. Waiting for GitHub.`),
-      );
+      replace(status, h("p", { role: "status" }, `Promote already started for ${tag}. Waiting for GitHub.`));
       confirm.remove();
       cancel.textContent = "Close";
       return;
@@ -79,7 +76,7 @@ function confirmPromote({ slug, part, tag, opener }) {
 }
 
 /**
- * What a part's beta offers: the button to release it to everyone, or once that Promote is waiting, the link to approve
+ * What a part's beta offers: the button to promote it, or once that Promote is waiting, the link to approve
  * it in Coraxia. Nothing when there's no beta, or the part can't be promoted from Engage.
  * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
  */
@@ -108,7 +105,7 @@ export function promoteControl({ slug, hub, part, releases }) {
   const button = h(
     "button",
     { type: "button", class: "cs-button cs-small", "data-promote": part.id },
-    "Release to everyone",
+    "Promote",
     h("span", { class: "visually-hidden" }, ` ${beta.version} for ${part.name}`),
   );
   button.addEventListener("click", () => confirmPromote({ slug, part, tag: beta.version, opener: button }));

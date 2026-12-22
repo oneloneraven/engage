@@ -15,13 +15,14 @@ const SENTENCES = {
   "release-attempt-unknown":
     "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
   "coraxia-unavailable": "Couldn't confirm the approval with Coraxia just now",
-  "nothing-to-promote": "There's nothing to release: the beta is already what everyone has. Reload the page.",
+  "nothing-to-promote": "There's nothing to promote: the beta is already what everyone has. Reload the page.",
   "no-release-source": "Engage can't tell which beta this part has, so it can't release it.",
+  "not-promotable": "This part has no Promote workflow, so Engage can't promote it.",
   "repo-not-gated": "Engage doesn't gate this repository's releases, so it can't start a release for it.",
-  "promote-app-not-configured": "Couldn't start the release: the Promote App isn't connected on this server yet.",
+  "promote-app-not-configured": "Couldn't start the Promote: the Promote App isn't connected on this server yet.",
   "promote-unavailable":
-    "Couldn't start the release: GitHub couldn't find the Promote workflow or the tag, or the Promote App isn't installed on this repository.",
-  "promote-failed": "Couldn't start the release: try again in a minute.",
+    "Couldn't start the Promote: GitHub couldn't find the Promote workflow or the tag, or the Promote App isn't installed on this repository.",
+  "promote-failed": "Couldn't start the Promote: try again in a minute.",
   "source-unavailable": "Couldn't read these figures from their source: try again in a minute.",
   "product-unavailable": "Couldn't reach the product to read these figures: try again in a minute.",
   "bad-request": "That didn't look right: check what you entered and try again.",

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
 import { getProduct, productForEmailDomain, productForOrigin } from "../src/registry.js";
+import { partsOf } from "../src/signals/parts.js";
 
 test("getProduct returns the seeded product with decoded columns", async () => {
   const product = await getProduct(env, "cl");
@@ -59,4 +60,135 @@ test("every product has a route that's a safe, unreserved path segment", async (
     cl: "climbing-logbook",
     deaftly: "deaftly",
   });
+});
+
+const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
+  id,
+  name,
+  monitors,
+  metrics,
+  repos,
+  versions: { source: "github-releases", repo: repos[0], betaAsset, promote },
+  requests,
+  internal,
+});
+
+test("every product has explicit parts and an icon", async () => {
+  const { results } = await env.DB.prepare("SELECT slug, parts, icon FROM products").all();
+  const registry = Object.fromEntries(results.map(row => [row.slug, { icon: row.icon, parts: partsOf(row.parts) }]));
+  expect(registry).toEqual({
+    cl: {
+      icon: "/products/cl.svg",
+      parts: [
+        part(
+          "web-app",
+          "Web app",
+          ["Climbing Logbook home page", "Climbing Logbook app", "Climbing Logbook beta"],
+          ["active-users", "visits"],
+          ["oneloneraven/climbing-logbook"],
+          null,
+          false,
+          null,
+          true,
+        ),
+      ],
+    },
+    deaftly: {
+      icon: "/products/deaftly.svg",
+      parts: [
+        part(
+          "app",
+          "Android app",
+          [],
+          ["site-downloads", "downloads"],
+          ["oneloneraven/deaftly"],
+          null,
+          false,
+          ".apk",
+          true,
+        ),
+        part(
+          "website",
+          "Website",
+          ["Deaftly website"],
+          ["visits"],
+          ["oneloneraven/deaftly-website"],
+          "deaftly_requests",
+        ),
+      ],
+    },
+    core: {
+      icon: "/products/core.svg",
+      parts: ["Engage", "Guardian", "Coraxia"].map(name => {
+        const id = name.toLowerCase();
+        return part(id, name, [name], [], [`oneloneraven/${id}`], `${id}_requests`, true);
+      }),
+    },
+    "beyond-borders": {
+      icon: "/products/beyond-borders.png",
+      parts: [
+        part(
+          "website",
+          "Website",
+          ["Beyond Borders"],
+          ["visits"],
+          ["oneloneraven/beyond-borders"],
+          "beyond_borders_requests",
+        ),
+      ],
+    },
+    brand: {
+      icon: "/products/brand.svg",
+      parts: [
+        part(
+          "website",
+          "Website",
+          ["One Lone Raven website"],
+          ["visits"],
+          ["oneloneraven/oneloneraven-website"],
+          "oneloneraven_website_requests",
+          false,
+          null,
+          true,
+        ),
+      ],
+    },
+  });
+});
+
+test("every part's monitors, figures and request dataset are ones its product has", async () => {
+  const { results } = await env.DB.prepare("SELECT parts, health_sources, engagement FROM products").all();
+  for (const row of results) {
+    const sources = JSON.parse(String(row.health_sources));
+    const names = (sources.betterStack?.monitors ?? []).map(monitor => monitor.name);
+    const datasets = (sources.requests ?? []).map(source => source.dataset);
+    const metrics = JSON.parse(String(row.engagement)).map(entry => entry.metric);
+    const parts = partsOf(row.parts);
+    expect(new Set(parts.flatMap(p => p.monitors))).toEqual(new Set(names));
+    expect(new Set(parts.flatMap(p => p.metrics))).toEqual(new Set(metrics));
+    expect(new Set(parts.flatMap(p => p.requests ?? []))).toEqual(new Set(datasets));
+  }
+});
+
+test("a part keeps its request dataset, internal flag and beta asset only when they are well formed", () => {
+  const source = betaAsset => ({ source: "github-releases", repo: "a/b", betaAsset });
+  const parts = partsOf(
+    JSON.stringify([
+      { id: "a", name: "A", repos: ["a/b"], requests: "a_requests", internal: true, versions: source(".apk") },
+      { id: "b", name: "B", repos: ["a/b"], requests: "Not A Dataset", internal: "yes", versions: source("apk") },
+      { id: "c", name: "C", repos: ["a/b"], requests: "x".repeat(65), versions: source(7) },
+      { id: "d", name: "D", repos: ["a/b"], versions: source(undefined) },
+      { id: "e", name: "E", repos: ["a/b"], versions: { ...source(undefined), promote: true } },
+      { id: "f", name: "F", repos: ["a/b"], versions: { ...source(undefined), promote: "yes" } },
+    ]),
+  );
+  expect(parts.map(p => [p.requests, p.internal, p.versions?.betaAsset])).toEqual([
+    ["a_requests", true, ".apk"],
+    [null, false, null],
+    [null, false, null],
+    [null, false, null],
+    [null, false, null],
+    [null, false, null],
+  ]);
+  expect(parts.map(p => p.versions?.promote)).toEqual([false, false, false, false, true, false]);
 });

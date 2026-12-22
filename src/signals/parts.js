@@ -1,9 +1,10 @@
 const PART = /^[a-z0-9-]{1,40}$/;
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const DATASET = /^[a-z0-9_]{1,64}$/;
 
 /**
- * @typedef {{ source: "github-releases", repo: string }} VersionSource
- * @typedef {{ id: string, name: string, monitors: string[], metrics: string[], repos: string[], versions: VersionSource | null }} Part
+ * @typedef {{ source: "github-releases", repo: string, betaAsset: string | null, promote: boolean }} VersionSource
+ * @typedef {{ id: string, name: string, monitors: string[], metrics: string[], repos: string[], versions: VersionSource | null, requests: string | null, internal: boolean }} Part
  */
 
 /**
@@ -12,14 +13,17 @@ const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
  * @returns {VersionSource | null}
  */
 function versionsOf(part) {
-  const { source, repo } = part.versions ?? {};
+  const { source, repo, betaAsset, promote } = part.versions ?? {};
   if (source !== "github-releases" || typeof repo !== "string" || !REPO.test(repo)) return null;
   const own = Array.isArray(part.repos) && part.repos.includes(repo);
-  return own ? { source, repo } : null;
+  if (!own) return null;
+  const asset = typeof betaAsset === "string" && betaAsset.startsWith(".") ? betaAsset : null;
+  return { source, repo, betaAsset: asset, promote: promote === true };
 }
 
 /**
- * A product's parts (app, website and so on), each naming the monitors, usage figures and repositories that are its own.
+ * A product's parts (app, website and so on), each naming the monitors, usage figures, repositories and request dataset
+ * that are its own.
  * @param {unknown} raw
  * @returns {Part[]}
  */
@@ -34,6 +38,8 @@ export function partsOf(raw) {
       metrics: strings(part.metrics),
       repos: strings(part.repos),
       versions: versionsOf(part),
+      requests: typeof part.requests === "string" && DATASET.test(part.requests) ? part.requests : null,
+      internal: part.internal === true,
     }));
 }
 

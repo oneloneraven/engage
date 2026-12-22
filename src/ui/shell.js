@@ -1,20 +1,23 @@
 import { getCounts } from "./api.js";
+import { productIcon } from "./components.js";
 import { h, icon } from "./dom.js";
+import { guardianStatus } from "./format.js";
 import { onRefresh, redraw } from "./live.js";
 import { markSprite } from "./mark.js";
-import { navigate } from "./router.js";
+import { unhealthyOf } from "./needs.js";
+import { renderSearch } from "./search-box.js";
+import { markIcon, renderSwitcher } from "./switcher.js";
 
-const SEARCH_ICON = ["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z", "m20 20-3.5-3.5"];
 const MENU_ICON = ["M4 7h16", "M4 12h16", "M4 17h16"];
-const UNHEALTHY = ["failing", "degraded"];
 
 /**
- * @typedef {{ slug: string, route: string, name: string, colour: string, needs: number }} NavProduct
- * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: number, repositories: number } }} ShellState
+ * @typedef {{ slug: string, route: string, name: string, colour: string, icon: string | null, needs: number }} NavProduct
+ * @typedef {import("./format.js").GuardianState} GuardianState
+ * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: number, repositories: number }, guardian: GuardianState | null }} ShellState
  */
 
 /** @type {ShellState} */
-const EMPTY = { links: {}, products: [], counts: { home: 0, repositories: 0 } };
+const EMPTY = { links: {}, products: [], counts: { home: 0, repositories: 0 }, guardian: null };
 
 /**
  * @param {import("./api.js").Counts} counts
@@ -26,10 +29,8 @@ export function stateFrom(counts) {
     route: product.route ?? slug,
     name: product.name,
     colour: product.colour ?? "",
-    needs:
-      (UNHEALTHY.includes(product.signals?.health.status ?? "") ? 1 : 0) +
-      (product.releasesWaiting ?? 0) +
-      (product.repositoriesFailing?.length ?? 0),
+    icon: product.icon ?? null,
+    needs: unhealthyOf(product).length + (product.releasesWaiting ?? 0) + (product.repositoriesFailing?.length ?? 0),
   }));
   return {
     links: counts.links ?? {},
@@ -40,17 +41,32 @@ export function stateFrom(counts) {
         (counts.noProductRepositoriesFailing?.length ?? 0),
       repositories: counts.repositoriesFailing ?? 0,
     },
+    guardian:
+      counts.guardianConnected === undefined
+        ? null
+        : {
+            connected: counts.guardianConnected,
+            failing: counts.repositoriesFailing ?? 0,
+            total: counts.repositoriesChecked ?? 0,
+          },
   };
 }
 
 /**
- * @param {string} letter
- * @param {boolean} small
+ * Guardian's state in the top bar, linking to Guardian when its address is configured.
+ * @param {GuardianState} guardian
+ * @param {string | undefined} href
  */
-function markIcon(letter, small) {
-  const span = h("span", { class: small ? "cs-mark cs-mark-small" : "cs-mark" });
-  span.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#mark-${letter}" /></svg>`;
-  return span;
+function statusLine(guardian, href) {
+  const { text, short, tone } = guardianStatus(guardian);
+  return h(
+    href ? "a" : "span",
+    { class: "cs-topbar-status", ...(href && { href }) },
+    markIcon("g", true),
+    h("span", { class: `cs-dot${tone ? ` cs-dot-${tone}` : ""}`, "aria-hidden": "true" }),
+    h("span", { class: "cs-topbar-status-text" }, text),
+    h("span", { class: "cs-topbar-status-short", "aria-hidden": "true" }, short),
+  );
 }
 
 /**
@@ -75,7 +91,9 @@ const countBadge = (count, meaning, danger = false) =>
 export function renderShell(initial = EMPTY) {
   let state = initial;
   let path = "/";
-  const suite = h("nav", { class: "cs-suite", "aria-label": "Core Suite" });
+  const switcher = renderSwitcher({ letter: "e", name: "Engage" });
+  const status = h("div", { class: "status-slot" });
+  const search = renderSearch();
   const nav = h("nav", { class: "cs-nav", id: "main-nav", "aria-label": "Main" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
   const body = h("div", { class: "cs-body" }, nav, main);
@@ -91,40 +109,10 @@ export function renderShell(initial = EMPTY) {
     },
     icon(...MENU_ICON),
   );
-  const input = h("input", {
-    type: "search",
-    name: "q",
-    "aria-label": "Search messages",
-    placeholder: "Search messages",
-  });
   const root = h(
     "div",
     { class: "cs-app" },
-    h(
-      "header",
-      { class: "cs-topbar" },
-      menu,
-      h("a", { class: "cs-brand", href: "/", "data-link": "" }, markIcon("e", false), "Engage"),
-      suite,
-      h(
-        "div",
-        { class: "cs-topbar-end" },
-        h(
-          "form",
-          {
-            class: "cs-search",
-            role: "search",
-            onsubmit: (/** @type {Event} */ event) => {
-              event.preventDefault();
-              const q = input.value.trim();
-              navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
-            },
-          },
-          icon(...SEARCH_ICON),
-          input,
-        ),
-      ),
-    ),
+    h("header", { class: "cs-topbar" }, menu, switcher.root, h("div", { class: "cs-topbar-end" }, status, search.form)),
     body,
   );
 
@@ -144,13 +132,23 @@ export function renderShell(initial = EMPTY) {
 
   function draw() {
     const route = path.split("/")[1] ?? "";
-    redraw(suite, [
-      state.links.guardian &&
-        h("a", { class: "cs-suite-link", href: state.links.guardian }, markIcon("g", true), "Guardian"),
-      state.links.coraxia &&
-        h("a", { class: "cs-suite-link", href: state.links.coraxia }, markIcon("c", true), "Coraxia"),
-    ]);
-    suite.hidden = !state.links.guardian && !state.links.coraxia;
+    redraw(
+      switcher.menu,
+      switcher.items([
+        { letter: "e", name: "Engage", description: "Feedback, releases and health", href: "/", internal: true },
+        ...(state.links.guardian
+          ? [
+              {
+                letter: "g",
+                name: "Guardian",
+                description: "Standards across every repository",
+                href: state.links.guardian,
+              },
+            ]
+          : []),
+      ]),
+    );
+    redraw(status, state.guardian ? [statusLine(state.guardian, state.links.guardian)] : []);
     redraw(nav, [
       item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
       item(
@@ -169,7 +167,7 @@ export function renderShell(initial = EMPTY) {
             item(
               `/${encodeURIComponent(product.route)}`,
               route === product.route,
-              h("span", { class: "cs-swatch", "data-colour": product.colour }),
+              productIcon(product, 16),
               h("span", { class: "cs-nav-text" }, product.name),
               countBadge(product.needs, "need you"),
             ),
@@ -189,6 +187,8 @@ export function renderShell(initial = EMPTY) {
     highlight(next) {
       path = next;
       setOpen(false);
+      switcher.close();
+      search.close();
       draw();
     },
   };

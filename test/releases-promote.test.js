@@ -4,7 +4,7 @@ import { clearInstallationTokens, promoteToken } from "../src/github/app.js";
 import { promoteTagOf } from "../src/releases/promote.js";
 import { createRelease } from "../src/releases/store.js";
 import worker from "../src/worker.js";
-import { makeCtx, makeEnv } from "./helpers.js";
+import { makeCtx, makeEnv, withoutReleaseSource } from "./helpers.js";
 
 const HOST = "https://localhost";
 const REPO = "oneloneraven/deaftly";
@@ -294,8 +294,18 @@ describe("POST /api/products/:slug/parts/:part/promote", () => {
     stubGithub();
     expect((await post("/api/products/nope/parts/app/promote")).status).toBe(404);
     expect((await post("/api/products/deaftly/parts/nope/promote")).status).toBe(404);
-    const website = await post("/api/products/deaftly/parts/website/promote");
-    expect([website.status, await website.json()]).toEqual([409, { error: "no-release-source" }]);
+    await withoutReleaseSource(async () => {
+      const website = await post("/api/products/deaftly/parts/website/promote");
+      expect([website.status, await website.json()]).toEqual([409, { error: "no-release-source" }]);
+    });
+  });
+
+  test("a part with no Promote workflow is 409 and nothing is dispatched or audited", async () => {
+    const calls = stubGithub();
+    const response = await post("/api/products/deaftly/parts/website/promote");
+    expect([response.status, await response.json()]).toEqual([409, { error: "not-promotable" }]);
+    expect(calls).toEqual([]);
+    expect(await audits()).toEqual([]);
   });
 
   test("a repository Engage doesn't gate is 409", async () => {

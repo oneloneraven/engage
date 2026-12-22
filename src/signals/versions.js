@@ -72,14 +72,16 @@ function isNewer(tag, than) {
 }
 
 /**
- * A part's beta is its newest release that isn't a draft, is a pre-release, carries an APK and is newer than production,
- * so only builds that can reach testers count, and the older pre-releases a Promote leaves behind never come back as
- * betas. With no production, any such pre-release counts. Its production is the latest release.
+ * A part's beta is its newest release that isn't a draft, is a pre-release and is newer than production, so the older
+ * pre-releases a Promote leaves behind never come back as betas. A part that names a beta asset also needs it attached,
+ * so only builds that can reach testers count. With no production, any such pre-release counts. Its production is the
+ * latest release.
  * @param {GithubRelease[]} releases newest first
  * @param {GithubRelease | null} latest
+ * @param {string | null} betaAsset the ending an asset must have, such as `.apk`
  * @returns {{ beta: string | null, production: string | null }}
  */
-export function partVersionsOf(releases, latest) {
+export function partVersionsOf(releases, latest, betaAsset) {
   const production = versionTag(latest?.tag_name);
   const candidate = releases.find(release => {
     const tag = versionTag(release.tag_name);
@@ -87,8 +89,9 @@ export function partVersionsOf(releases, latest) {
       tag !== null &&
       release.draft !== true &&
       release.prerelease === true &&
-      Array.isArray(release.assets) &&
-      release.assets.some(asset => typeof asset?.name === "string" && asset.name.endsWith(".apk")) &&
+      (betaAsset === null ||
+        (Array.isArray(release.assets) &&
+          release.assets.some(asset => typeof asset?.name === "string" && asset.name.endsWith(betaAsset)))) &&
       (production === null || isNewer(tag, production))
     );
   });
@@ -101,9 +104,10 @@ export function partVersionsOf(releases, latest) {
  * @param {string} product
  * @param {string} part
  * @param {string} repo
+ * @param {string | null} betaAsset
  * @returns {Promise<{ beta: string | null, production: string | null } | null>}
  */
-async function readPartVersions(env, product, part, repo) {
+async function readPartVersions(env, product, part, repo, betaAsset) {
   try {
     const token = await installationToken(env, repo.split("/")[0]);
     const releases = /** @type {GithubRelease[]} */ (
@@ -115,7 +119,7 @@ async function readPartVersions(env, product, part, repo) {
         throw error;
       })
     );
-    return partVersionsOf(Array.isArray(releases) ? releases : [], latest);
+    return partVersionsOf(Array.isArray(releases) ? releases : [], latest, betaAsset);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     log(env, "warn", "versions.releases-failed", {
@@ -139,16 +143,16 @@ export async function refreshVersions(env, now) {
     environmentsOf(row.environments).map(environment => ({ product: String(row.slug), ...environment })),
   );
   const partTargets = products.results.flatMap(row =>
-    partsOf(row.parts)
-      .filter(part => part.versions)
-      .map(part => ({ product: String(row.slug), part: part.id, repo: String(part.versions?.repo) })),
+    partsOf(row.parts).flatMap(({ id, versions }) =>
+      versions ? [{ product: String(row.slug), part: id, repo: versions.repo, betaAsset: versions.betaAsset }] : [],
+    ),
   );
   const [seen, partsSeen] = await Promise.all([
     Promise.all(targets.map(async target => ({ ...target, version: await probe(target.healthUrl) }))),
     Promise.all(
       partTargets.map(async target => ({
         ...target,
-        versions: await readPartVersions(env, target.product, target.part, target.repo),
+        versions: await readPartVersions(env, target.product, target.part, target.repo, target.betaAsset),
       })),
     ),
   ]);
