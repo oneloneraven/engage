@@ -39,7 +39,7 @@ No hostname is written into the UI's code: the links to the other tools come fro
 
 Each product has one of four named fire colours, stored with the product and returned by the admin API, so the UI never hard-codes a product. A product's colour is never the only way to tell it apart: its name is always beside it. A product with no colour, or one the UI doesn't know, shows `--muted`.
 
-A product's elements read its colour through `--product` and `--product-text`, which Engage sets from the product's colour name. They colour the swatch in the navigation and hub, the inbox avatar tint, the current tab's underline, sparklines and the bars on a product's own pages. A further colour is measured for contrast against every surface in both themes before it is added to the package.
+A product's elements read its colour through `--product` and `--product-text`, which Engage sets from the product's colour name. They colour the swatch shown where a product has no icon, the inbox avatar tint, the current tab's underline, sparklines and the bars on a product's own pages. A further colour is measured for contrast against every surface in both themes before it is added to the package.
 
 ### What Engage adds
 
@@ -62,19 +62,19 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 A page header with today's date, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
 
 1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), then failing repositories (Review). A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. Mail isn't here. With nothing to do, the section says so.
-2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Zero is muted, and a reply owed takes the attention colour.
+2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Both times read the same way, as how long ago. Zero is muted, and a reply owed takes the attention colour.
 3. **Products**, one table in registry order: a header row per product with its icon and name, then a row per part (the registry's `parts`) with Production, Beta, Health, and Usage over the last 30 days.
    - **Production** is the version and when Engage first saw it.
    - **Beta** is a newer pre-release, with how far ahead of production it is, turning to the attention tint after the product's set number of days. A part with a Promote workflow has a Promote button, which asks first and then starts that workflow on the beta's tag. Once that Promote is waiting, the cell shows Approve in Coraxia and a link to the release instead; Engage never approves it itself. A product hub's Overview shows the same beta lines.
-   - **Health** is a dot and word, then why it isn't healthy, or the part's 30-day error rate and latest p95.
+   - **Health** is a dot and word, then why it isn't healthy, or the part's 30-day error rate and latest p95, or when it was last checked if it has no request figures.
    - **Usage** is the part's first headline figure with its change, leading to its details. Internal tools say so instead.
-   - A cell with nothing to show says which: "Not tracked", "Not monitored", "No beta" or "No data yet", with a Set up link where a runbook turns it on.
+   - A cell with nothing to show says which: "Not tracked" (no release source), "Not monitored", "No beta" or "No data yet", with a Set up link where a runbook turns it on.
 
-When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. The latest message is left out, and nothing scrolls sideways.
+When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. Every column is still there, and nothing scrolls sideways.
 
 ### Product hub
 
-`/<route>` is a product's hub: its swatch and name as the page title, its health pill, then tabs for its foundation pages (Overview, Inbox, Releases, Health, Usage), with a product's own pages after them. The current tab is underlined in the product colour. Below 768px the tabs become one menu button naming the current page.
+`/<route>` is a product's hub: its icon (or its swatch when it has none) and name as the page title, its health pill, then tabs for its foundation pages (Overview, Inbox, Releases, Health, Usage), with a product's own pages after them. The current tab is underlined in the product colour. Below 768px the tabs become one menu button naming the current page.
 
 - **Overview** is the product's Needs you table, an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge and the latest release.
 - Every foundation page shows for every product. A page that isn't set up says what it would show and links to the runbook that turns it on.

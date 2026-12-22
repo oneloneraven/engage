@@ -366,6 +366,15 @@ const waitingRelease = (id, rest = {}) => ({
 });
 
 describe("home", () => {
+  it("says when a healthy part was checked, not that something isn't tracked, from the real data", async () => {
+    await browser.url("/");
+    const web = partRow("cl", "web-app");
+    await web.waitForExist();
+    await expect(cellOf(web, "Health").$(".cell-secondary")).toHaveText(
+      expect.stringMatching(/^Checked (just now|\d+ minutes? ago)$/),
+    );
+  });
+
   it("is three sections, with no stat tiles", async () => {
     await browser.url("/");
     await expect($("h1.cs-title")).toHaveText("Home");
@@ -443,7 +452,7 @@ describe("home", () => {
         expect.stringMatching(new RegExp(`^${count}\\b`)),
       );
     await expect(cellOf(cl, "Reply owed").$("a")).toHaveElementClass("owed");
-    await expect(cellOf(cl, "Oldest reply owed")).toHaveText("30 minutes");
+    await expect(cellOf(cl, "Oldest reply owed")).toHaveText("30 minutes ago");
     await expect(cellOf(cl, "Latest message")).toHaveText("2 hours ago");
     const deaftly = inboxRow("deaftly");
     await expect(cellOf(deaftly, "New").$("a")).toHaveElementClass("zero");
@@ -537,7 +546,7 @@ describe("home", () => {
     expect(await linesOf(cellOf(android, "Health"))).toEqual(["Healthy", "No data yet"]);
     expect(await linesOf(cellOf(android, USAGE))).toEqual(["No data yet", ""]);
     const site = partRow("deaftly", "website");
-    expect(await linesOf(cellOf(site, "Health"))).toEqual(["Healthy", "Not tracked"]);
+    expect(await linesOf(cellOf(site, "Health"))).toEqual(["Healthy", "Checked 2 minutes ago"]);
     expect(await linesOf(cellOf(site, USAGE))).toEqual(["No data yet", expect.stringMatching(/^Set up/)]);
     await browser.mockRestoreAll();
   });
@@ -611,6 +620,13 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
+  it("shows the product's icon in its hub's title", async () => {
+    await browser.url("/climbing-logbook");
+    await expect($("h1.cs-title img.product-icon")).toHaveAttribute("src", "/products/cl.svg");
+    await expect($("h1.cs-title img.product-icon")).toHaveAttribute("alt", "");
+    await expect($("h1.cs-title .cs-swatch")).not.toBeExisting();
+  });
+
   it("opens the hubs of the products that take no feedback", async () => {
     await browser.url("/");
     for (const [slug, route, name] of [
@@ -657,7 +673,8 @@ describe("home", () => {
           .map(cell => getComputedStyle(cell, "::before").content),
       );
       expect(labels).toEqual(['"Production"', '"Beta"', '"Health"', `"${USAGE}"`]);
-      await expect(cellOf(inboxRow("cl"), "Latest message")).not.toBeDisplayed();
+      for (const column of ["New", "Open", "Reply owed", "Oldest reply owed", "Latest message"])
+        await expect(cellOf(inboxRow("cl"), column)).toBeDisplayed();
       await expect(partRow("deaftly", "app").$("button=Promote")).toBeDisplayed();
       const cut = await browser.execute(() =>
         [...document.querySelectorAll(".home .named > a, .home .part-name .cell-text")]
@@ -2456,7 +2473,7 @@ describe("live updates", () => {
   });
 });
 
-describe("releasing a beta to everyone", () => {
+describe("promoting a beta", () => {
   const PROMOTE = "/api/products/deaftly/parts/app/promote";
   const betaCell = () => cellOf(partRow("deaftly", "app"), "Beta");
   const dialog = () => $("dialog.promote-dialog");
@@ -2531,7 +2548,7 @@ describe("releasing a beta to everyone", () => {
     await browser.url("/");
     await betaCell().$("button=Promote").click();
     await dialog().waitForDisplayed();
-    await expect(dialog().$("h2")).toHaveText("Release v1.17.0 to everyone?");
+    await expect(dialog().$("h2")).toHaveText("Promote v1.17.0?");
     await expect(dialog()).toHaveText(
       expect.stringContaining(
         "Google Play production is updated only if it's switched on for this product; otherwise this updates GitHub and the website.",
@@ -2552,7 +2569,7 @@ describe("releasing a beta to everyone", () => {
     await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Release to everyone").click();
+    await dialog().$("button=Promote").click();
     await browser.waitUntil(async () => mock.calls.length === 1);
     await expect(dialog()).not.toBeExisting();
     expect(mock.calls[0].postData ?? "").toBe("");
@@ -2563,11 +2580,9 @@ describe("releasing a beta to everyone", () => {
     await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Release to everyone").click();
-    await expect(dialog().$('[role="status"]')).toHaveText(
-      "Release to everyone already started for v1.17.0. Waiting for GitHub.",
-    );
-    await expect(dialog().$("button=Release to everyone")).not.toBeExisting();
+    await dialog().$("button=Promote").click();
+    await expect(dialog().$('[role="status"]')).toHaveText("Promote already started for v1.17.0. Waiting for GitHub.");
+    await expect(dialog().$("button=Promote")).not.toBeExisting();
     await dialog().$("button=Close").click();
     await expect(dialog()).not.toBeExisting();
   });
@@ -2575,9 +2590,9 @@ describe("releasing a beta to everyone", () => {
   it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Release to everyone").click();
+    await dialog().$("button=Promote").click();
     await expect(dialog().$('[role="alert"]')).toHaveText(
-      "Couldn't start the release: the Promote App isn't connected on this server yet.",
+      "Couldn't start the Promote: the Promote App isn't connected on this server yet.",
     );
     await expect(dialog()).toBeDisplayed();
     await dialog().$("button=Cancel").click();

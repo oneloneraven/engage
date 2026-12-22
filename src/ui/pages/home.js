@@ -123,7 +123,7 @@ function inboxTable(entries) {
         count("New", "new", product.new),
         count("Open", "open", product.open),
         count("Reply owed", "reply-owed", product.replyOwed),
-        h("td", { class: "owed-since" }, time("Oldest reply owed", owed ? waitedFor(owed) : "—", !owed)),
+        h("td", { class: "owed-since" }, time("Oldest reply owed", owed ? agoText(owed) : "—", !owed)),
         h("td", { class: "latest" }, time("Latest message", latest ? agoText(latest) : "None yet", true)),
       );
     });
@@ -170,7 +170,8 @@ function healthCell({ health, requests, name }) {
   const detail = () => {
     if (health.status !== "healthy" && health.reason) return health.reason;
     if (requests) return requestText(requests) || "No data yet";
-    return unmonitored ? setUp(HEALTH_RUNBOOK, `monitoring for ${name}`) : "Not tracked";
+    if (unmonitored) return setUp(HEALTH_RUNBOOK, `monitoring for ${name}`);
+    return health.checkedAt ? `Checked ${agoText(health.checkedAt)}` : "Not checked yet";
   };
   return cell("Health", word, detail(), { muted: unmonitored, indent: true });
 }

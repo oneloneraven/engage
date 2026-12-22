@@ -224,12 +224,10 @@ main:focus,
   gap: var(--step-4);
 }
 
-.cs-title .cs-swatch {
+.cs-title .product-icon {
   display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin-right: var(--step-2);
-  vertical-align: 0.05em;
+  margin-right: 10px;
+  vertical-align: -0.2em;
 }
 
 .hub-menu {
@@ -1476,7 +1474,11 @@ div.cell-muted {
   }
 
   .home-table.inbox tr {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .home-table.inbox tbody td.cs-num {
+    grid-column: span 2;
   }
 
   .home-table.inbox tbody td.cs-num,
@@ -1484,12 +1486,9 @@ div.cell-muted {
     text-align: left;
   }
 
-  .home-table.inbox .owed-since {
-    grid-column: 1 / -1;
-  }
-
-  .home-table tbody .latest {
-    display: none;
+  .home-table.inbox .owed-since,
+  .home-table.inbox .latest {
+    grid-column: span 3;
   }
 
   .home-table tbody tr > .part-name {

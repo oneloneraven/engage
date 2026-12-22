@@ -1,5 +1,5 @@
 import { getCounts, getItem, getRelease } from "../api.js";
-import { healthPill } from "../components.js";
+import { healthPill, productIcon } from "../components.js";
 import { failure, h, loading, replace } from "../dom.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub } from "../needs.js";
@@ -111,12 +111,7 @@ export function hubPage(container, context) {
       h(
         "div",
         { class: "cs-page-header" },
-        h(
-          "h1",
-          { class: "cs-title" },
-          h("span", { class: "cs-swatch", "data-colour": product.colour ?? "", "aria-hidden": "true" }),
-          product.name,
-        ),
+        h("h1", { class: "cs-title" }, productIcon(product, 24), product.name),
         health,
         updatedStamp(),
       ),
