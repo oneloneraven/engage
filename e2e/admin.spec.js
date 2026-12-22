@@ -467,6 +467,28 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
+  it("lists waiting releases oldest first, whichever product each belongs to", async () => {
+    const hoursAgo = hours => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const deaftly = { product: "deaftly", productName: "Deaftly", repo: "oneloneraven/deaftly-website" };
+    await mockHome({
+      counts: homeCounts({ releasesWaiting: 4 }),
+      releases: {
+        releases: [
+          waitingRelease("r1", { ...deaftly, ref: "v4.0.0", createdAt: hoursAgo(1) }),
+          waitingRelease("r2", { ref: "v3.0.0", createdAt: hoursAgo(2) }),
+          waitingRelease("r3", { ...deaftly, ref: "v2.0.0", createdAt: hoursAgo(3) }),
+          waitingRelease("r4", { ref: "v1.0.0", createdAt: hoursAgo(4) }),
+        ],
+      },
+    });
+    await browser.url("/");
+    const waiting = $$('[aria-labelledby="needs-title"] tr[data-kind="release"] .what a');
+    await expect(waiting).toBeElementsArrayOfSize(4);
+    const links = await waiting.map(a => a.getText());
+    expect(links.map(text => text.split(" ")[0])).toEqual(["v1.0.0", "v2.0.0", "v3.0.0", "v4.0.0"]);
+    await browser.mockRestoreAll();
+  });
+
   it("shows the inbox of each product that has one, each count opening it filtered", async () => {
     await mockHome({ counts: homeCounts() });
     await browser.url("/");

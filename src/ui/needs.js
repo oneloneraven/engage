@@ -81,8 +81,8 @@ export function needsTable(rows, empty) {
 }
 
 /**
- * What needs you, most urgent first: a part that is failing, a release waiting, then a repository Guardian reports
- * failing. Mail has its own place: Home's Inbox and each product's Inbox panel.
+ * What needs you, most urgent first: a part that is failing, a release waiting (oldest first, whichever its product),
+ * then a repository Guardian reports failing. Mail has its own place: Home's Inbox and each product's Inbox panel.
  * @param {Awaited<ReturnType<typeof loadHub>>["products"]} products
  * @param {import("./api.js").FailingRepository[]} unowned
  */
@@ -124,8 +124,7 @@ export function needRows(products, unowned) {
       actions: [action(href, "Review", failing.name)],
     });
   };
-  for (const { slug, product, needs } of products) {
-    const hub = `/${encodeURIComponent(product.route ?? slug)}`;
+  for (const { slug, product } of products) {
     for (const { part, health: signal } of unhealthyOf(product))
       health.push({
         kind: "health",
@@ -147,34 +146,38 @@ export function needRows(products, unowned) {
             ),
         ],
       });
-    for (const release of [...needs.releases].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-      const href = `${hub}/releases/${encodeURIComponent(release.id)}`;
-      const what = link(href, `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${release.environment}`);
-      const approve = release.approveUrl;
-      releases.push({
-        kind: "release",
-        slug,
-        product: look(product),
-        who: named(product, partOf(product, release.repo)),
-        since: `Waiting ${waitedFor(release.createdAt)}`,
-        what,
-        alone: what.cloneNode(true),
-        detail: release.repo,
-        waiting: waitedFor(release.createdAt),
-        actions: [
-          action(href, "Review", release.ref ?? release.sha.slice(0, 7)),
-          approve &&
-            h(
-              "a",
-              { class: "cs-button cs-small cs-attention", href: approve },
-              "Approve release",
-              h("span", { class: "visually-hidden" }, ` ${release.ref ?? release.sha.slice(0, 7)}`),
-            ),
-        ],
-      });
-    }
     for (const failing of product.repositoriesFailing ?? [])
       repository(failing, slug, named(product, partOf(product, failing.repo)), look(product));
+  }
+  const waiting = products
+    .flatMap(({ slug, product, needs }) => needs.releases.map(release => ({ slug, product, release })))
+    .sort((a, b) => a.release.createdAt.localeCompare(b.release.createdAt));
+  for (const { slug, product, release } of waiting) {
+    const hub = `/${encodeURIComponent(product.route ?? slug)}`;
+    const href = `${hub}/releases/${encodeURIComponent(release.id)}`;
+    const what = link(href, `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${release.environment}`);
+    const approve = release.approveUrl;
+    releases.push({
+      kind: "release",
+      slug,
+      product: look(product),
+      who: named(product, partOf(product, release.repo)),
+      since: `Waiting ${waitedFor(release.createdAt)}`,
+      what,
+      alone: what.cloneNode(true),
+      detail: release.repo,
+      waiting: waitedFor(release.createdAt),
+      actions: [
+        action(href, "Review", release.ref ?? release.sha.slice(0, 7)),
+        approve &&
+          h(
+            "a",
+            { class: "cs-button cs-small cs-attention", href: approve },
+            "Approve release",
+            h("span", { class: "visually-hidden" }, ` ${release.ref ?? release.sha.slice(0, 7)}`),
+          ),
+      ],
+    });
   }
   for (const failing of unowned) repository(failing, "repositories", "Repositories", { icon: null, colour: null });
   return [...health, ...releases, ...repositories];
