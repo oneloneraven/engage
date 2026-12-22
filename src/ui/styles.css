@@ -1528,3 +1528,56 @@ div.cell-muted {
     font-weight: 400;
   }
 }
+
+.hub-needs {
+  container: hub-needs / inline-size;
+}
+
+@container hub-needs (width < 881px) {
+  .hub-needs .cs-table,
+  .hub-needs tbody {
+    display: block;
+  }
+
+  .hub-needs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hub-needs tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--step-2);
+    padding: var(--step-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hub-needs tr:last-child {
+    border-bottom: 0;
+  }
+
+  .hub-needs .cs-table tbody td {
+    height: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .hub-needs td.cs-num:not([data-label]) {
+    display: none;
+  }
+
+  .hub-needs td[data-label]::before {
+    content: attr(data-label) " ";
+  }
+
+  .hub-needs .row-actions {
+    flex-wrap: wrap;
+  }
+}

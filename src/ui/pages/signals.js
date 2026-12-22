@@ -2,7 +2,7 @@ import { getBreakdown, getProduct } from "../api.js";
 import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
 import { onRefresh, redraw, updatedStamp } from "../live.js";
-import { changeText, formatCount, formatDay, formatTime, monitorTone, monitorWord } from "../format.js";
+import { formatCount, formatDay, formatTime, monitorTone, monitorWord, usageChange } from "../format.js";
 import { sparkline } from "../sparkline.js";
 
 /**
@@ -182,7 +182,7 @@ function requestsPanel(worker, n) {
  * @param {import("../api.js").EngagementSignal} metric
  */
 function usageCard(hub, metric) {
-  const change = changeText(metric.change);
+  const change = usageChange(metric.change);
   return h(
     "div",
     { class: "cs-stat", "data-metric": metric.metric },

@@ -48,6 +48,7 @@ export function stateFrom(counts) {
             connected: counts.guardianConnected,
             failing: counts.repositoriesFailing ?? 0,
             total: counts.repositoriesChecked ?? 0,
+            stale: counts.guardianStale ?? false,
           },
   };
 }

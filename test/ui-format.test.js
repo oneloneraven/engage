@@ -3,7 +3,6 @@ import {
   agoText,
   betaText,
   cellWord,
-  changeText,
   checksFailing,
   guardianStatus,
   healthTone,
@@ -30,13 +29,6 @@ test("health words", () => {
     "Unknown",
     "Unknown",
   ]);
-});
-
-test("the change on last month", () => {
-  expect(changeText(12)).toBe("Up 12% on last month");
-  expect(changeText(-4)).toBe("Down 4% on last month");
-  expect(changeText(0)).toBe("Same as last month");
-  expect(changeText(null)).toBe("");
 });
 
 test("the beta badge says how far ahead beta is", () => {
@@ -75,12 +67,19 @@ test("a health status and a monitor status each pick the colour of their dot", (
 });
 
 test.each([
-  [{ connected: false, failing: 0, total: 0 }, "Guardian not connected", "Not connected", "muted"],
-  [{ connected: true, failing: 0, total: 3 }, "All 3 repositories passing", "All passing", ""],
-  [{ connected: true, failing: 0, total: 1 }, "1 repository passing", "All passing", ""],
-  [{ connected: true, failing: 2, total: 3 }, "2 repositories failing", "2 failing", "danger"],
-  [{ connected: true, failing: 1, total: 3 }, "1 repository failing", "1 failing", "danger"],
-  [{ connected: true, failing: 0, total: 0 }, "No Guardian results yet", "No results", "muted"],
+  [{ connected: false, failing: 0, total: 0, stale: false }, "Guardian not connected", "Not connected", "muted"],
+  [{ connected: true, failing: 0, total: 3, stale: false }, "All 3 repositories passing", "All passing", ""],
+  [{ connected: true, failing: 0, total: 1, stale: false }, "1 repository passing", "All passing", ""],
+  [{ connected: true, failing: 2, total: 3, stale: false }, "2 repositories failing", "2 failing", "danger"],
+  [{ connected: true, failing: 1, total: 3, stale: false }, "1 repository failing", "1 failing", "danger"],
+  [{ connected: true, failing: 0, total: 0, stale: false }, "No Guardian results yet", "No results", "muted"],
+  [{ connected: true, failing: 0, total: 3, stale: true }, "Guardian results out of date", "Out of date", "attention"],
+  [
+    { connected: true, failing: 2, total: 3, stale: true },
+    "Guardian results out of date, 2 repositories failing",
+    "Out of date",
+    "danger",
+  ],
 ])("Guardian's status line for %j says it in words", (guardian, text, short, tone) => {
   expect(guardianStatus(guardian)).toEqual({ text, short, tone });
 });

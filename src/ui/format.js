@@ -52,13 +52,6 @@ export const healthTone = status => toneOf({ healthy: "", degraded: "attention",
 export const monitorTone = status =>
   toneOf({ up: "", recovering: "attention", incident: "attention", down: "danger" }, status);
 
-/** @param {number | null} change */
-export function changeText(change) {
-  if (change === null) return "";
-  if (change === 0) return "Same as last month";
-  return change > 0 ? `Up ${change}% on last month` : `Down ${-change}% on last month`;
-}
-
 const COUNT = new Intl.NumberFormat("en-GB");
 
 /** @param {number} value */
@@ -162,16 +155,22 @@ export function requestText({ errorRate, p95Ms }) {
     .join(" · ");
 }
 
-/** @typedef {{ connected: boolean, failing: number, total: number }} GuardianState */
+/** @typedef {{ connected: boolean, failing: number, total: number, stale: boolean }} GuardianState */
 
 /**
  * Guardian's state in words, long and short, and its dot's tone.
  * @param {GuardianState} guardian
- * @returns {{ text: string, short: string, tone: "" | "danger" | "muted" }}
+ * @returns {{ text: string, short: string, tone: "" | "attention" | "danger" | "muted" }}
  */
-export function guardianStatus({ connected, failing, total }) {
+export function guardianStatus({ connected, failing, total, stale }) {
   if (!connected) return { text: "Guardian not connected", short: "Not connected", tone: "muted" };
   const repositories = (/** @type {number} */ n) => `${n} ${n === 1 ? "repository" : "repositories"}`;
+  if (stale) {
+    const text = "Guardian results out of date";
+    return failing > 0
+      ? { text: `${text}, ${repositories(failing)} failing`, short: "Out of date", tone: "danger" }
+      : { text, short: "Out of date", tone: "attention" };
+  }
   if (failing > 0) return { text: `${repositories(failing)} failing`, short: `${failing} failing`, tone: "danger" };
   if (total === 0) return { text: "No Guardian results yet", short: "No results", tone: "muted" };
   const passing = `${repositories(total)} passing`;

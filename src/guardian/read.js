@@ -113,13 +113,15 @@ export async function readGuardian(env, now) {
 }
 
 /**
- * The repositories with a failing check, each once, by the product that owns them and with no product.
+ * The repositories with a failing check, each once, by the product that owns them and with no product. `stale` covers
+ * both ways Guardian can go quiet: Engage can't read it, or it still answers but has stopped checking.
  * @param {{ DB: import("../lib/db.js").Database } & import("./client.js").GuardianEnv} env
  * @param {Date} now
- * @returns {Promise<{ connected: boolean, byProduct: Record<string, FailingRepository[]>, noProduct: FailingRepository[], total: number, checked: number, standard: string | null, refreshedAt: string | null }>}
+ * @returns {Promise<{ connected: boolean, byProduct: Record<string, FailingRepository[]>, noProduct: FailingRepository[], total: number, checked: number, stale: boolean, standard: string | null, refreshedAt: string | null }>}
  */
 export async function failingRepositories(env, now) {
-  const { connected, repositories, standard, refreshedAt } = await readGuardian(env, now);
+  const guardian = await readGuardian(env, now);
+  const { connected, repositories, standard, refreshedAt } = guardian;
   /** @type {Record<string, FailingRepository[]>} */
   const byProduct = {};
   /** @type {FailingRepository[]} */
@@ -133,5 +135,6 @@ export async function failingRepositories(env, now) {
     else byProduct[product] = [...(byProduct[product] ?? []), entry];
   }
   const checked = repositories.filter(repository => repository.url !== null).length;
-  return { connected, byProduct, noProduct, total, checked, standard, refreshedAt };
+  const stale = guardian.stale || (repositories.length > 0 && repositories.every(repository => repository.stale));
+  return { connected, byProduct, noProduct, total, checked, stale, standard, refreshedAt };
 }

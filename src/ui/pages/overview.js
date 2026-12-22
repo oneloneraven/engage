@@ -1,7 +1,7 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
 import { promoteControl } from "../promote.js";
-import { changeText, formatCount, formatDay } from "../format.js";
+import { formatCount, formatDay, usageChange } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
 
@@ -10,7 +10,7 @@ import { sparkline } from "../sparkline.js";
  * @param {import("../api.js").EngagementSignal} engagement
  */
 function usage(hub, engagement) {
-  const change = changeText(engagement.change);
+  const change = usageChange(engagement.change);
   return h(
     "div",
     { class: "usage-figure", "data-metric": engagement.metric },
