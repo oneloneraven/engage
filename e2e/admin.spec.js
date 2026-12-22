@@ -527,7 +527,7 @@ describe("home", () => {
     const web = partRow("cl", "web-app");
     expect(await linesOf(cellOf(web, "Production"))).toEqual(["v1.14.0", "Released 12 days ago"]);
     await expect(cellOf(web, "Beta").$(".beta-version.amber")).toHaveText("v1.15.0");
-    await expect(cellOf(web, "Beta").$(".cell-secondary")).toHaveText("9 days ahead of production");
+    await expect(cellOf(web, "Beta").$(".cell-secondary")).toHaveText("9 days ahead");
     const app = partRow("deaftly", "app");
     await expect(cellOf(app, "Beta").$("button=Promote")).toBeExisting();
     expect(await linesOf(cellOf(app, "Production"))).toEqual(["v1.16.4", "Released 20 days ago"]);
@@ -2582,6 +2582,7 @@ describe("promoting a beta", () => {
                 version: "v1.17.0",
                 production: "v1.16.4",
                 since: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+                releases: 7,
                 amber: false,
               },
               health: { status: "unmonitored", reason: null, link: null, checkedAt: null },
@@ -2612,7 +2613,11 @@ describe("promoting a beta", () => {
     await browser.url("/");
     await partRow("deaftly", "app").waitForExist();
     await expect(betaCell().$(".beta-version")).toHaveText("v1.17.0");
-    await expect(betaCell().$(".cell-secondary")).toHaveText("3 days ahead of production");
+    await expect(betaCell().$(".cell-secondary")).toHaveText("7 releases, 3 days ahead");
+    const cut = await betaCell()
+      .$(".cell-secondary .cell-text")
+      .execute(text => text.scrollWidth > text.clientWidth);
+    expect(cut).toBe(false);
     await expect(betaCell().$("button=Promote")).toBeExisting();
     await expect(partRow("deaftly", "website").$(".beta-version")).not.toBeExisting();
     await expect(partRow("deaftly", "website").$("button")).not.toBeExisting();
@@ -2709,7 +2714,7 @@ describe("promoting a beta", () => {
     await browser.url("/deaftly");
     const line = $('.part-betas li[data-part="app"]');
     await line.waitForExist();
-    await expect(line.$(".beta-badge")).toHaveText("Beta v1.17.0, 3 days ahead of production");
+    await expect(line.$(".beta-badge")).toHaveText("Beta v1.17.0, 7 releases, 3 days ahead of production");
     await expect(line.$("a*=Approve in Coraxia")).toBeExisting();
   });
 });

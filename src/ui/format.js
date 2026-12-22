@@ -113,13 +113,20 @@ export function itemHeading(item) {
 }
 
 /**
- * @param {{ version: string, since: string, production: string | null }} beta
+ * @param {{ since: string, releases: number | null }} beta
  * @param {number} [now]
  */
-export const betaText = (beta, now = Date.now()) => {
-  const age = waitedFor(beta.since, now);
-  return `Beta ${beta.version}, ${beta.production ? `${age} ahead of production` : `first seen ${age} ago`}`;
-};
+export function leadText({ since, releases }, now = Date.now()) {
+  const count = releases ? `${releases} ${releases === 1 ? "release" : "releases"}, ` : "";
+  return `${count}${waitedFor(since, now)} ahead`;
+}
+
+/**
+ * @param {{ version: string, since: string, production: string | null, releases: number | null }} beta
+ * @param {number} [now]
+ */
+export const betaText = (beta, now = Date.now()) =>
+  `Beta ${beta.version}, ${beta.production ? `${leadText(beta, now)} of production` : `first seen ${waitedFor(beta.since, now)} ago`}`;
 
 const UNITS = /** @type {Record<string, [string, string]>} */ ({
   visits: ["visit", "visits"],

@@ -20,7 +20,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ day: string, value: number }} Point
  * @typedef {{ value: number | null, series: Point[], change: number | null }} Figure
  * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
- * @typedef {{ version: string, production: string | null, since: string, amber: boolean }} BetaSignal
+ * @typedef {{ version: string, production: string | null, since: string, releases: number | null, amber: boolean }} BetaSignal
  * @typedef {{ version: string, since: string }} ProductionSignal
  * @typedef {{ errorRate: number | null, p95Ms: number | null }} RequestSummary
  * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
@@ -202,7 +202,9 @@ export async function readSignals(env, now) {
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
       .bind(since, dayOf(yesterday))
       .all(),
-    env.DB.prepare("SELECT product, part, environment, version, first_seen FROM deployed_versions").all(),
+    env.DB.prepare(
+      "SELECT product, part, environment, version, first_seen, ahead_since, releases_ahead FROM deployed_versions",
+    ).all(),
     env.DB.prepare("SELECT repo FROM release_repos").all(),
     env.DB.prepare(
       "SELECT product, dataset, day, requests, server_errors, p95_ms FROM request_snapshots WHERE day >= ? AND day <= ? ORDER BY day",
@@ -234,14 +236,15 @@ export async function readSignals(env, now) {
     const betaOf = (/** @type {string} */ partId) => {
       const production = found(partId, "production");
       const beta = found(partId, "beta");
-      return beta && beta.version !== production?.version
-        ? {
-            version: String(beta.version),
-            production: production ? String(production.version) : null,
-            since: String(beta.first_seen),
-            amber: now.getTime() - Date.parse(String(beta.first_seen)) > Number(row.beta_amber_days) * DAY_MS,
-          }
-        : null;
+      if (!beta || beta.version === production?.version) return null;
+      const since = String((production && beta.ahead_since) ?? beta.first_seen);
+      return {
+        version: String(beta.version),
+        production: production ? String(production.version) : null,
+        since,
+        releases: beta.releases_ahead == null ? null : Number(beta.releases_ahead),
+        amber: now.getTime() - Date.parse(since) > Number(row.beta_amber_days) * DAY_MS,
+      };
     };
     const productionOf = (/** @type {string} */ partId) => {
       const production = found(partId, "production");

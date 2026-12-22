@@ -271,8 +271,10 @@ function signalsSql(now) {
       part: "app",
       environment: "beta",
       version: "v1.17.0",
-      first_seen: new Date(now.getTime() - 3 * DAY_MS).toISOString(),
+      first_seen: new Date(now.getTime() - DAY_MS / 24).toISOString(),
       last_seen: now.toISOString(),
+      ahead_since: new Date(now.getTime() - 3 * DAY_MS).toISOString(),
+      releases_ahead: 7,
     }),
     ...[
       ["cl", "web-app", "production", "v1.14.0", 12],

@@ -5,6 +5,7 @@ import {
   formatToday,
   healthTone,
   healthWord,
+  leadText,
   requestText,
   usageChange,
   usageText,
@@ -151,11 +152,13 @@ function betaCell(entry, part) {
   const control = promoteControl({ slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases });
   const view = control?.querySelector("a[data-link]");
   view?.remove();
-  const age = waitedFor(beta.since);
   return cell(
     "Beta",
     [h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version), control],
-    [view, h("span", { class: "cell-text" }, beta.production ? `${age} ahead of production` : `First seen ${age} ago`)],
+    [
+      view,
+      h("span", { class: "cell-text" }, beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`),
+    ],
   );
 }
 
