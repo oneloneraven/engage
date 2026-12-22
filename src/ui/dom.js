@@ -49,10 +49,10 @@ export function replace(parent, ...children) {
 /** @param {string} text */
 export const emptyState = text => h("p", { class: "empty" }, text);
 
-const RUNBOOKS = "https://github.com/oneloneraven/engage/blob/main/docs/runbooks";
+const RUNBOOKS = "https://github.com/oneloneraven/oneloneraven-vault/blob/main/engage/runbooks";
 
 /**
- * @param {string} runbook its path under docs/runbooks
+ * @param {string} runbook its path under the vault's engage/runbooks
  * @param {...(Child | Child[])} children
  */
 export const runbookLink = (runbook, ...children) =>
@@ -63,7 +63,7 @@ export const runbookLink = (runbook, ...children) =>
  * @param {string} shows what the page shows once set up
  * @param {string} missing what isn't there yet
  * @param {string} turnOn what the runbook turns on
- * @param {string} runbook its path under docs/runbooks
+ * @param {string} runbook its path under the vault's engage/runbooks
  */
 export const setupState = (shows, missing, turnOn, runbook) =>
   h(

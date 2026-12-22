@@ -49,7 +49,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 - **Top bar** (48px): the product switcher, then Guardian's state and search at the far end. Search takes messages across every product.
   - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
-  - Guardian's state is its mark, a dot and a line in words, linking to Guardian.
+  - Guardian's state is its mark, a dot and a line in words, linking to Guardian. It says its results are out of date when Engage last read them over 30 minutes ago, or most repositories were last checked over 36 hours ago.
 - **Left navigation:** Home with a count of what needs you, Repositories with a count of failing repositories, Search, then a Products group with each product's icon (or its swatch when it has none), name and needs-you count. The current page has `aria-current="page"`.
 - **Below 768px** the navigation collapses to a menu button in the top bar, Guardian's state shortens to a few words, and search is a button that opens the field across the bar. Below 400px the switcher also drops its visible name, keeping the mark and chevron, so the status is never cut short.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
@@ -76,7 +76,7 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 
 `/<route>` is a product's hub: its icon (or its swatch when it has none) and name as the page title, its health pill, then tabs for its foundation pages (Overview, Inbox, Releases, Health, Usage), with a product's own pages after them. The current tab is underlined in the product colour. Below 768px the tabs become one menu button naming the current page.
 
-- **Overview** is the product's Needs you table, an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge and the latest release.
+- **Overview** is the product's Needs you table (each row stacks where it's too narrow for columns), an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, and a How it's doing panel: each headline usage figure with its sparkline, the health reason when it isn't healthy, the beta badge and the latest release.
 - Every foundation page shows for every product. A page that isn't set up says what it would show and links to the runbook that turns it on.
 - **Health** is a table of the product's monitors with a status dot and word each, then a panel per Worker with its production requests, availability and server-error rate over 30 days and its latest day's p95, each with a 90-day line. **Usage** is a panel per engagement figure with its 30-day number, its change and a 90-day sparkline.
 - **A usage figure leads to its details** wherever it's shown. Web Analytics visits open the site's page in Cloudflare Web Analytics, with bots excluded, in a new tab. Analytics Engine and GitHub download figures open `/<route>/usage/<metric>`: a table per dimension, largest first, over the last 30 days (GitHub's by release, over all time). Engage builds only these, because nothing else shows them in detail.

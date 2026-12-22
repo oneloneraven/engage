@@ -51,7 +51,7 @@ export async function loadHub() {
  */
 
 /**
- * The table of what needs you in one product, for its overview.
+ * The table of what needs you in one product, for its overview. Too narrow for columns, each row stacks.
  * @param {NeedRow[]} rows
  * @param {string} empty
  */
@@ -62,7 +62,7 @@ export function needsTable(rows, empty) {
     { text: "Waiting", class: "cs-num" },
     { text: "Action", class: "cs-actions" },
   ];
-  return table(
+  const rowsTable = table(
     columns,
     rows.length
       ? rows.map(row =>
@@ -71,12 +71,13 @@ export function needsTable(rows, empty) {
             { "data-kind": row.kind, "data-product": row.slug },
             h("td", { class: "what cs-truncate" }, row.alone),
             h("td", { class: "cs-truncate muted" }, row.detail),
-            h("td", { class: "cs-num muted" }, row.waiting ?? BLANK),
+            h("td", { class: "cs-num muted", "data-label": row.waiting && "Waiting" }, row.waiting ?? BLANK),
             h("td", { class: "cs-actions" }, h("span", { class: "row-actions" }, row.actions)),
           ),
         )
       : emptyRow(columns.length, empty),
   );
+  return h("div", { class: "hub-needs" }, rowsTable);
 }
 
 /**

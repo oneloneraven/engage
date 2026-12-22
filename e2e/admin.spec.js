@@ -217,6 +217,10 @@ describe("shell", () => {
   for (const [change, text] of [
     [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All 3 repositories passing"],
     [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 2 }, "2 repositories failing"],
+    [
+      { guardianConnected: true, guardianStale: true, repositoriesChecked: 3, repositoriesFailing: 0 },
+      "Guardian results out of date",
+    ],
     [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Guardian not connected"],
   ])
     it(`says "${text}" in the top bar, linking to Guardian`, async () => {
@@ -261,6 +265,7 @@ describe("shell", () => {
   for (const [change, short] of [
     [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All passing"],
     [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 3 }, "3 failing"],
+    [{ guardianConnected: true, guardianStale: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "Out of date"],
     [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Not connected"],
   ])
     it(`at 360px shows "${short}" whole, keeping the switcher's name for screen readers`, async () => {
@@ -859,6 +864,42 @@ describe("product hub", () => {
     await browser.mockRestoreAll();
   });
 
+  for (const [width, height] of [
+    [375, 812],
+    [360, 800],
+  ])
+    it(`at ${width}px stacks what needs you here, with nothing cut off or scrolling sideways`, async () => {
+      await browser.setViewport({ width, height });
+      try {
+        await mockHub({
+          repositoriesFailing: [
+            { repo: "oneloneraven/climbing-logbook", name: "climbing-logbook", failing: 2, stale: true },
+          ],
+        });
+        await browser.url("/climbing-logbook");
+        const release = hubRow("release");
+        await expect(release.$("a*=Approve release")).toBeDisplayed();
+        await expect(release.$("td.cs-num")).toHaveText("2 hours");
+        await expect(hubRow("repository").$("td.cs-num")).not.toBeDisplayed();
+        const lefts = await browser.execute(() =>
+          [...document.querySelectorAll(".hub-needs td")]
+            .filter(td => td.offsetParent)
+            .map(td => getComputedStyle(td).textAlign),
+        );
+        expect([...new Set(lefts)]).toEqual(["left"]);
+        expect(await pageOverflow()).toBeLessThanOrEqual(0);
+        const cut = await browser.execute(() =>
+          [...document.querySelectorAll(".hub-needs, .hub-needs td, .cs-scroll:has(.hub-needs)")]
+            .filter(el => el.scrollWidth > el.clientWidth)
+            .map(el => el.className),
+        );
+        expect(cut).toEqual([]);
+      } finally {
+        await browser.setViewport({ width: 1280, height: 900 });
+        await browser.mockRestoreAll();
+      }
+    });
+
   it("shows the inbox as its own card, by status, each count opening the inbox filtered to it", async () => {
     await mockHub({ replyOwed: 4 });
     await browser.url("/climbing-logbook");
@@ -878,7 +919,7 @@ describe("product hub", () => {
     const doing = panelOf("doing-title");
     await expect(doing.$("h2")).toHaveText("How it's doing");
     await expect(doing.$('[data-metric="visits"] .figure')).toHaveText("420");
-    await expect(doing.$(".change")).toHaveText("Up 40% on last month");
+    await expect(doing.$(".change")).toHaveText("▲ 40% on previous 30 days");
     await expect(doing).toHaveText(expect.stringContaining("Visits in the last 30 days"));
     await expect(doing.$("svg.sparkline")).toBeExisting();
     await expect(doing.$('a[href="https://analytics.example/site"]')).toHaveAttribute("target", "_blank");
@@ -1369,7 +1410,7 @@ describe("health and usage", () => {
     const card = $(".usage .cs-stat");
     await expect(card.$(".cs-stat-label")).toHaveText("Visits in the last 30 days, excluding EU visitors");
     await expect(card.$(".cs-stat-value")).toHaveText("420");
-    await expect(card.$(".change")).toHaveText("Up 40% on last month");
+    await expect(card.$(".change")).toHaveText("▲ 40% on previous 30 days");
     await expect(card.$("svg.sparkline")).toBeExisting();
     await expect(card).toHaveText(expect.stringContaining("The line shows each day of the last 90."));
   });
@@ -1482,7 +1523,10 @@ describe("health and usage", () => {
     ]) {
       await browser.url(`/deaftly/${page}`);
       await expect($(".setup-state")).toHaveText(expect.stringContaining(text));
-      await expect($(".setup-state a")).toHaveAttribute("href", expect.stringContaining("/docs/runbooks/"));
+      await expect($(".setup-state a")).toHaveAttribute(
+        "href",
+        expect.stringContaining("/oneloneraven-vault/blob/main/engage/runbooks/"),
+      );
     }
     const tabs = await $$(".cs-tabs a").map(a => a.getText());
     expect(tabs).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage"]);
