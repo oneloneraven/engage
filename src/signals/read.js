@@ -20,8 +20,10 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ day: string, value: number }} Point
  * @typedef {{ value: number | null, series: Point[], change: number | null }} Figure
  * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
- * @typedef {{ version: string, production: string, since: string, amber: boolean }} BetaSignal
- * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, promoteRepo: string | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
+ * @typedef {{ version: string, production: string | null, since: string, amber: boolean }} BetaSignal
+ * @typedef {{ version: string, since: string }} ProductionSignal
+ * @typedef {{ errorRate: number | null, p95Ms: number | null }} RequestSummary
+ * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts: PartSignal[] }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
@@ -173,6 +175,18 @@ function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
 }
 
 /**
+ * A dataset's share of requests that failed across the rows, and the latest day's p95.
+ * @param {Record<string, unknown>[]} rows oldest first
+ * @returns {RequestSummary}
+ */
+function summariseRequests(rows) {
+  const total = rows.reduce((sum, row) => sum + Number(row.requests), 0);
+  const errors = rows.reduce((sum, row) => sum + Number(row.server_errors), 0);
+  const p95 = rows.at(-1)?.p95_ms;
+  return { errorRate: total > 0 ? errors / total : null, p95Ms: p95 == null ? null : Number(p95) };
+}
+
+/**
  * Everything Home shows about each product's health, engagement and beta, read from what the cron jobs stored.
  * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
  * @param {Date} now
@@ -181,7 +195,8 @@ function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
 export async function readSignals(env, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - 2 * WINDOW_DAYS * DAY_MS);
-  const [products, health, snapshots, versions, gated] = await Promise.all([
+  const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
+  const [products, health, snapshots, versions, gated, requestRows] = await Promise.all([
     env.DB.prepare("SELECT slug, engagement, parts, beta_amber_days FROM products ORDER BY slug").all(),
     env.DB.prepare("SELECT product, status, reason, link, monitors, checked_at FROM health_state").all(),
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
@@ -189,6 +204,11 @@ export async function readSignals(env, now) {
       .all(),
     env.DB.prepare("SELECT product, part, environment, version, first_seen FROM deployed_versions").all(),
     env.DB.prepare("SELECT repo FROM release_repos").all(),
+    env.DB.prepare(
+      "SELECT product, dataset, day, requests, server_errors, p95_ms FROM request_snapshots WHERE day >= ? AND day <= ? ORDER BY day",
+    )
+      .bind(windowStart, dayOf(yesterday))
+      .all(),
   ]);
   const gatedRepos = new Set(gated.results.map(row => String(row.repo).toLowerCase()));
 
@@ -209,20 +229,26 @@ export async function readSignals(env, now) {
     const fresh = healthRow !== undefined && now.getTime() - Date.parse(String(healthRow.checked_at)) <= STALE_MS;
     /** @type {MonitorState[]} */
     const states = healthRow ? arrayIn(healthRow.monitors) : [];
+    const found = (/** @type {string} */ partId, /** @type {string} */ environment) =>
+      versions.results.find(v => v.product === slug && v.part === partId && v.environment === environment);
     const betaOf = (/** @type {string} */ partId) => {
-      const found = (/** @type {string} */ environment) =>
-        versions.results.find(v => v.product === slug && v.part === partId && v.environment === environment);
-      const production = found("production");
-      const beta = found("beta");
-      return production && beta && production.version !== beta.version
+      const production = found(partId, "production");
+      const beta = found(partId, "beta");
+      return beta && beta.version !== production?.version
         ? {
             version: String(beta.version),
-            production: String(production.version),
+            production: production ? String(production.version) : null,
             since: String(beta.first_seen),
             amber: now.getTime() - Date.parse(String(beta.first_seen)) > Number(row.beta_amber_days) * DAY_MS,
           }
         : null;
     };
+    const productionOf = (/** @type {string} */ partId) => {
+      const production = found(partId, "production");
+      return production ? { version: String(production.version), since: String(production.first_seen) } : null;
+    };
+    const requestsOf = (/** @type {string} */ dataset) =>
+      summariseRequests(requestRows.results.filter(r => r.product === slug && r.dataset === dataset));
     const parts = partsOf(row.parts).map(part => {
       const mine = states.filter(state => part.monitors.includes(state.name));
       const judged = judgeStates(mine);
@@ -231,6 +257,9 @@ export async function readSignals(env, now) {
         name: part.name,
         repos: part.repos,
         beta: part.versions ? betaOf(part.id) : null,
+        production: productionOf(part.id),
+        requests: part.requests ? requestsOf(part.requests) : null,
+        internal: part.internal,
         promoteRepo:
           part.versions?.promote && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions.repo : null,
         health: !part.monitors.length
@@ -241,7 +270,7 @@ export async function readSignals(env, now) {
         engagement: headlinesOf(entries.filter(entry => part.metrics.includes(entry.metric))).map(figureOf),
       };
     });
-    const ahead = betaOf("");
+    const ahead = found("", "production") ? betaOf("") : null;
     signals[slug] = { health: productHealth, engagement, beta: ahead, parts };
   }
   return signals;
@@ -307,16 +336,16 @@ export async function readProduct(env, slug, now) {
     });
     const recent = rows.filter(row => String(row.day) >= windowStart);
     const total = recent.reduce((sum, row) => sum + Number(row.requests), 0);
-    const errors = recent.reduce((sum, row) => sum + Number(row.server_errors), 0);
-    const latest = series.at(-1);
+    const { errorRate } = summariseRequests(recent);
+    const { p95Ms } = summariseRequests(rows);
     return {
       dataset,
       name,
       requests: recent.length ? total : null,
-      availability: total > 0 ? 1 - errors / total : null,
-      errorRate: total > 0 ? errors / total : null,
-      p95Ms: latest?.p95Ms ?? null,
-      p95Day: latest?.p95Ms == null ? null : latest.day,
+      availability: errorRate === null ? null : 1 - errorRate,
+      errorRate,
+      p95Ms,
+      p95Day: p95Ms === null ? null : (series.at(-1)?.day ?? null),
       series,
     };
   });

@@ -6,7 +6,7 @@ import { sentenceFor } from "./errors.js";
 /**
  * @typedef {{ status: string, reason: string | null, link: string | null, checkedAt: string | null }} HealthSignal
  * @typedef {import("../signals/read.js").EngagementSignal} EngagementSignal
- * @typedef {{ version: string, production: string, since: string, amber: boolean }} BetaSignal
+ * @typedef {{ version: string, production: string | null, since: string, amber: boolean }} BetaSignal
  * @typedef {import("../signals/read.js").PartSignal} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts?: PartSignal[] }} Signals
  * @typedef {{ id: string, ref: string | null, sha: string, environment: string, at: string }} LatestRelease
