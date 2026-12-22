@@ -7,7 +7,7 @@ const NOT_REPOSITORIES = new Set(["organisation", "cloudflare", "coraxia"]);
 
 /**
  * @typedef {{ status: string, reason: string, link: string | null }} StoredCell
- * @typedef {{ repo: string, name: string, url: string | null, product: string | null, checkedAt: string, stale: boolean, failing: number, cells: Record<string, StoredCell> }} RepositoryResult
+ * @typedef {{ repo: string, name: string, url: string | null, product: string | null, checkedAt: string, lastCheckedAt: string, stale: boolean, failing: number, cells: Record<string, StoredCell> }} RepositoryResult
  * @typedef {{ repo: string, name: string, failing: number, stale: boolean }} FailingRepository
  * @typedef {{
  *   connected: boolean,
@@ -19,6 +19,12 @@ const NOT_REPOSITORIES = new Set(["organisation", "cloudflare", "coraxia"]);
  *   repositories: RepositoryResult[],
  * }} Guardian
  */
+
+/**
+ * @param {string} checkedAt
+ * @param {Date} now
+ */
+const tooOld = (checkedAt, now) => now.getTime() - Date.parse(checkedAt) > STALE_RESULT_MS;
 
 /**
  * Which product each repository belongs to, by its lower-cased name, and the products' order.
@@ -79,6 +85,7 @@ export async function readGuardian(env, now) {
       url: repo === target ? null : `https://github.com/${repo}`,
       product: byRepo.get(repo.toLowerCase()) ?? null,
       checkedAt: String(row.checked_at),
+      lastCheckedAt: String(row.checked_at),
       stale: false,
       failing: 0,
       cells: {},
@@ -89,6 +96,7 @@ export async function readGuardian(env, now) {
       link: row.link == null ? null : String(row.link),
     };
     if (String(row.checked_at) < entry.checkedAt) entry.checkedAt = String(row.checked_at);
+    if (String(row.checked_at) > entry.lastCheckedAt) entry.lastCheckedAt = String(row.checked_at);
     if (row.status === "fail") entry.failing++;
     repositories.set(repo, entry);
   }
@@ -97,7 +105,7 @@ export async function readGuardian(env, now) {
   const sorted = [...repositories.values()]
     .map(entry => {
       for (const { id } of checks) entry.cells[id] ??= { status: "n/a", reason: "Doesn't apply", link: null };
-      return { ...entry, stale: now.getTime() - Date.parse(entry.checkedAt) > STALE_RESULT_MS };
+      return { ...entry, stale: tooOld(entry.checkedAt, now) };
     })
     .sort((a, b) => rank(a.product) - rank(b.product) || a.name.localeCompare(b.name));
   const refreshedAt = snapshot?.refreshed_at == null ? null : String(snapshot.refreshed_at);
@@ -114,7 +122,9 @@ export async function readGuardian(env, now) {
 
 /**
  * The repositories with a failing check, each once, by the product that owns them and with no product. `stale` covers
- * both ways Guardian can go quiet: Engage can't read it, or it still answers but has stopped checking.
+ * both ways Guardian can go quiet: Engage can't read it, or it still answers but its sweep has stopped. The sweep is
+ * judged by most repositories' newest check: a push still rechecks one, and a deleted repository or a check Guardian
+ * no longer runs keeps its last result for good.
  * @param {{ DB: import("../lib/db.js").Database } & import("./client.js").GuardianEnv} env
  * @param {Date} now
  * @returns {Promise<{ connected: boolean, byProduct: Record<string, FailingRepository[]>, noProduct: FailingRepository[], total: number, checked: number, stale: boolean, standard: string | null, refreshedAt: string | null }>}
@@ -134,7 +144,9 @@ export async function failingRepositories(env, now) {
     if (product === null) noProduct.push(entry);
     else byProduct[product] = [...(byProduct[product] ?? []), entry];
   }
-  const checked = repositories.filter(repository => repository.url !== null).length;
-  const stale = guardian.stale || (repositories.length > 0 && repositories.every(repository => repository.stale));
+  const swept = repositories.filter(repository => repository.url !== null);
+  const checked = swept.length;
+  const stale =
+    guardian.stale || swept.filter(repository => tooOld(repository.lastCheckedAt, now)).length > checked / 2;
   return { connected, byProduct, noProduct, total, checked, stale, standard, refreshedAt };
 }

@@ -286,15 +286,32 @@ test("Engage's own conformance tables are gone", async () => {
   expect(results).toEqual([]);
 });
 
-test("the counts say Guardian's results are out of date once the last refresh or every check is too old", async () => {
+test("the counts say Guardian's results are out of date once the last refresh or most repositories' checks are too old", async () => {
   const at = (/** @type {number} */ minutes) => new Date(NOW.getTime() + minutes * 60_000);
   expect((await failingRepositories(connected(), NOW)).stale).toBe(false);
   answer();
   await refreshGuardian(connected(), NOW);
   expect((await failingRepositories(connected(), at(30))).stale).toBe(false);
   expect((await failingRepositories(connected(), at(31))).stale).toBe(true);
-  answer([result("engage", "ruleset", "pass", OLD)]);
+  answer([
+    result("engage", "ruleset", "pass", OLD),
+    result("project-bootstrap", "ruleset", "pass", OLD),
+    result("climbing-logbook", "ruleset", "pass"),
+    result("coraxia", "ruleset", "pass"),
+    result("cloudflare", "ruleset", "pass"),
+  ]);
   await refreshGuardian(connected(), NOW);
   expect((await failingRepositories(connected(), NOW)).stale).toBe(true);
   expect((await counts(connected())).guardianStale).toBe(true);
+});
+
+test("a check Guardian no longer runs doesn't make its results look out of date", async () => {
+  answer(
+    ["engage", "project-bootstrap"].flatMap(target => [
+      result(target, "ruleset", "pass"),
+      result(target, "deploy-keys", "pass", OLD),
+    ]),
+  );
+  await refreshGuardian(connected(), NOW);
+  expect((await failingRepositories(connected(), NOW)).stale).toBe(false);
 });

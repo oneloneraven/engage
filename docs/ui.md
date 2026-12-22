@@ -49,7 +49,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 - **Top bar** (48px): the product switcher, then Guardian's state and search at the far end. Search takes messages across every product.
   - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
-  - Guardian's state is its mark, a dot and a line in words, linking to Guardian. It says its results are out of date when Engage last read them over 30 minutes ago, or every check in them is over 36 hours old.
+  - Guardian's state is its mark, a dot and a line in words, linking to Guardian. It says its results are out of date when Engage last read them over 30 minutes ago, or most repositories were last checked over 36 hours ago.
 - **Left navigation:** Home with a count of what needs you, Repositories with a count of failing repositories, Search, then a Products group with each product's icon (or its swatch when it has none), name and needs-you count. The current page has `aria-current="page"`.
 - **Below 768px** the navigation collapses to a menu button in the top bar, Guardian's state shortens to a few words, and search is a button that opens the field across the bar. Below 400px the switcher also drops its visible name, keeping the mark and chevron, so the status is never cut short.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
