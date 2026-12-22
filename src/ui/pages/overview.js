@@ -68,12 +68,7 @@ export function overview(entry) {
   const health = signals?.health;
   const latest = product.latestRelease;
   return [
-    panel(
-      "needs-title",
-      "Needs you",
-      needsTable(needRows([entry], []), { product: false, empty: "Nothing needs you here." }),
-      { rule: true },
-    ),
+    panel("needs-title", "Needs you", needsTable(needRows([entry], []), "Nothing needs you here."), { rule: true }),
     panel("inbox-title", "Inbox", h("div", { class: "inbox-card" }, inboxCounts(`${hub}/inbox`, product)), {
       scroll: false,
     }),

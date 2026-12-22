@@ -59,13 +59,18 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ### Home
 
-A page header with today's date, then:
+A page header with today's date, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
 
-1. **Four stat tiles:** Needs you (with the split by product), Releases waiting (the oldest), Replies owed (the oldest) and Guardian (failing repositories, "All passing" or "Not connected"). A tile whose number needs action takes the attention edge.
-2. **A Needs you table**, with a short fire rule at its heading: product, what, detail, how long it has waited, and the actions on the row. Rows are most urgent first: failing or degraded health, releases waiting (Review and Approve), then failing repositories (Review). Mail isn't here: it's in each product's inbox counts. With nothing to do, the table says so.
-3. **A Products table**, in registry order: product, health, each headline usage figure over 30 days with its change and a sparkline, beta, latest release, and the inbox by status (new, open, reply owed), each count linking to the inbox filtered to it. A product with parts (the registry's `parts`, such as Deaftly's app and website) is a heading row with its product-wide health, beta and inbox, then a row per part with that part's own health, figures and latest release. A part whose versions come from GitHub Releases (the registry's `versions` source) shows its own beta in its row. While that beta is ahead of production, the row has a Release to everyone button, which asks first and then starts the repository's Promote workflow on the beta's tag. Once that Promote is waiting, the row shows Approve in Coraxia and a link to the release instead; Engage never approves it itself. A product hub's Overview shows the same beta lines.
+1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), then failing repositories (Review). A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. Mail isn't here. With nothing to do, the section says so.
+2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Zero is muted, and a reply owed takes the attention colour.
+3. **Products**, one table in registry order: a header row per product with its icon and name, then a row per part (the registry's `parts`) with Production, Beta, Health, and Usage over the last 30 days.
+   - **Production** is the version and when Engage first saw it.
+   - **Beta** is a newer pre-release, with how far ahead of production it is, turning to the attention tint after the product's set number of days. A part with a Promote workflow has a Promote button, which asks first and then starts that workflow on the beta's tag. Once that Promote is waiting, the cell shows Approve in Coraxia and a link to the release instead; Engage never approves it itself. A product hub's Overview shows the same beta lines.
+   - **Health** is a dot and word, then why it isn't healthy, or the part's 30-day error rate and latest p95.
+   - **Usage** is the part's first headline figure with its change, leading to its details. Internal tools say so instead.
+   - A cell with nothing to show says which: "Not tracked", "Not monitored", "No beta" or "No data yet", with a Set up link where a runbook turns it on.
 
-An empty suite still shows the tiles, with "0" or "Not connected".
+When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. The latest message is left out, and nothing scrolls sideways.
 
 ### Product hub
 

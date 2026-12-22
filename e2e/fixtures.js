@@ -274,6 +274,29 @@ function signalsSql(now) {
       first_seen: new Date(now.getTime() - 3 * DAY_MS).toISOString(),
       last_seen: now.toISOString(),
     }),
+    ...[
+      ["cl", "web-app", "production", "v1.14.0", 12],
+      ["cl", "web-app", "beta", "v1.15.0", 9],
+      ["core", "engage", "production", "v0.53.1", 1],
+      ["deaftly", "website", "production", "v2.4.1", 21],
+    ].map(([product, part, environment, version, days]) =>
+      insert("deployed_versions", {
+        product,
+        part,
+        environment,
+        version,
+        first_seen: new Date(now.getTime() - days * DAY_MS).toISOString(),
+        last_seen: now.toISOString(),
+      }),
+    ),
+    insert("request_snapshots", {
+      product: "core",
+      dataset: "engage_requests",
+      day: new Date(yesterday).toISOString().slice(0, 10),
+      requests: 2000,
+      server_errors: 2,
+      p95_ms: 180,
+    }),
     ...Array.from({ length: 60 }, (_, n) =>
       insert("metric_snapshots", {
         product: "cl",
@@ -323,6 +346,7 @@ export function seedSql(now = new Date()) {
     "DELETE FROM health_state;",
     "DELETE FROM deployed_versions;",
     "DELETE FROM metric_snapshots;",
+    "DELETE FROM request_snapshots;",
     ...guardianSql(now),
     ...signalsSql(now),
     insert("releases", {
@@ -527,4 +551,76 @@ export function seedSql(now = new Date()) {
     );
   }
   return `${statements.join("\n")}\n`;
+}
+
+/**
+ * `GET /api/counts` for Home: every shape of part, without depending on what's seeded.
+ * @param {Record<string, unknown>} [change] what to change on the counts
+ */
+export function homeCounts(change = {}) {
+  const now = Date.now();
+  const ago = hours => new Date(now - hours * HOUR_MS).toISOString();
+  const healthy = { status: "healthy", reason: null, link: null, checkedAt: ago(1 / 30) };
+  const part = (id, name, rest = {}) => ({
+    id,
+    name,
+    repos: [],
+    beta: null,
+    production: null,
+    requests: null,
+    internal: false,
+    promoteRepo: null,
+    health: healthy,
+    engagement: [],
+    ...rest,
+  });
+  const product = (name, route, parts, rest = {}) => ({
+    name,
+    route,
+    colour: "gold",
+    icon: null,
+    hasInbox: false,
+    new: 0,
+    open: 0,
+    replyOwed: 0,
+    oldestReplyOwedAt: null,
+    latestMessageAt: null,
+    signals: { health: healthy, engagement: [], beta: null, parts },
+    ...rest,
+  });
+  return {
+    new: 6,
+    open: 12,
+    replyOwed: 1,
+    releasesWaiting: 0,
+    byProduct: {
+      cl: product("Climbing Logbook", "climbing-logbook", [part("web-app", "Web app")], {
+        icon: "/products/cl.svg",
+        hasInbox: true,
+        new: 6,
+        open: 12,
+        replyOwed: 1,
+        oldestReplyOwedAt: ago(0.5),
+        latestMessageAt: ago(2),
+      }),
+      deaftly: product(
+        "Deaftly",
+        "deaftly",
+        [
+          part("app", "Android app", { repos: ["oneloneraven/deaftly"] }),
+          part("website", "Website", {
+            repos: ["oneloneraven/deaftly-website"],
+            health: {
+              ...healthy,
+              status: "degraded",
+              reason: "2 of 5 regions failing",
+              link: "https://uptime.example/1",
+            },
+          }),
+        ],
+        { hasInbox: true },
+      ),
+    },
+    ...change,
+  };
 }

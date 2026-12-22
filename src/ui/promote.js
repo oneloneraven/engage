@@ -108,7 +108,7 @@ export function promoteControl({ slug, hub, part, releases }) {
   const button = h(
     "button",
     { type: "button", class: "cs-button cs-small", "data-promote": part.id },
-    "Release to everyone",
+    "Promote",
     h("span", { class: "visually-hidden" }, ` ${beta.version} for ${part.name}`),
   );
   button.addEventListener("click", () => confirmPromote({ slug, part, tag: beta.version, opener: button }));

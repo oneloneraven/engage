@@ -10,7 +10,7 @@ export const BLANK = "–";
 
 /**
  * A product's icon, or its colour swatch at the same size when it has none. Its name is always beside it.
- * @param {{ icon: string | null, colour: string | null }} product
+ * @param {{ icon?: string | null, colour: string | null }} product
  * @param {16 | 20 | 24} size
  * @returns {HTMLElement}
  */
@@ -105,21 +105,41 @@ export const table = (columns, body, className = "") =>
 export const emptyRow = (columns, text) =>
   h("tr", { "data-kind": "empty" }, h("td", { class: "quiet", colspan: columns }, text));
 
+const CONTROLS = ".visually-hidden, .cs-button";
+
 /**
+ * One line of a cell. Plain strings are wrapped so they can be cut short, and the whole line is in its title, without
+ * the names of any buttons in it.
  * @param {string} name
- * @param {string} href
- * @param {string | null | undefined} colour
+ * @param {Child | Child[]} content
  */
-export const productCell = (name, href, colour) =>
+function cellLine(name, content) {
+  const parts = [content].flat();
+  const line = h(
+    "span",
+    { class: name },
+    parts.map(part => (typeof part === "string" ? h("span", { class: "cell-text" }, part) : part)),
+  );
+  const words = /** @type {HTMLElement} */ (line.cloneNode(true));
+  for (const control of words.querySelectorAll(CONTROLS)) control.remove();
+  const title = words.textContent?.trim();
+  if (title) line.title = title;
+  return line;
+}
+
+/**
+ * A two-line cell: a value, then its detail. Neither line wraps, and an empty detail keeps its height.
+ * @param {string} label the column's name, shown when a narrow screen stacks the row
+ * @param {Child | Child[]} primary
+ * @param {Child | Child[]} [secondary]
+ * @param {{ muted?: boolean, indent?: boolean }} [options] `muted` says there's no value, and `indent` lines the detail up after a status dot
+ */
+export const cell = (label, primary, secondary = null, { muted = false, indent = false } = {}) =>
   h(
-    "td",
-    null,
-    h(
-      "span",
-      { class: "product-cell" },
-      h("span", { class: "cs-swatch", "data-colour": colour ?? "", "aria-hidden": "true" }),
-      link(href, name),
-    ),
+    "div",
+    { class: `cell${muted ? " cell-muted" : ""}${indent ? " cell-indent" : ""}`, "data-label": label },
+    cellLine("cell-primary", primary),
+    cellLine("cell-secondary", secondary),
   );
 
 /**

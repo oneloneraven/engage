@@ -22,15 +22,6 @@ export function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/**
- * Who needs you, most first, for the note under the Needs you figure.
- * @param {{ name: string, needs: number }[]} products
- */
-export function splitText(products) {
-  const busy = products.filter(product => product.needs > 0).sort((a, b) => b.needs - a.needs);
-  return busy.length === 0 ? "Nothing waiting" : busy.map(product => `${product.name} ${product.needs}`).join(" · ");
-}
-
 const HEALTH_WORDS = {
   healthy: "Healthy",
   degraded: "Degraded",
@@ -134,6 +125,40 @@ export function itemHeading(item) {
  */
 export const betaText = (beta, now = Date.now()) =>
   `Beta ${beta.version}, ${waitedFor(beta.since, now)} ahead of production`;
+
+const UNITS = /** @type {Record<string, [string, string]>} */ ({
+  visits: ["visit", "visits"],
+  downloads: ["download", "downloads"],
+  "site-downloads": ["download", "downloads"],
+  "active-users": ["active climber", "active climbers"],
+});
+
+/**
+ * A usage figure with its unit, or the bare number for a metric with no known unit.
+ * @param {string} metric
+ * @param {number} value
+ */
+export function usageText(metric, value) {
+  const unit = Object.hasOwn(UNITS, metric) ? UNITS[metric][value === 1 ? 0 : 1] : "";
+  return `${formatCount(value)}${unit && ` ${unit}`}`;
+}
+
+/** @param {number | null} change */
+export function usageChange(change) {
+  if (change === null) return "";
+  if (change === 0) return "Same as previous 30 days";
+  return `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}% on previous 30 days`;
+}
+
+/** @param {{ errorRate: number | null, p95Ms: number | null }} requests */
+export function requestText({ errorRate, p95Ms }) {
+  return [
+    p95Ms !== null && `p95 ${formatCount(p95Ms)} ms`,
+    errorRate !== null && `${(errorRate * 100).toFixed(1)}% errors`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** @typedef {{ connected: boolean, failing: number, total: number }} GuardianState */
 

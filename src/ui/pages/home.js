@@ -1,185 +1,253 @@
+import { cell, emptyRow, figureLink, panel, productIcon } from "../components.js";
+import { failure, h, link, loading, replace, runbookLink } from "../dom.js";
 import {
-  BLANK,
-  betaBadge,
-  emptyRow,
-  figureLink,
-  healthPill,
-  inboxCounts,
-  latestReleaseLink,
-  panel,
-  productCell,
-  statTile,
-  table,
-} from "../components.js";
-import { promoteControl } from "../promote.js";
-import { failure, h, loading, replace } from "../dom.js";
+  agoText,
+  formatToday,
+  healthTone,
+  healthWord,
+  requestText,
+  usageChange,
+  usageText,
+  waitedFor,
+} from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
-import { agoText, changeText, formatCount, formatDay, formatToday, splitText, waitedFor } from "../format.js";
-import { UNHEALTHY, loadHub, needRows, needsTable } from "../needs.js";
-import { sparkline } from "../sparkline.js";
+import { loadHub, needRows } from "../needs.js";
+import { promoteControl } from "../promote.js";
 
-/** @param {import("../api.js").HealthSignal | undefined} health */
-const healthCell = health =>
-  h(
-    "td",
-    { class: "health-cell" },
-    health ? healthPill(health) : h("span", { class: "muted" }, BLANK),
-    health?.reason &&
-      !UNHEALTHY.includes(health.status) &&
-      h("div", { class: "cell-note cs-truncate", title: health.reason }, health.reason),
-  );
+const HEALTH_RUNBOOK = "health-and-engagement.md#1-health-from-better-stack";
+const USAGE_RUNBOOK = "health-and-engagement.md";
+const RELEASE_RUNBOOK = "release-gate.md";
 
 /**
- * @param {string} hub
- * @param {import("../api.js").EngagementSignal[]} engagement
+ * @typedef {Awaited<ReturnType<typeof loadHub>>["products"][number]} Entry
+ * @typedef {import("../api.js").PartSignal} PartSignal
  */
-const usageCells = (hub, engagement) => [
-  h(
-    "td",
-    { class: "usage-cell" },
-    engagement.length
-      ? engagement.map(metric => {
-          const change = changeText(metric.change);
-          return h(
-            "div",
-            { class: "usage-line", "data-metric": metric.metric },
-            figureLink(
-              hub,
-              metric,
-              h("span", { class: "figure" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
-            ),
-            change && h("span", { class: "change muted" }, ` ${change}`),
-            h("div", { class: "cell-note cs-truncate", title: metric.label }, metric.label),
-          );
-        })
-      : h("span", { class: "muted" }, "No usage figures yet."),
-  ),
-  h(
-    "td",
-    { class: "trend" },
-    engagement.map(metric =>
-      h(
-        "div",
-        { class: "usage-line" },
-        sparkline(
-          metric.series.map(point => point.value),
-          metric.label,
-        ),
-      ),
-    ),
-  ),
-];
+
+/** @param {Entry} entry */
+const hubOf = ({ slug, product }) => `/${encodeURIComponent(product.route ?? slug)}`;
 
 /**
- * @param {string} hub
- * @param {import("../api.js").LatestRelease | null | undefined} latest
+ * @param {string} runbook
+ * @param {string} what read out after "Set up", to tell the links apart
  */
-const releaseCell = (hub, latest) =>
-  h(
-    "td",
-    null,
-    latest
-      ? [latestReleaseLink(hub, latest), h("span", { class: "muted" }, `, ${formatDay(latest.at)}`)]
-      : h("span", { class: "muted" }, BLANK),
-  );
+const setUp = (runbook, what) => runbookLink(runbook, "Set up", h("span", { class: "visually-hidden" }, ` ${what}`));
 
 /**
- * A product's rows: one row for a product without parts; otherwise a heading row with its product-wide health, beta and
- * inbox, then a row per part with that part's own health, usage and latest release.
- * @param {Awaited<ReturnType<typeof loadHub>>["products"][number]} entry
+ * A table whose header names its columns, for screen readers and wide screens alike.
+ * @param {string} name
+ * @param {string[]} columns
+ * @param {import("../dom.js").Child[]} bodies
  */
-function productRows({ slug, product, needs }) {
-  const hub = `/${encodeURIComponent(product.route ?? slug)}`;
-  const inbox = `${hub}/inbox`;
-  const signals = product.signals;
-  const parts = signals?.parts ?? [];
-  const beta = h("td", null, signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK));
-  if (!parts.length)
-    return h(
-      "tr",
-      { "data-product": slug, "data-colour": product.colour ?? "" },
-      productCell(product.name, hub, product.colour),
-      healthCell(signals?.health),
-      usageCells(hub, signals?.engagement ?? []),
-      beta,
-      releaseCell(hub, product.latestRelease),
-      h("td", { class: "inbox-cell" }, inboxCounts(inbox, product)),
-    );
-  return [
+const homeTable = (name, columns, bodies) =>
+  h(
+    "table",
+    { class: `cs-table home-table ${name}` },
     h(
-      "tr",
-      { class: "product-group", "data-product": slug, "data-colour": product.colour ?? "" },
-      productCell(product.name, hub, product.colour),
-      healthCell(signals?.health),
-      h("td", { colspan: 2 }),
-      beta,
-      h("td"),
-      h("td", { class: "inbox-cell" }, inboxCounts(inbox, product)),
-    ),
-    ...parts.map(part =>
+      "thead",
+      null,
       h(
         "tr",
-        { class: "product-part", "data-product": slug, "data-part": part.id, "data-colour": product.colour ?? "" },
-        h("td", { class: "part-cell" }, h("span", { class: "visually-hidden" }, `${product.name}: `), part.name),
-        healthCell(part.health),
-        usageCells(hub, part.engagement),
-        h(
-          "td",
-          { class: "beta-cell" },
-          part.beta ? betaBadge(part.beta) : h("span", { class: "muted" }, BLANK),
-          promoteControl({ slug, hub, part, releases: needs.releases }),
-        ),
-        releaseCell(hub, part.latestRelease),
-        h("td"),
+        null,
+        columns.map(column => h("th", { scope: "col" }, column)),
       ),
     ),
-  ];
+    bodies,
+  );
+
+/** @param {import("../needs.js").NeedRow[]} rows */
+function needsList(rows) {
+  return homeTable(
+    "needs",
+    ["Who", "What", "Actions"],
+    [
+      h(
+        "tbody",
+        null,
+        rows.length
+          ? rows.map(row =>
+              h(
+                "tr",
+                { "data-kind": row.kind, "data-product": row.slug },
+                h(
+                  "td",
+                  { class: "who" },
+                  h("div", { class: "named" }, productIcon(row.product, 24), cell("Who", row.who, row.since)),
+                ),
+                h("td", { class: "what" }, cell("What", row.what, row.detail)),
+                h("td", { class: "cs-actions" }, h("span", { class: "row-actions" }, row.actions)),
+              ),
+            )
+          : emptyRow(3, "Nothing needs you"),
+      ),
+    ],
+  );
+}
+
+/** @param {Entry[]} entries */
+function inboxTable(entries) {
+  const rows = entries
+    .filter(({ product }) => product.hasInbox)
+    .map(entry => {
+      const { slug, product } = entry;
+      const inbox = `${hubOf(entry)}/inbox`;
+      const count = (/** @type {string} */ label, /** @type {string} */ state, /** @type {number} */ value) => {
+        const tone = value === 0 ? " zero" : state === "reply-owed" ? " owed" : "";
+        const href = `${inbox}?state=${state}`;
+        return h(
+          "td",
+          { class: "cs-num" },
+          h(
+            "div",
+            { class: "cell", "data-label": label },
+            h(
+              "a",
+              { class: `inbox-number${tone}`, href, "data-link": "" },
+              String(value),
+              h("span", { class: "visually-hidden" }, ` ${label.toLowerCase()} for ${product.name}`),
+            ),
+          ),
+        );
+      };
+      const time = (/** @type {string} */ label, /** @type {string} */ text, /** @type {boolean} */ none) =>
+        h("div", { class: `cell${none ? " cell-muted" : ""}`, "data-label": label }, text);
+      const owed = product.oldestReplyOwedAt;
+      const latest = product.latestMessageAt;
+      return h(
+        "tr",
+        { "data-product": slug },
+        h(
+          "th",
+          { scope: "row" },
+          h("div", { class: "named" }, productIcon(product, 20), link(hubOf(entry), product.name)),
+        ),
+        count("New", "new", product.new),
+        count("Open", "open", product.open),
+        count("Reply owed", "reply-owed", product.replyOwed),
+        h("td", { class: "owed-since" }, time("Oldest reply owed", owed ? waitedFor(owed) : "—", !owed)),
+        h("td", { class: "latest" }, time("Latest message", latest ? agoText(latest) : "None yet", true)),
+      );
+    });
+  return homeTable(
+    "inbox",
+    ["Product", "New", "Open", "Reply owed", "Oldest reply owed", "Latest message"],
+    [h("tbody", null, rows.length ? rows : emptyRow(6, "No product takes feedback or email yet."))],
+  );
+}
+
+/** @param {PartSignal} part */
+function productionCell({ production, name }) {
+  return production
+    ? cell("Production", production.version, `Released ${agoText(production.since)}`)
+    : cell("Production", "Not tracked", setUp(RELEASE_RUNBOOK, `releases for ${name}`), { muted: true });
 }
 
 /**
- * @param {import("../api.js").Counts} counts
- * @param {Awaited<ReturnType<typeof loadHub>>["products"]} products
- * @param {import("../api.js").FailingRepository[]} unowned
- * @param {number} total
+ * @param {Entry} entry
+ * @param {PartSignal} part
  */
-function statTiles(counts, products, unowned, total) {
-  const waiting = products.flatMap(({ needs }) => needs.releases);
-  const oldestRelease = waiting.map(release => release.createdAt).sort()[0];
-  const released = counts.releasesWaiting ?? 0;
-  const owed = counts.replyOwed ?? 0;
-  const failing = counts.repositoriesFailing ?? 0;
-  const connected = counts.guardianConnected !== false;
-  const read = [
-    counts.guardianStandard && `Standard ${counts.guardianStandard}`,
-    counts.guardianRefreshedAt && `read ${agoText(counts.guardianRefreshedAt)}`,
-  ].filter(Boolean);
-  const split = splitText([
-    ...products.map(({ product, count }) => ({ name: product.name, needs: count })),
-    { name: "Repositories", needs: unowned.length },
-  ]);
-  const guardian = !connected ? "Not connected" : failing > 0 ? `${failing} failing` : "All passing";
-  const guardianNote = !connected
-    ? "Engage can't read its results yet"
-    : read.length
-      ? read.join(" · ")
-      : "No results read yet";
-  return h(
-    "div",
-    { class: "cs-stats" },
-    statTile("Needs you", total, split, total > 0),
-    statTile(
-      "Releases waiting",
-      released,
-      released > 0 && oldestRelease ? `Oldest ${waitedFor(oldestRelease)}` : "None waiting",
-    ),
-    statTile(
-      "Replies owed",
-      owed,
-      owed > 0 && counts.oldestReplyOwedAt ? `Oldest ${waitedFor(counts.oldestReplyOwedAt)}` : "None owed",
-    ),
-    statTile("Guardian", guardian, guardianNote),
+function betaCell(entry, part) {
+  const { beta, production } = part;
+  if (!beta) return cell("Beta", "No beta", production ? "Production is the latest" : null, { muted: true });
+  const control = promoteControl({ slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases });
+  const view = control?.querySelector("a[data-link]");
+  view?.remove();
+  const age = waitedFor(beta.since);
+  return cell(
+    "Beta",
+    [h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version), control],
+    [view, h("span", { class: "cell-text" }, beta.production ? `${age} ahead of production` : `First seen ${age} ago`)],
   );
 }
+
+/** @param {PartSignal} part */
+function healthCell({ health, requests, name }) {
+  const unmonitored = health.status === "unmonitored";
+  const tone = healthTone(health.status);
+  const word = [
+    h("span", { class: `cs-dot${tone ? ` cs-dot-${tone}` : ""}`, "aria-hidden": "true" }),
+    h("span", { class: "cell-text" }, healthWord(health.status)),
+  ];
+  const detail = () => {
+    if (health.status !== "healthy" && health.reason) return health.reason;
+    if (requests) return requestText(requests) || "No data yet";
+    return unmonitored ? setUp(HEALTH_RUNBOOK, `monitoring for ${name}`) : "Not tracked";
+  };
+  return cell("Health", word, detail(), { muted: unmonitored, indent: true });
+}
+
+/**
+ * @param {string} hub
+ * @param {PartSignal} part
+ */
+function usageCell(hub, { internal, engagement, name }) {
+  const label = "Usage, last 30 days";
+  if (internal) return cell(label, "Internal tool", null, { muted: true });
+  const [metric] = engagement;
+  if (!metric) return cell(label, "No data yet", setUp(USAGE_RUNBOOK, `usage for ${name}`), { muted: true });
+  if (metric.value === null) return cell(label, "No data yet", null, { muted: true });
+  const figure = h("span", { class: "cell-text figure" }, usageText(metric.metric, metric.value));
+  const up = (metric.change ?? 0) > 0;
+  const change = usageChange(metric.change);
+  return cell(
+    label,
+    figureLink(hub, metric, figure),
+    change && h("span", { class: `cell-text${metric.change ? (up ? " up" : " down") : ""}` }, change),
+  );
+}
+
+/**
+ * A product's header row, then a row per part.
+ * @param {Entry} entry
+ */
+function productRows(entry) {
+  const { slug, product } = entry;
+  const hub = hubOf(entry);
+  const parts = product.signals?.parts ?? [];
+  return h(
+    "tbody",
+    null,
+    h(
+      "tr",
+      { class: "product-group", "data-product": slug },
+      h(
+        "th",
+        { scope: "rowgroup", colspan: 5 },
+        h("div", { class: "named" }, productIcon(product, 24), link(hub, product.name)),
+      ),
+    ),
+    parts.length
+      ? parts.map(part =>
+          h(
+            "tr",
+            { class: "product-part", "data-product": slug, "data-part": part.id },
+            h(
+              "th",
+              { scope: "row", class: "part-name" },
+              h("div", { class: "cell", title: part.name }, h("span", { class: "cell-text" }, part.name)),
+            ),
+            h("td", null, productionCell(part)),
+            h("td", null, betaCell(entry, part)),
+            h("td", null, healthCell(part)),
+            h("td", null, usageCell(hub, part)),
+          ),
+        )
+      : h(
+          "tr",
+          { "data-product": slug, "data-kind": "empty" },
+          h("td", { class: "quiet", colspan: 5 }, "No parts registered"),
+        ),
+  );
+}
+
+/** @param {Entry[]} entries */
+const productsTable = entries =>
+  homeTable(
+    "products",
+    ["Product", "Production", "Beta", "Health", "Usage, last 30 days"],
+    entries.length
+      ? entries.map(productRows)
+      : [h("tbody", null, emptyRow(5, "No products yet. Add one to the registry and it appears here."))],
+  );
 
 /**
  * @param {HTMLElement} container
@@ -198,32 +266,18 @@ export function homePage(container) {
 
   /** @param {Awaited<ReturnType<typeof loadHub>>} hub */
   function content({ counts, products }) {
-    const unowned = counts.noProductRepositoriesFailing ?? [];
-    const total = products.reduce((sum, { count }) => sum + count, 0) + unowned.length;
-    const needs = needRows(products, unowned);
+    const needs = needRows(products, counts.noProductRepositoriesFailing ?? []);
+    const section = (
+      /** @type {string} */ id,
+      /** @type {string} */ title,
+      /** @type {string} */ meta,
+      /** @type {HTMLElement} */ content,
+      rule = false,
+    ) => panel(`${id}-title`, title, content, { meta, rule, scroll: false });
     return [
-      statTiles(counts, products, unowned, total),
-      panel(
-        "needs-title",
-        "Needs you",
-        needsTable(needs, {
-          product: true,
-          empty: "Nothing needs you. New feedback lands here and pings Discord.",
-        }),
-        { meta: "Most urgent first", rule: true },
-      ),
-      panel(
-        "products-title",
-        "Products",
-        table(
-          ["Product", "Health", "Usage, 30 days", "Trend", "Beta", "Latest release", "Inbox"].map(text => ({
-            text,
-          })),
-          products.length
-            ? products.flatMap(product => productRows(product))
-            : emptyRow(7, "No products yet. Add one to the registry and it appears here."),
-        ),
-      ),
+      section("needs", "Needs you", "Releases, repositories and health · most urgent first", needsList(needs), true),
+      section("inbox", "Inbox", "Feedback and email, per product", inboxTable(products)),
+      section("products", "Products", "What's live where, and how it's running", productsTable(products)),
     ];
   }
 

@@ -79,9 +79,9 @@ for (const colorScheme of ["light", "dark"])
           await browser.mockRestoreAll();
         });
 
-      it("the confirmation to release a beta to everyone has no WCAG 2.2 AA violations", async () => {
+      it("the confirmation to promote a beta has no WCAG 2.2 AA violations", async () => {
         await browser.url("/");
-        await $('tr[data-part="app"]').$("button=Release to everyone").click();
+        await $('tr[data-part="app"]').$("button=Promote").click();
         await $("dialog.promote-dialog").waitForDisplayed();
         expect(await violations()).toEqual([]);
         await browser.keys("Escape");
@@ -120,6 +120,40 @@ for (const colorScheme of ["light", "dark"])
             },
           ],
           beta: { version: "v2", production: "v1", since: new Date(now - 9 * 86_400_000).toISOString(), amber: true },
+          parts: [
+            {
+              id: "web-app",
+              name: "Web app",
+              repos: ["oneloneraven/cl"],
+              beta: {
+                version: "v2",
+                production: "v1",
+                since: new Date(now - 9 * 86_400_000).toISOString(),
+                amber: true,
+              },
+              production: { version: "v1", since: new Date(now - 30 * 86_400_000).toISOString() },
+              requests: { errorRate: 0.02, p95Ms: 210 },
+              internal: false,
+              promoteRepo: "oneloneraven/cl",
+              health: {
+                status: "failing",
+                reason: "The app is down",
+                link: "https://uptime.example/1",
+                checkedAt: new Date(now).toISOString(),
+              },
+              engagement: [
+                {
+                  metric: "visits",
+                  label: "Visits",
+                  value: 12,
+                  series: [],
+                  change: -4,
+                  link: "https://analytics.example/site",
+                  breakdown: false,
+                },
+              ],
+            },
+          ],
         };
         const counts = await browser.mock(api("/api/counts"));
         await counts.respond({
@@ -142,6 +176,10 @@ for (const colorScheme of ["light", "dark"])
               open: 1,
               replyOwed: 1,
               releasesWaiting: 1,
+              icon: "/products/cl.svg",
+              hasInbox: true,
+              oldestReplyOwedAt: new Date(now - 3_600_000).toISOString(),
+              latestMessageAt: null,
               signals,
               repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: false }],
             },

@@ -4,11 +4,11 @@ import { h, icon } from "./dom.js";
 import { guardianStatus } from "./format.js";
 import { onRefresh, redraw } from "./live.js";
 import { markSprite } from "./mark.js";
+import { unhealthyOf } from "./needs.js";
 import { renderSearch } from "./search-box.js";
 import { markIcon, renderSwitcher } from "./switcher.js";
 
 const MENU_ICON = ["M4 7h16", "M4 12h16", "M4 17h16"];
-const UNHEALTHY = ["failing", "degraded"];
 
 /**
  * @typedef {{ slug: string, route: string, name: string, colour: string, icon: string | null, needs: number }} NavProduct
@@ -30,10 +30,7 @@ export function stateFrom(counts) {
     name: product.name,
     colour: product.colour ?? "",
     icon: product.icon ?? null,
-    needs:
-      (UNHEALTHY.includes(product.signals?.health.status ?? "") ? 1 : 0) +
-      (product.releasesWaiting ?? 0) +
-      (product.repositoriesFailing?.length ?? 0),
+    needs: unhealthyOf(product).length + (product.releasesWaiting ?? 0) + (product.repositoriesFailing?.length ?? 0),
   }));
   return {
     links: counts.links ?? {},
