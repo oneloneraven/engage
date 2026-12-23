@@ -73,7 +73,7 @@
         { "pattern": "engage.oneloneraven.com/*", "zone_name": "oneloneraven.com" },
         { "pattern": "engage-api.oneloneraven.com/*", "zone_name": "oneloneraven.com" }
       ],
-      "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] }
+      "triggers": { "crons": ["17 3 * * *", "7 * * * *", "*/5 * * * *"] }
     },
     "preview": {
       "analytics_engine_datasets": [{ "binding": "REQUESTS", "dataset": "engage_requests" }],

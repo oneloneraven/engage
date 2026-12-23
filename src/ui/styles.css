@@ -1349,6 +1349,13 @@ a.cs-topbar-status:hover {
   white-space: nowrap;
 }
 
+.cell-primary .figure-today {
+  flex-shrink: 1000;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
 .cell-muted .cell-primary,
 div.cell-muted {
   color: var(--muted);

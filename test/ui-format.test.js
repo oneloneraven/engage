@@ -9,6 +9,7 @@ import {
   healthWord,
   monitorTone,
   requestText,
+  todayText,
   usageChange,
   usageText,
 } from "../src/ui/format.js";
@@ -100,4 +101,13 @@ test("request health shows whichever figures there are", () => {
   expect(requestText({ errorRate: 0.001, p95Ms: 210 })).toBe("p95 210 ms · 0.1% errors");
   expect(requestText({ errorRate: 0, p95Ms: null })).toBe("0.0% errors");
   expect(requestText({ errorRate: null, p95Ms: null })).toBe("");
+});
+
+test.each([
+  [{ today: 1204, current: true }, "1,204 so far today"],
+  [{ today: 0, current: true }, "0 so far today"],
+  [{ today: null, current: true }, "Up to date today"],
+  [{ today: null, current: false }, "Up to yesterday"],
+])("todayText(%o) is %s", (metric, text) => {
+  expect(todayText(metric)).toBe(text);
 });

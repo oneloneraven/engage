@@ -12,7 +12,7 @@ import { forbidden, json, notFound } from "./lib/http.js";
 import { log, withErrorBoundary } from "./lib/log.js";
 import { runRetention } from "./retention.js";
 import { refreshHealth } from "./signals/health.js";
-import { snapshotMetrics } from "./signals/metrics.js";
+import { refreshToday, snapshotMetrics } from "./signals/metrics.js";
 import { snapshotRequests } from "./signals/requests.js";
 import { refreshVersions } from "./signals/versions.js";
 
@@ -67,6 +67,7 @@ import { refreshVersions } from "./signals/versions.js";
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
   "17 3 * * *": [runRetention, snapshotMetrics, snapshotRequests],
+  "7 * * * *": [refreshToday],
   "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian, reconcileReleases],
 };
 

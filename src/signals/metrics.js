@@ -75,44 +75,79 @@ async function daysToRecord(env, product, metric, source, now) {
 }
 
 /**
+ * Every product's engagement entries whose source is known and has its secrets.
+ * @param {MetricsEnv} env
+ * @returns {Promise<{ product: string, entry: EngagementEntry, source: Source }[]>}
+ */
+async function readyEntries(env) {
+  const products = await env.DB.prepare("SELECT slug, engagement FROM products ORDER BY slug").all();
+  const ready = [];
+  for (const row of products.results) {
+    const product = String(row.slug);
+    for (const entry of entriesOf(row.engagement)) {
+      const source = SOURCES[entry.source];
+      if (!source) log(env, "warn", "metrics.unknown-source", { product });
+      else if (!source.ready(env)) log(env, "warn", `metrics.${entry.source}.not-configured`, { product });
+      else ready.push({ product, entry, source });
+    }
+  }
+  return ready;
+}
+
+/**
+ * One source's count for a day, or null, logged, when it can't be read.
+ * @param {MetricsEnv} env
+ * @param {{ product: string, entry: EngagementEntry, source: Source }} ready
+ * @param {string} day
+ */
+async function countFor(env, { product, entry, source }, day) {
+  try {
+    const value = await source.read(env, entry, day);
+    if (!isCount(value)) throw new Error("not-a-count");
+    return Number(value);
+  } catch (error) {
+    log(env, "warn", `metrics.${entry.source}.failed`, { product, errorName: codeOf(error) });
+    return null;
+  }
+}
+
+/**
  * Runs each product's engagement plug-ins and writes one `metric_snapshots` row per product, metric and day. One
  * source failing, or missing its secrets, never stops the others.
  * @param {MetricsEnv} env
  * @param {Date} now
  */
 export async function snapshotMetrics(env, now) {
-  const products = await env.DB.prepare("SELECT slug, engagement FROM products ORDER BY slug").all();
   const upsert = env.DB.prepare(
     `INSERT INTO metric_snapshots (product, metric, day, value) VALUES (?, ?, ?, ?)
      ON CONFLICT (product, metric, day) DO UPDATE SET value = excluded.value`,
   );
-  for (const row of products.results) {
-    const product = String(row.slug);
-    for (const entry of entriesOf(row.engagement)) {
-      const source = SOURCES[entry.source];
-      if (!source) {
-        log(env, "warn", "metrics.unknown-source", { product });
-        continue;
-      }
-      if (!source.ready(env)) {
-        log(env, "warn", `metrics.${entry.source}.not-configured`, { product });
-        continue;
-      }
-      const statements = [];
-      for (const day of await daysToRecord(env, product, entry.metric, source, now)) {
-        try {
-          const value = await source.read(env, entry, day);
-          if (!isCount(value)) throw new Error("not-a-count");
-          statements.push(upsert.bind(product, entry.metric, day, value));
-        } catch (error) {
-          log(env, "warn", `metrics.${entry.source}.failed`, {
-            product,
-            errorName: codeOf(error),
-          });
-          break;
-        }
-      }
-      if (statements.length) await env.DB.batch(statements);
+  for (const ready of await readyEntries(env)) {
+    const { product, entry, source } = ready;
+    const statements = [];
+    for (const day of await daysToRecord(env, product, entry.metric, source, now)) {
+      const value = await countFor(env, ready, day);
+      if (value === null) break;
+      statements.push(upsert.bind(product, entry.metric, day, value));
     }
+    if (statements.length) await env.DB.batch(statements);
+  }
+}
+
+/**
+ * Reads each figure's day so far into `metric_today`, replacing the last reading. A source that fails keeps its last
+ * one, which the read side ignores once it's too old.
+ * @param {MetricsEnv} env
+ * @param {Date} now
+ */
+export async function refreshToday(env, now) {
+  const upsert = env.DB.prepare(
+    `INSERT INTO metric_today (product, metric, day, value, read_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (product, metric) DO UPDATE SET day = excluded.day, value = excluded.value, read_at = excluded.read_at`,
+  );
+  for (const ready of await readyEntries(env)) {
+    const value = await countFor(env, ready, dayOf(now));
+    if (value !== null)
+      await upsert.bind(ready.product, ready.entry.metric, dayOf(now), value, now.toISOString()).run();
   }
 }

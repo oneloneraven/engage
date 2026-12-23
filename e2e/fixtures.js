@@ -113,6 +113,8 @@ export function hubMocks(product = {}) {
                 change: 40,
                 link: "https://analytics.example/site",
                 breakdown: false,
+                today: 7,
+                current: true,
               },
               {
                 metric: "downloads",
@@ -122,6 +124,8 @@ export function hubMocks(product = {}) {
                 change: null,
                 link: null,
                 breakdown: true,
+                today: null,
+                current: false,
               },
             ],
             beta: { version: "v1.15.0", production: "v1.14.0", since: iso(9 * 24 * HOUR_MS), amber: true },
@@ -307,6 +311,13 @@ function signalsSql(now) {
         value: n < 30 ? 12 + (n % 5) : 10,
       }),
     ),
+    insert("metric_today", {
+      product: "cl",
+      metric: "visits",
+      day: now.toISOString().slice(0, 10),
+      value: 7,
+      read_at: now.toISOString(),
+    }),
   ];
 }
 
@@ -348,6 +359,7 @@ export function seedSql(now = new Date()) {
     "DELETE FROM health_state;",
     "DELETE FROM deployed_versions;",
     "DELETE FROM metric_snapshots;",
+    "DELETE FROM metric_today;",
     "DELETE FROM request_snapshots;",
     ...guardianSql(now),
     ...signalsSql(now),

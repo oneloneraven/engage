@@ -4,6 +4,8 @@ import { requestSourcesOf } from "./requests.js";
 
 const DAY_MS = 86_400_000;
 const STALE_MS = 15 * 60_000;
+/** Today's figures are read hourly; past this, two reads have been missed. */
+const TODAY_STALE_MS = 2 * 60 * 60_000;
 const WINDOW_DAYS = 30;
 const MIN_DAYS = 25;
 const USAGE_DAYS = 90;
@@ -18,7 +20,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
 /**
  * @typedef {{ status: string, reason: string | null, link: string | null, checkedAt: string | null }} HealthSignal
  * @typedef {{ day: string, value: number }} Point
- * @typedef {{ value: number | null, series: Point[], change: number | null }} Figure
+ * @typedef {{ value: number | null, series: Point[], change: number | null, today: number | null, current: boolean }} Figure `today` is the day so far, for a figure that adds up by day; `current` is whether the figure takes in today at all
  * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
  * @typedef {{ version: string, production: string | null, since: string, releases: number | null, amber: boolean }} BetaSignal
  * @typedef {{ version: string, since: string }} ProductionSignal
@@ -140,21 +142,30 @@ function windowSum(byDay, end) {
  * @param {"flow" | "level" | "total"} shape
  * @param {{ day: string, value: number }[]} rows oldest first, covering at least the last 61 days
  * @param {number} yesterday ms
+ * @param {number | undefined} reading today's reading so far, if there's a recent one
  * @param {number} [days] how many days the series covers; the value and change are always over the 30-day window
  * @returns {Figure}
  */
-function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
+function engagementOf(shape, rows, yesterday, reading, days = WINDOW_DAYS) {
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
   const seriesStart = dayOf(yesterday - (days - 1) * DAY_MS);
   if (shape === "level") {
     const series = rows.filter(row => row.day >= seriesStart);
-    const latest = series.at(-1);
-    if (!latest) return { value: null, series: [], change: null };
+    const current = reading !== undefined;
+    const latest = current ? { day: dayOf(yesterday + DAY_MS), value: reading } : series.at(-1);
+    if (!latest) return { value: null, series: [], change: null, today: null, current };
     const before = rows.find(row => row.day === dayOf(Date.parse(latest.day) - WINDOW_DAYS * DAY_MS));
-    return { value: latest.value, series, change: before ? percent(latest.value, before.value) : null };
+    return {
+      value: latest.value,
+      series,
+      change: before ? percent(latest.value, before.value) : null,
+      today: null,
+      current,
+    };
   }
   /** @type {Map<string, number>} */
   const daily = new Map();
+  let today = reading ?? null;
   if (shape === "flow") for (const row of rows) daily.set(row.day, row.value);
   else {
     const totals = new Map(rows.map(row => [row.day, row.value]));
@@ -162,15 +173,19 @@ function engagementOf(shape, rows, yesterday, days = WINDOW_DAYS) {
       const previous = totals.get(dayOf(Date.parse(row.day) - DAY_MS));
       if (previous !== undefined) daily.set(row.day, Math.max(0, row.value - previous));
     }
+    const closing = totals.get(dayOf(yesterday));
+    today = reading !== undefined && closing !== undefined ? Math.max(0, reading - closing) : null;
   }
   const series = [...daily].filter(([d]) => d >= seriesStart).map(([d, value]) => ({ day: d, value }));
-  if (!series.length) return { value: null, series: [], change: null };
-  const current = windowSum(daily, yesterday);
+  const upToDate = { today, current: today !== null };
+  if (!series.length) return { value: null, series: [], change: null, ...upToDate };
+  const latest = windowSum(daily, yesterday);
   const previous = windowSum(daily, yesterday - WINDOW_DAYS * DAY_MS);
   return {
     value: series.filter(point => point.day >= windowStart).reduce((sum, point) => sum + point.value, 0),
     series,
-    change: current !== null && previous !== null ? percent(current, previous) : null,
+    change: latest !== null && previous !== null ? percent(latest, previous) : null,
+    ...upToDate,
   };
 }
 
@@ -187,6 +202,21 @@ function summariseRequests(rows) {
 }
 
 /**
+ * Looks up a figure's reading so far today, leaving out any too old to call today's.
+ * @param {{ DB: import("../lib/db.js").Database }} env
+ * @param {Date} now
+ */
+async function readingsOf(env, now) {
+  const { results } = await env.DB.prepare(
+    "SELECT product, metric, value FROM metric_today WHERE day = ? AND read_at >= ?",
+  )
+    .bind(dayOf(now.getTime()), new Date(now.getTime() - TODAY_STALE_MS).toISOString())
+    .all();
+  const readings = new Map(results.map(row => [`${row.product}/${row.metric}`, Number(row.value)]));
+  return (/** @type {string} */ product, /** @type {string} */ metric) => readings.get(`${product}/${metric}`);
+}
+
+/**
  * Everything Home shows about each product's health, engagement and beta, read from what the cron jobs stored.
  * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
  * @param {Date} now
@@ -196,7 +226,7 @@ export async function readSignals(env, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - 2 * WINDOW_DAYS * DAY_MS);
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
-  const [products, health, snapshots, versions, gated, requestRows] = await Promise.all([
+  const [products, health, snapshots, versions, gated, requestRows, readings] = await Promise.all([
     env.DB.prepare("SELECT slug, engagement, parts, beta_amber_days FROM products ORDER BY slug").all(),
     env.DB.prepare("SELECT product, status, reason, link, monitors, checked_at FROM health_state").all(),
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
@@ -211,6 +241,7 @@ export async function readSignals(env, now) {
     )
       .bind(windowStart, dayOf(yesterday))
       .all(),
+    readingsOf(env, now),
   ]);
   const gatedRepos = new Set(gated.results.map(row => String(row.repo).toLowerCase()));
 
@@ -223,7 +254,7 @@ export async function readSignals(env, now) {
       const rows = snapshots.results
         .filter(s => s.product === slug && s.metric === entry.metric)
         .map(s => ({ day: String(s.day), value: Number(s.value) }));
-      return signalOf(env, entry, engagementOf(SHAPES[entry.source], rows, yesterday));
+      return signalOf(env, entry, engagementOf(SHAPES[entry.source], rows, yesterday, readings(slug, entry.metric)));
     };
     const engagement = entries.filter(entry => entry.primary).map(figureOf);
     const healthRow = health.results.find(h => h.product === slug);
@@ -290,7 +321,7 @@ export async function readSignals(env, now) {
 export async function readProduct(env, slug, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - USAGE_DAYS * DAY_MS);
-  const [product, health, snapshots, repos, requestRows] = await Promise.all([
+  const [product, health, snapshots, repos, requestRows, readings] = await Promise.all([
     env.DB.prepare("SELECT health_sources, engagement FROM products WHERE slug = ?").bind(slug).first(),
     env.DB.prepare("SELECT status, reason, link, monitors, checked_at FROM health_state WHERE product = ?")
       .bind(slug)
@@ -306,6 +337,7 @@ export async function readProduct(env, slug, now) {
     )
       .bind(slug, since, dayOf(yesterday))
       .all(),
+    readingsOf(env, now),
   ]);
   if (!product) return null;
   const fresh = health && now.getTime() - Date.parse(String(health.checked_at)) <= STALE_MS;
@@ -321,7 +353,11 @@ export async function readProduct(env, slug, now) {
       .filter(s => s.metric === entry.metric)
       .map(s => ({ day: String(s.day), value: Number(s.value) }));
     return {
-      ...signalOf(env, entry, engagementOf(SHAPES[entry.source], rows, yesterday, USAGE_DAYS)),
+      ...signalOf(
+        env,
+        entry,
+        engagementOf(SHAPES[entry.source], rows, yesterday, readings(slug, entry.metric), USAGE_DAYS),
+      ),
       primary: entry.primary,
     };
   });

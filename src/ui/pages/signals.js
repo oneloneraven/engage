@@ -2,7 +2,7 @@ import { getBreakdown, getProduct } from "../api.js";
 import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
 import { onRefresh, redraw, updatedStamp } from "../live.js";
-import { formatCount, formatDay, formatTime, monitorTone, monitorWord, usageChange } from "../format.js";
+import { formatCount, formatDay, formatTime, monitorTone, monitorWord, todayText, usageChange } from "../format.js";
 import { sparkline } from "../sparkline.js";
 
 /**
@@ -192,6 +192,7 @@ function usageCard(hub, metric) {
       metric,
       h("span", { class: "cs-stat-value" }, metric.value === null ? "No data yet" : formatCount(metric.value)),
     ),
+    metric.value !== null && h("span", { class: "cs-stat-note figure-today" }, todayText(metric)),
     change && h("span", { class: "cs-stat-note change" }, change),
     sparkline(
       metric.series.map(point => point.value),
