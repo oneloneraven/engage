@@ -143,6 +143,7 @@ export const listReleases = ({ state, product } = {}) => {
   return request("GET", `/api/releases${query.size ? `?${query}` : ""}`);
 };
 
+/** @typedef {import("../signals/read.js").RequestFigures} RequestFigures */
 /** @typedef {import("../signals/read.js").ProductDetail & { slug: string }} ProductDetail */
 
 /**

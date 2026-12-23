@@ -1404,6 +1404,17 @@ describe("health and usage", () => {
             {
               dataset: "engage_requests",
               name: "Engage",
+              users: {
+                requests: 40,
+                availability: 0.975,
+                errorRate: 0.025,
+                p95Ms: 210,
+                p95Day: "2026-12-10",
+                series: [
+                  { day: "2026-12-10", requests: 40, errorRate: 0.025, p95Ms: 210 },
+                  { day: "2026-12-11", requests: 0, errorRate: null, p95Ms: null },
+                ],
+              },
               requests: 1530,
               availability: 0.9987,
               errorRate: 0.0013,
@@ -1417,6 +1428,7 @@ describe("health and usage", () => {
             {
               dataset: "guardian_requests",
               name: "Guardian",
+              users: null,
               requests: null,
               availability: null,
               errorRate: null,
@@ -1446,7 +1458,12 @@ describe("health and usage", () => {
     );
     await browser.url("/climbing-logbook/health");
     const engage = $('[aria-labelledby="requests-0-title"]');
-    await expect(engage.$("h2")).toHaveText("Requests: Engage");
+    await expect(engage.$("h2")).toHaveText("All traffic: Engage");
+    const users = $('[aria-labelledby="users-0-title"]');
+    await expect(users.$("h2")).toHaveText("Signed-in users: Engage");
+    expect(await users.$$(".cs-stat-value").map(el => el.getText())).toEqual(["40", "97.5%", "2.5%", "210 ms"]);
+    await expect(users.$$("a.figure-link")).toBeElementsArrayOfSize(0);
+    await expect($('[aria-labelledby="users-1-title"]')).not.toBeExisting();
     const values = await engage.$$(".cs-stat-value").map(el => el.getText());
     expect(values).toEqual(["1,530", "99.87%", "0.13%", "181 ms"]);
     expect(await engage.$$("a.figure-link").map(el => el.getAttribute("href"))).toEqual([
@@ -1472,7 +1489,7 @@ describe("health and usage", () => {
   it("shows each usage figure as a card with its 90-day line", async () => {
     await browser.url("/climbing-logbook/usage");
     const card = $(".usage .cs-stat");
-    await expect(card.$(".cs-stat-label")).toHaveText("Visits in the last 30 days, excluding EU visitors");
+    await expect(card.$(".cs-stat-label")).toHaveText("Website visits in the last 30 days, a rough estimate");
     await expect(card.$(".cs-stat-value")).toHaveText("420");
     await expect(card.$(".figure-today")).toHaveText("7 so far today");
     await expect(card.$(".change")).toHaveText("▲ 40% on previous 30 days");

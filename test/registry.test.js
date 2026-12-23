@@ -72,6 +72,16 @@ test("every product with a Worker lists its production one for usage", async () 
   expect(workers.cl).toEqual(["climbing-logbook-production", "climbing-logbook-beta"]);
 });
 
+test("website visits are labelled as an estimate, and nothing says EU visitors are left out", async () => {
+  const { results } = await env.DB.prepare("SELECT engagement FROM products").all();
+  const visits = results
+    .flatMap(row => JSON.parse(String(row.engagement)))
+    .filter(figure => figure.metric === "visits")
+    .map(figure => figure.label);
+  expect(visits).toHaveLength(4);
+  expect(new Set(visits)).toEqual(new Set(["Website visits in the last 30 days, a rough estimate"]));
+});
+
 const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
   id,
   name,

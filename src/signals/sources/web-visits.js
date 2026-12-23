@@ -19,7 +19,7 @@ export const ready = env => Boolean(env.CLOUDFLARE_ACCOUNT_ID && env.CLOUDFLARE_
 export const canLookBack = true;
 
 /**
- * Web Analytics visits for one UTC day. EU visitors are excluded at the edge (CL ADR-0015), so the label must say so.
+ * Web Analytics visits for one UTC day.
  * @param {WebVisitsEnv} env
  * @param {{ siteTag?: unknown }} config
  * @param {string} day YYYY-MM-DD
