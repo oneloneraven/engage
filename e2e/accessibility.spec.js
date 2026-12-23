@@ -311,6 +311,12 @@ for (const colorScheme of ["light", "dark"])
             },
             usage: [],
             requests: [],
+            links: {
+              dashboard: "https://dash.example/dashboard",
+              errors: "https://dash.example/errors",
+              latency: "https://dash.example/latency",
+              countries: "https://dash.example/countries",
+            },
             gated: [],
           }),
         );

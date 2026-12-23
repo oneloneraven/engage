@@ -1385,6 +1385,10 @@ describe("health and usage", () => {
     await expect($('.monitors tr[data-status="incident"] .cs-dot')).toHaveElementClass("cs-dot-attention");
     await expect($('.monitors tr[data-status="incident"] .monitor-status')).toHaveText("Open incident");
     await expect($('.monitors tr[data-status="paused"] .cs-dot')).toHaveElementClass("cs-dot-muted");
+    await expect($('[aria-labelledby="requests-title"]')).toHaveText(
+      expect.stringContaining("Server errors and response times aren't measured for this product yet."),
+    );
+    await expect($(".health-dashboard")).not.toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -1420,6 +1424,12 @@ describe("health and usage", () => {
               series: [],
             },
           ],
+          links: {
+            dashboard: "https://dash.example/dashboard",
+            errors: "https://dash.example/errors",
+            latency: "https://dash.example/latency",
+            countries: "https://dash.example/countries",
+          },
           gated: [],
         },
         { statusCode: 200 },
@@ -1430,6 +1440,13 @@ describe("health and usage", () => {
     await expect(engage.$("h2")).toHaveText("Requests: Engage");
     const values = await engage.$$(".cs-stat-value").map(el => el.getText());
     expect(values).toEqual(["1,530", "99.87%", "0.13%", "181 ms"]);
+    expect(await engage.$$("a.figure-link").map(el => el.getAttribute("href"))).toEqual([
+      "https://dash.example/countries",
+      "https://dash.example/errors",
+      "https://dash.example/errors",
+      "https://dash.example/latency",
+    ]);
+    await expect($(".health-dashboard a")).toHaveAttribute("href", "https://dash.example/dashboard");
     await expect(engage.$$("svg.sparkline")).toBeElementsArrayOfSize(4);
     await expect(engage).toHaveText(expect.stringContaining("On 11 Dec"));
     await expect($('[aria-labelledby="requests-1-title"]')).toHaveText(

@@ -487,6 +487,10 @@ main:focus,
   color: inherit;
 }
 
+.health-dashboard {
+  margin: 0;
+}
+
 .breakdown-title {
   margin-top: var(--step-3);
 }

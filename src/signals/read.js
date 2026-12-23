@@ -31,7 +31,9 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
  * @typedef {{ day: string, requests: number, errorRate: number | null, p95Ms: number | null }} RequestDay
  * @typedef {{ dataset: string, name: string, requests: number | null, availability: number | null, errorRate: number | null, p95Ms: number | null, p95Day: string | null, series: RequestDay[] }} RequestHealth
- * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], gated: { repo: string, environments: string[] }[] }} ProductDetail
+ * @typedef {{ dashboard: string | null, errors: string | null, latency: string | null, countries: string | null }} HealthLinks where each request figure's detail is in Cloudflare
+ * @typedef {{ CLOUDFLARE_ACCOUNT_ID?: string, HEALTH_DASHBOARD_ID?: string, HEALTH_ERRORS_QUERY_ID?: string, HEALTH_LATENCY_QUERY_ID?: string, HEALTH_COUNTRIES_QUERY_ID?: string }} HealthLinksEnv
+ * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], links: HealthLinks, gated: { repo: string, environments: string[] }[] }} ProductDetail
  */
 
 /** @param {number} ms */
@@ -311,9 +313,27 @@ export async function readSignals(env, now) {
 }
 
 /**
+ * @param {HealthLinksEnv} env
+ * @returns {HealthLinks}
+ */
+function healthLinks(env) {
+  /** @param {string} section @param {string | undefined} id */
+  const at = (section, id) =>
+    env.CLOUDFLARE_ACCOUNT_ID && id
+      ? `https://dash.cloudflare.com/${encodeURIComponent(env.CLOUDFLARE_ACCOUNT_ID)}/${section}/${encodeURIComponent(id)}`
+      : null;
+  return {
+    dashboard: at("dashboards", env.HEALTH_DASHBOARD_ID),
+    errors: at("observability/queries", env.HEALTH_ERRORS_QUERY_ID),
+    latency: at("observability/queries", env.HEALTH_LATENCY_QUERY_ID),
+    countries: at("observability/queries", env.HEALTH_COUNTRIES_QUERY_ID),
+  };
+}
+
+/**
  * One product's Health and Usage pages and which of its repositories are gated, read from what the cron jobs stored.
  * Monitors are the configured ones, each unknown until checked or while the last check is stale.
- * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
+ * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string } & HealthLinksEnv} env
  * @param {string} slug
  * @param {Date} now
  * @returns {Promise<ProductDetail | null>}
@@ -392,5 +412,11 @@ export async function readProduct(env, slug, now) {
     repo: String(row.repo),
     environments: arrayIn(row.environments).map(String),
   }));
-  return { health: { ...healthOf(health ?? undefined, now), monitors }, usage, requests, gated };
+  return {
+    health: { ...healthOf(health ?? undefined, now), monitors },
+    usage,
+    requests,
+    links: healthLinks(env),
+    gated,
+  };
 }

@@ -46,7 +46,7 @@ function detailPage(container, product, title, draw) {
  * @param {{ product: PageProduct }} options
  */
 export const healthPage = (container, { product }) =>
-  detailPage(container, product, "Health", ({ health, requests }) => {
+  detailPage(container, product, "Health", ({ health, requests, links }) => {
     if (health.monitors.length === 0 && requests.length === 0) {
       return [
         setupState(
@@ -107,7 +107,30 @@ export const healthPage = (container, { product }) =>
             "monitors",
           ),
         ),
-      requests.map(requestsPanel),
+      requests.length > 0 &&
+        links.dashboard &&
+        h(
+          "p",
+          { class: "health-dashboard" },
+          h(
+            "a",
+            { class: "cs-button cs-small", href: links.dashboard, target: "_blank", rel: "noopener noreferrer" },
+            "Open the dashboard in Cloudflare",
+            h("span", { class: "visually-hidden" }, " (opens in a new tab)"),
+          ),
+        ),
+      requests.length > 0
+        ? requests.map((worker, n) => requestsPanel(worker, n, links))
+        : panel(
+            "requests-title",
+            "Requests",
+            h(
+              "p",
+              { class: "muted panel-body" },
+              "Server errors and response times aren't measured for this product yet.",
+            ),
+            { scroll: false },
+          ),
     ];
   });
 
@@ -118,13 +141,21 @@ const PERCENT = new Intl.NumberFormat("en-GB", { style: "percent", maximumFracti
  * @param {string} value
  * @param {string} note
  * @param {number[]} line
+ * @param {string | null} href where the figure's detail is in Cloudflare
  */
-const requestCard = (label, value, note, line) =>
+const requestCard = (label, value, note, line, href) =>
   h(
     "div",
     { class: "cs-stat" },
     h("span", { class: "cs-stat-label" }, label),
-    h("span", { class: "cs-stat-value" }, value),
+    href
+      ? h(
+          "a",
+          { class: "figure-link", href, target: "_blank", rel: "noopener noreferrer" },
+          h("span", { class: "cs-stat-value" }, value),
+          h("span", { class: "visually-hidden" }, `: ${label}, by detail in Cloudflare (opens in a new tab)`),
+        )
+      : h("span", { class: "cs-stat-value" }, value),
     h("span", { class: "cs-stat-note" }, note),
     sparkline(line, label),
   );
@@ -134,8 +165,9 @@ const requestCard = (label, value, note, line) =>
  * with 90 days of its line.
  * @param {import("../api.js").ProductDetail["requests"][number]} worker
  * @param {number} n
+ * @param {import("../api.js").ProductDetail["links"]} links
  */
-function requestsPanel(worker, n) {
+function requestsPanel(worker, n, links) {
   const days = worker.series;
   const known = days.filter(day => day.errorRate !== null);
   const timed = days.filter(day => day.p95Ms !== null);
@@ -152,24 +184,28 @@ function requestsPanel(worker, n) {
             formatCount(worker.requests),
             "Last 30 days, health checks excluded",
             days.map(day => day.requests),
+            links.countries,
           ),
           requestCard(
             "Availability",
             worker.availability === null ? "No data yet" : PERCENT.format(worker.availability),
             "Last 30 days: responses that weren't server errors",
             known.map(day => 1 - /** @type {number} */ (day.errorRate)),
+            links.errors,
           ),
           requestCard(
             "Server errors",
             worker.errorRate === null ? "No data yet" : PERCENT.format(worker.errorRate),
             "Last 30 days: share of responses with a 5xx status",
             known.map(day => /** @type {number} */ (day.errorRate)),
+            links.errors,
           ),
           requestCard(
             "Response time p95",
             worker.p95Ms === null ? "No data yet" : `${formatCount(Math.round(worker.p95Ms))} ms`,
             worker.p95Day ? `On ${formatDay(worker.p95Day)}` : "",
             timed.map(day => /** @type {number} */ (day.p95Ms)),
+            links.latency,
           ),
         ),
     { scroll: false },
