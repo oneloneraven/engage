@@ -26,7 +26,7 @@ beforeAll(async () => {
   pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der))}\n-----END PRIVATE KEY-----`;
 });
 
-const VISITS = { source: "web-visits", metric: "visits", label: "Visits, excluding EU visitors", siteTag: "site-cl" };
+const VISITS = { source: "web-visits", metric: "visits", label: "Website visits", siteTag: "site-cl" };
 const ACTIVE = {
   source: "cl-usage",
   metric: "active-users",

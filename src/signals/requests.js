@@ -35,7 +35,8 @@ const countOf = value => (typeof value === "string" && /^\d+$/.test(value) ? Num
 
 /**
  * Production requests per UTC day over the last 90 days, health checks excluded, as Bootstrap's shared metrics
- * module documents the query.
+ * module documents the query. A dataset that records who called (blob5) also gives its signed-in users' share, which
+ * is null on a day when none of its data points say.
  * @param {RequestsEnv} env
  * @param {string} dataset
  * @param {Date} now
@@ -48,7 +49,7 @@ async function dailyRequests(env, dataset, now) {
     {
       method: "POST",
       headers: { Authorization: `Bearer ${env.CLOUDFLARE_ANALYTICS_TOKEN}`, "Content-Type": "text/plain" },
-      body: `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS requests, sumIf(_sample_interval, double1 >= 500) AS errors, quantileExactWeighted(0.95)(double2, _sample_interval) AS p95 FROM ${dataset} WHERE index1 = 'production' AND blob1 NOT IN ('/api/health', '/-/api/health', '/-/api/health/ready') AND timestamp >= toDateTime('${sqlTime(from)}') AND timestamp < toDateTime('${sqlTime(to)}') GROUP BY day ORDER BY day FORMAT JSON`,
+      body: `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS requests, sumIf(_sample_interval, double1 >= 500) AS errors, quantileExactWeighted(0.95)(double2, _sample_interval) AS p95, sumIf(_sample_interval, blob5 != '') AS known, sumIf(_sample_interval, blob5 = 'user') AS userRequests, sumIf(_sample_interval, blob5 = 'user' AND double1 >= 500) AS userErrors, quantileExactWeighted(0.95)(double2, if(blob5 = 'user', _sample_interval, 0)) AS userP95 FROM ${dataset} WHERE index1 = 'production' AND blob1 NOT IN ('/api/health', '/-/api/health', '/-/api/health/ready') AND timestamp >= toDateTime('${sqlTime(from)}') AND timestamp < toDateTime('${sqlTime(to)}') GROUP BY day ORDER BY day FORMAT JSON`,
     },
   );
   if (!response.ok) throw new Error(`cloudflare-${response.status}`);
@@ -59,11 +60,19 @@ async function dailyRequests(env, dataset, now) {
     const requests = countOf(row.requests);
     const errors = countOf(row.errors);
     const p95 = row.p95;
+    const known = countOf(row.known);
+    const userRequests = countOf(row.userRequests);
+    const userErrors = countOf(row.userErrors);
+    const userP95 = row.userP95;
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
       !Number.isSafeInteger(requests) ||
       !Number.isSafeInteger(errors) ||
-      (p95 !== null && typeof p95 !== "number")
+      (p95 !== null && typeof p95 !== "number") ||
+      !Number.isSafeInteger(known) ||
+      !Number.isSafeInteger(userRequests) ||
+      !Number.isSafeInteger(userErrors) ||
+      (userP95 !== null && typeof userP95 !== "number")
     )
       throw new Error("cloudflare-shape");
     return {
@@ -71,12 +80,15 @@ async function dailyRequests(env, dataset, now) {
       requests: /** @type {number} */ (requests),
       errors: /** @type {number} */ (errors),
       p95: /** @type {number | null} */ (p95),
+      userRequests: known ? /** @type {number} */ (userRequests) : null,
+      userErrors: known ? /** @type {number} */ (userErrors) : null,
+      userP95: userRequests ? /** @type {number | null} */ (userP95) : null,
     };
   });
 }
 
 /**
- * Stores each product Worker's requests, server errors and p95 for every day of the last 90 that Analytics Engine
+ * Stores each product Worker's requests, server errors and p95, and its signed-in users' share of them, for every day of the last 90 that Analytics Engine
  * holds, so a missed run is filled in by the next. One dataset failing never stops the others.
  * @param {RequestsEnv} env
  * @param {Date} now
@@ -88,9 +100,11 @@ export async function snapshotRequests(env, now) {
   }
   const products = await env.DB.prepare("SELECT slug, health_sources FROM products ORDER BY slug").all();
   const upsert = env.DB.prepare(
-    `INSERT INTO request_snapshots (product, dataset, day, requests, server_errors, p95_ms) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO request_snapshots (product, dataset, day, requests, server_errors, p95_ms, user_requests, user_errors, user_p95_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (product, dataset, day) DO UPDATE SET requests = excluded.requests,
-       server_errors = excluded.server_errors, p95_ms = excluded.p95_ms`,
+       server_errors = excluded.server_errors, p95_ms = excluded.p95_ms, user_requests = excluded.user_requests,
+       user_errors = excluded.user_errors, user_p95_ms = excluded.user_p95_ms`,
   );
   for (const row of products.results) {
     const product = String(row.slug);
@@ -98,7 +112,21 @@ export async function snapshotRequests(env, now) {
       try {
         const days = await dailyRequests(env, dataset, now);
         if (days.length)
-          await env.DB.batch(days.map(d => upsert.bind(product, dataset, d.day, d.requests, d.errors, d.p95)));
+          await env.DB.batch(
+            days.map(d =>
+              upsert.bind(
+                product,
+                dataset,
+                d.day,
+                d.requests,
+                d.errors,
+                d.p95,
+                d.userRequests,
+                d.userErrors,
+                d.userP95,
+              ),
+            ),
+          );
       } catch (error) {
         log(env, "warn", "requests.failed", {
           product,

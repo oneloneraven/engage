@@ -31,7 +31,8 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
  * @typedef {{ day: string, requests: number, errorRate: number | null, p95Ms: number | null }} RequestDay
- * @typedef {{ dataset: string, name: string, requests: number | null, availability: number | null, errorRate: number | null, p95Ms: number | null, p95Day: string | null, series: RequestDay[] }} RequestHealth
+ * @typedef {{ requests: number | null, availability: number | null, errorRate: number | null, p95Ms: number | null, p95Day: string | null, series: RequestDay[] }} RequestFigures
+ * @typedef {RequestFigures & { dataset: string, name: string, users: RequestFigures | null }} RequestHealth `users` is null when the dataset doesn't record who called
  * @typedef {{ dashboard: string | null, errors: string | null, latency: string | null, countries: string | null }} HealthLinks where each request figure's detail is in Cloudflare
  * @typedef {{ CLOUDFLARE_ACCOUNT_ID?: string, HEALTH_DASHBOARD_ID?: string, HEALTH_ERRORS_QUERY_ID?: string, HEALTH_LATENCY_QUERY_ID?: string, HEALTH_COUNTRIES_QUERY_ID?: string }} HealthLinksEnv
  * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], plan: import("./plan-usage.js").PlanUsage | null, links: HealthLinks, gated: { repo: string, environments: string[] }[] }} ProductDetail
@@ -205,6 +206,35 @@ function summariseRequests(rows) {
 }
 
 /**
+ * A dataset's daily rows as its 30-day figures, its latest p95 and its line.
+ * @param {Record<string, unknown>[]} rows oldest first
+ * @param {string} windowStart the first of the 30 days
+ * @returns {RequestFigures}
+ */
+function requestFigures(rows, windowStart) {
+  const series = rows.map(row => {
+    const count = Number(row.requests);
+    return {
+      day: String(row.day),
+      requests: count,
+      errorRate: count > 0 ? Number(row.server_errors) / count : null,
+      p95Ms: row.p95_ms == null ? null : Number(row.p95_ms),
+    };
+  });
+  const recent = rows.filter(row => String(row.day) >= windowStart);
+  const { errorRate } = summariseRequests(recent);
+  const timed = series.findLast(day => day.p95Ms !== null);
+  return {
+    requests: recent.length ? recent.reduce((sum, row) => sum + Number(row.requests), 0) : null,
+    availability: errorRate === null ? null : 1 - errorRate,
+    errorRate,
+    p95Ms: timed?.p95Ms ?? null,
+    p95Day: timed?.day ?? null,
+    series,
+  };
+}
+
+/**
  * Looks up a figure's reading so far today, leaving out any too old to call today's.
  * @param {{ DB: import("../lib/db.js").Database }} env
  * @param {Date} now
@@ -354,7 +384,7 @@ export async function readProduct(env, slug, now) {
       .all(),
     env.DB.prepare("SELECT repo, environments FROM release_repos WHERE product = ? ORDER BY repo").bind(slug).all(),
     env.DB.prepare(
-      "SELECT dataset, day, requests, server_errors, p95_ms FROM request_snapshots WHERE product = ? AND day >= ? AND day <= ? ORDER BY day",
+      "SELECT dataset, day, requests, server_errors, p95_ms, user_requests, user_errors, user_p95_ms FROM request_snapshots WHERE product = ? AND day >= ? AND day <= ? ORDER BY day",
     )
       .bind(slug, since, dayOf(yesterday))
       .all(),
@@ -386,28 +416,19 @@ export async function readProduct(env, slug, now) {
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
   const requests = requestSourcesOf(product.health_sources).map(({ dataset, name }) => {
     const rows = requestRows.results.filter(row => row.dataset === dataset);
-    const series = rows.map(row => {
-      const count = Number(row.requests);
-      return {
-        day: String(row.day),
-        requests: count,
-        errorRate: count > 0 ? Number(row.server_errors) / count : null,
-        p95Ms: row.p95_ms == null ? null : Number(row.p95_ms),
-      };
-    });
-    const recent = rows.filter(row => String(row.day) >= windowStart);
-    const total = recent.reduce((sum, row) => sum + Number(row.requests), 0);
-    const { errorRate } = summariseRequests(recent);
-    const { p95Ms } = summariseRequests(rows);
+    const users = rows
+      .filter(row => row.user_requests !== null)
+      .map(row => ({
+        day: row.day,
+        requests: row.user_requests,
+        server_errors: row.user_errors,
+        p95_ms: row.user_p95_ms,
+      }));
     return {
       dataset,
       name,
-      requests: recent.length ? total : null,
-      availability: errorRate === null ? null : 1 - errorRate,
-      errorRate,
-      p95Ms,
-      p95Day: p95Ms === null ? null : (series.at(-1)?.day ?? null),
-      series,
+      ...requestFigures(rows, windowStart),
+      users: users.length ? requestFigures(users, windowStart) : null,
     };
   });
   const gated = repos.results.map(row => ({

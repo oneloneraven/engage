@@ -223,7 +223,7 @@ function signalsSql(now) {
     {
       source: "web-visits",
       metric: "visits",
-      label: "Visits in the last 30 days, excluding EU visitors",
+      label: "Website visits in the last 30 days, a rough estimate",
       primary: true,
     },
   ]);

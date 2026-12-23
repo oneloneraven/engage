@@ -131,7 +131,10 @@ export const healthPage = (container, { product }) =>
           ),
         ),
       requests.length > 0
-        ? requests.map((worker, n) => requestsPanel(worker, n, links))
+        ? requests.flatMap((worker, n) => [
+            worker.users && usersPanel(worker, worker.users, n),
+            trafficPanel(worker, n, links),
+          ])
         : panel(
             "requests-title",
             "Requests",
@@ -203,7 +206,7 @@ const PERCENT = new Intl.NumberFormat("en-GB", { style: "percent", maximumFracti
  * @param {string} value
  * @param {string} note
  * @param {number[]} line
- * @param {string | null} href where the figure's detail is in Cloudflare
+ * @param {string | null | undefined} href where the figure's detail is in Cloudflare
  */
 const requestCard = (label, value, note, line, href) =>
   h(
@@ -223,56 +226,78 @@ const requestCard = (label, value, note, line, href) =>
   );
 
 /**
- * One Worker's production requests: the last 30 days' count, availability and 5xx rate, and its latest day's p95, each
- * with 90 days of its line.
+ * Four cards of production requests: the last 30 days' count, availability and 5xx rate, and the latest p95, each with
+ * 90 days of its line.
+ * @param {import("../api.js").RequestFigures} figures
+ * @param {string} counted what the count takes in
+ * @param {import("../api.js").ProductDetail["links"] | null} links
+ */
+function requestCards({ requests, availability, errorRate, p95Ms, p95Day, series }, counted, links) {
+  const known = series.filter(day => day.errorRate !== null);
+  const timed = series.filter(day => day.p95Ms !== null);
+  return h(
+    "div",
+    { class: "cs-stats requests" },
+    requestCard(
+      "Requests",
+      requests === null ? "No data yet" : formatCount(requests),
+      counted,
+      series.map(day => day.requests),
+      links?.countries,
+    ),
+    requestCard(
+      "Availability",
+      availability === null ? "No data yet" : PERCENT.format(availability),
+      "Last 30 days: responses that weren't server errors",
+      known.map(day => 1 - /** @type {number} */ (day.errorRate)),
+      links?.errors,
+    ),
+    requestCard(
+      "Server errors",
+      errorRate === null ? "No data yet" : PERCENT.format(errorRate),
+      "Last 30 days: share of responses with a 5xx status",
+      known.map(day => /** @type {number} */ (day.errorRate)),
+      links?.errors,
+    ),
+    requestCard(
+      "Response time p95",
+      p95Ms === null ? "No data yet" : `${formatCount(Math.round(p95Ms))} ms`,
+      p95Day ? `On ${formatDay(p95Day)}` : "",
+      timed.map(day => /** @type {number} */ (day.p95Ms)),
+      links?.latency,
+    ),
+  );
+}
+
+/**
+ * What a Worker's signed-in users get. Cloudflare's own pages can't be narrowed to them, so nothing links there.
+ * @param {import("../api.js").ProductDetail["requests"][number]} worker
+ * @param {import("../api.js").RequestFigures} users
+ * @param {number} n
+ */
+const usersPanel = (worker, users, n) =>
+  panel(
+    `users-${n}-title`,
+    `Signed-in users: ${worker.name}`,
+    requestCards(users, "Last 30 days, demo and test accounts excluded", null),
+    { scroll: false },
+  );
+
+/**
+ * Every request to a Worker, whoever or whatever made it.
  * @param {import("../api.js").ProductDetail["requests"][number]} worker
  * @param {number} n
  * @param {import("../api.js").ProductDetail["links"]} links
  */
-function requestsPanel(worker, n, links) {
-  const days = worker.series;
-  const known = days.filter(day => day.errorRate !== null);
-  const timed = days.filter(day => day.p95Ms !== null);
-  return panel(
+const trafficPanel = (worker, n, links) =>
+  panel(
     `requests-${n}-title`,
-    `Requests: ${worker.name}`,
+    `All traffic: ${worker.name}`,
     worker.requests === null
       ? h("p", { class: "muted panel-body" }, "No requests recorded in the last 30 days.")
-      : h(
-          "div",
-          { class: "cs-stats requests" },
-          requestCard(
-            "Requests",
-            formatCount(worker.requests),
-            "Last 30 days, health checks excluded",
-            days.map(day => day.requests),
-            links.countries,
-          ),
-          requestCard(
-            "Availability",
-            worker.availability === null ? "No data yet" : PERCENT.format(worker.availability),
-            "Last 30 days: responses that weren't server errors",
-            known.map(day => 1 - /** @type {number} */ (day.errorRate)),
-            links.errors,
-          ),
-          requestCard(
-            "Server errors",
-            worker.errorRate === null ? "No data yet" : PERCENT.format(worker.errorRate),
-            "Last 30 days: share of responses with a 5xx status",
-            known.map(day => /** @type {number} */ (day.errorRate)),
-            links.errors,
-          ),
-          requestCard(
-            "Response time p95",
-            worker.p95Ms === null ? "No data yet" : `${formatCount(Math.round(worker.p95Ms))} ms`,
-            worker.p95Day ? `On ${formatDay(worker.p95Day)}` : "",
-            timed.map(day => /** @type {number} */ (day.p95Ms)),
-            links.latency,
-          ),
-        ),
+      : requestCards(worker, "Last 30 days: people, bots and monitors, health checks excluded", links),
     { scroll: false },
   );
-}
 
 /**
  * One figure as a card: its value, how it changed, and 90 days of its line.
