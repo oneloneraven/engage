@@ -403,15 +403,6 @@ const waitingRelease = (id, rest = {}) => ({
 });
 
 describe("home", () => {
-  it("says when a healthy part was checked, not that something isn't tracked, from the real data", async () => {
-    await browser.url("/");
-    const web = partRow("cl", "web-app");
-    await web.waitForExist();
-    await expect(cellOf(web, "Health").$(".cell-secondary")).toHaveText(
-      expect.stringMatching(/^Checked (just now|\d+ minutes? ago)$/),
-    );
-  });
-
   it("is three sections, with no stat tiles", async () => {
     await browser.url("/");
     await expect($("h1.cs-title")).toHaveText("Home");
@@ -426,6 +417,16 @@ describe("home", () => {
     }
     await expect($$(".home section.cs-panel")).toBeElementsArrayOfSize(3);
     await expect($(".home .cs-stat, .home svg.sparkline, .home .inbox-counts")).not.toBeExisting();
+  });
+
+  it("says when a healthy part with no request figures was checked, not that something isn't tracked", async () => {
+    await mockHome({ counts: homeCounts() });
+    await browser.url("/");
+    const web = partRow("cl", "web-app");
+    await web.waitForExist();
+    await expect(cellOf(web, "Health").$(".cell-secondary")).toHaveText(
+      expect.stringMatching(/^Checked (just now|\d+ minutes? ago)$/),
+    );
   });
 
   it("lists a waiting release under Needs you with its part and how long it has waited, and leaves mail out", async () => {
