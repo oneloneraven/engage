@@ -1,7 +1,7 @@
 import { env as baseEnv } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { clearInstallationTokens } from "../src/github/app.js";
-import { snapshotMetrics } from "../src/signals/metrics.js";
+import { refreshToday, snapshotMetrics } from "../src/signals/metrics.js";
 import worker from "../src/worker.js";
 import { makeBucket, makeCtx, makeEnv } from "./helpers.js";
 
@@ -120,6 +120,7 @@ async function snapshots(product, metric) {
 beforeEach(async () => {
   clearInstallationTokens();
   await baseEnv.DB.exec("DELETE FROM metric_snapshots");
+  await baseEnv.DB.exec("DELETE FROM metric_today");
   await baseEnv.DB.exec("UPDATE products SET engagement = '[]'");
 });
 afterEach(() => vi.restoreAllMocks());
@@ -294,4 +295,52 @@ test.each([
   stubSources({ engine });
   await snapshotMetrics(testEnv(), NOW);
   expect(await snapshots("deaftly", "site-downloads")).toEqual([]);
+});
+
+/** @param {string} product */
+async function readings(product) {
+  const rows = await baseEnv.DB.prepare(
+    "SELECT metric, day, value, read_at FROM metric_today WHERE product = ? ORDER BY metric",
+  )
+    .bind(product)
+    .all();
+  return rows.results;
+}
+
+test("today's reading so far is kept apart from the daily history, each one replacing the last", async () => {
+  await configure("cl", [ACTIVE, VISITS]);
+  const calls = stubSources({ visits: () => 3 });
+  await refreshToday(testEnv(), NOW);
+  expect(calls.filter(c => c.url === GRAPHQL).map(c => c.body.variables.from)).toEqual(["2026-11-25T00:00:00.000Z"]);
+  const later = new Date("2026-11-25T04:07:00.000Z");
+  stubSources({ visits: () => 5 });
+  await refreshToday(testEnv(), later);
+  expect(await readings("cl")).toEqual([
+    { metric: "active-users", day: "2026-11-25", value: 7, read_at: later.toISOString() },
+    { metric: "visits", day: "2026-11-25", value: 5, read_at: later.toISOString() },
+  ]);
+  expect(await snapshots("cl", "visits")).toEqual([]);
+});
+
+test("a source that fails keeps its last reading and doesn't stop the others", async () => {
+  await configure("cl", [ACTIVE, VISITS]);
+  stubSources({ visits: () => 3 });
+  await refreshToday(testEnv(), NOW);
+  const later = new Date("2026-11-25T04:07:00.000Z");
+  stubSources({ visits: () => 5, usage: () => new Response("no", { status: 503 }) });
+  await refreshToday(testEnv(), later);
+  expect((await readings("cl")).map(row => [row.metric, row.value, row.read_at])).toEqual([
+    ["active-users", 7, NOW.toISOString()],
+    ["visits", 5, later.toISOString()],
+  ]);
+});
+
+test("the hourly cron reads today and leaves the daily history alone", async () => {
+  await configure("cl", [ACTIVE]);
+  stubSources();
+  const hourly = makeCtx();
+  await worker.scheduled({ scheduledTime: NOW.getTime(), cron: "7 * * * *" }, testEnv(), hourly);
+  await hourly.settled();
+  expect((await readings("cl")).map(row => row.value)).toEqual([7]);
+  expect(await snapshots("cl", "active-users")).toEqual([]);
 });

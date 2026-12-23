@@ -152,6 +152,15 @@ export function usageChange(change) {
   return `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}% on previous 30 days`;
 }
 
+/**
+ * How far a usage figure goes: today's count so far, or whether it takes in today.
+ * @param {{ today: number | null, current: boolean }} metric
+ */
+export function todayText({ today, current }) {
+  if (today !== null) return `${formatCount(today)} so far today`;
+  return current ? "Up to date today" : "Up to yesterday";
+}
+
 /** @param {{ errorRate: number | null, p95Ms: number | null }} requests */
 export function requestText({ errorRate, p95Ms }) {
   return [

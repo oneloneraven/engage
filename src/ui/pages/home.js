@@ -7,6 +7,7 @@ import {
   healthWord,
   leadText,
   requestText,
+  todayText,
   usageChange,
   usageText,
   waitedFor,
@@ -194,7 +195,7 @@ function usageCell(hub, { internal, engagement, name }) {
   const change = usageChange(metric.change);
   return cell(
     label,
-    figureLink(hub, metric, figure),
+    [figureLink(hub, metric, figure), h("span", { class: "cell-text figure-today" }, todayText(metric))],
     change && h("span", { class: `cell-text${metric.change ? (up ? " up" : " down") : ""}` }, change),
   );
 }

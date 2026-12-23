@@ -1,7 +1,7 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
 import { promoteControl } from "../promote.js";
-import { formatCount, formatDay, usageChange } from "../format.js";
+import { formatCount, formatDay, todayText, usageChange } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
 
@@ -25,6 +25,7 @@ function usage(hub, engagement) {
       change && h("span", { class: "change muted" }, ` ${change}`),
     ),
     h("span", { class: "muted" }, engagement.label),
+    engagement.value !== null && h("span", { class: "muted figure-today" }, todayText(engagement)),
     sparkline(
       engagement.series.map(point => point.value),
       engagement.label,

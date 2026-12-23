@@ -53,7 +53,7 @@ const ACTIVE = { source: "cl-usage", metric: "active-users", label: "Active clim
 const DOWNLOADS = { source: "github-downloads", metric: "downloads", label: "Downloads", primary: true };
 
 beforeEach(async () => {
-  for (const table of ["health_state", "metric_snapshots", "deployed_versions", "request_snapshots"])
+  for (const table of ["health_state", "metric_snapshots", "metric_today", "deployed_versions", "request_snapshots"])
     await baseEnv.DB.exec(`DELETE FROM ${table}`);
   await baseEnv.DB.exec(
     "UPDATE products SET engagement = '[]', health_sources = '{}', parts = '[]', beta_amber_days = 7",
@@ -86,7 +86,17 @@ test("no engagement configured is empty, and configured but empty has no number"
   expect((await readSignals(makeEnv(), NOW)).cl.engagement).toEqual([]);
   await engagement("cl", [VISITS]);
   expect((await readSignals(makeEnv(), NOW)).cl.engagement).toEqual([
-    { metric: "visits", label: VISITS.label, value: null, series: [], change: null, link: null, breakdown: false },
+    {
+      metric: "visits",
+      label: VISITS.label,
+      value: null,
+      series: [],
+      change: null,
+      today: null,
+      current: false,
+      link: null,
+      breakdown: false,
+    },
   ]);
 });
 
@@ -445,4 +455,67 @@ test("a part without a version source has no production version, even with one s
   await partDeployed("production", "v1.0.0", daysAgo(20));
   const [site] = (await readSignals(makeEnv(), NOW)).cl.parts;
   expect(site.production).toBeNull();
+});
+
+/** @param {string} metric @param {number} value @param {{ day?: string, readAt?: string }} [rest] */
+async function reading(metric, value, { day: on = day(-1), readAt = minutesAgo(40) } = {}) {
+  await baseEnv.DB.prepare("INSERT INTO metric_today (product, metric, day, value, read_at) VALUES ('cl', ?, ?, ?, ?)")
+    .bind(metric, on, value, readAt)
+    .run();
+}
+
+test("today so far sits beside a figure, whose 30 days and line stay on finished days", async () => {
+  await engagement("cl", [VISITS]);
+  await snapshots("visits", [
+    [0, 12],
+    [1, 8],
+  ]);
+  await reading("visits", 5);
+  const [visits] = (await readSignals(makeEnv(), NOW)).cl.engagement;
+  expect(visits).toMatchObject({ value: 20, today: 5, current: true });
+  expect(visits.series.at(-1)).toEqual({ day: day(0), value: 12 });
+  expect((await readProduct(makeEnv(), "cl", NOW))?.usage[0]).toMatchObject({ value: 20, today: 5, current: true });
+});
+
+test("a rolling figure shows today's reading itself, against 30 days before today", async () => {
+  await engagement("cl", [ACTIVE]);
+  await snapshots("active-users", [
+    [29, 10],
+    [0, 14],
+  ]);
+  await reading("active-users", 15);
+  const [active] = (await readSignals(makeEnv(), NOW)).cl.engagement;
+  expect(active).toMatchObject({ value: 15, change: 50, today: null, current: true });
+  expect(active.series.at(-1)).toEqual({ day: day(0), value: 14 });
+});
+
+test("today's downloads are the running total less yesterday's closing one, never negative", async () => {
+  await engagement("cl", [DOWNLOADS]);
+  await snapshots("downloads", [
+    [1, 100],
+    [0, 104],
+  ]);
+  await reading("downloads", 111);
+  const today = async () => (await readSignals(makeEnv(), NOW)).cl.engagement[0];
+  expect(await today()).toMatchObject({ value: 4, today: 7, current: true });
+  await baseEnv.DB.exec("UPDATE metric_today SET value = 90");
+  expect(await today()).toMatchObject({ today: 0 });
+  await baseEnv.DB.prepare("DELETE FROM metric_snapshots WHERE day = ?").bind(day(0)).run();
+  expect(await today()).toMatchObject({ today: null, current: false });
+});
+
+test.each([
+  ["yesterday's", { day: day(0) }],
+  ["over two hours old", { readAt: minutesAgo(121) }],
+])("a reading that's %s isn't today's", async (_, rest) => {
+  await engagement("cl", [VISITS, ACTIVE]);
+  await snapshots("visits", [[0, 12]]);
+  await snapshots("active-users", [[0, 14]]);
+  await reading("visits", 5, rest);
+  await reading("active-users", 15, rest);
+  const figures = (await readSignals(makeEnv(), NOW)).cl.engagement;
+  expect(figures.map(f => [f.value, f.today, f.current])).toEqual([
+    [12, null, false],
+    [14, null, false],
+  ]);
 });

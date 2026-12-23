@@ -22,8 +22,9 @@ Analytics Engine (daily counts a product's own Worker records, such as
 Deaftly's downloads, and each Worker's daily requests, server errors and p95
 response time), Climbing Logbook's usage endpoint and GitHub Release
 download counts. It sends them no
-personal data and stores only statuses and daily counts per product, which
-are aggregates kept indefinitely, so none of these is a processor for Engage.
+personal data and stores only statuses, daily counts per product and today's
+count so far, which each hour's reading replaces. The daily counts are
+aggregates kept indefinitely, so none of these is a processor for Engage.
 
 Engage also reads Guardian, the Core Suite's watcher, every five minutes over
 Cloudflare Access with a service token. It sends Guardian nothing and keeps

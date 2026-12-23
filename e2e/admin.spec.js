@@ -584,7 +584,17 @@ describe("home", () => {
     const [web] = counts.byProduct.cl.signals.parts;
     web.requests = { errorRate: 0.001, p95Ms: 210 };
     web.engagement = [
-      { metric: "visits", label: "Visits", value: 1420, series: [], change: 40, link: null, breakdown: true },
+      {
+        metric: "visits",
+        label: "Visits",
+        value: 1420,
+        series: [],
+        change: 40,
+        link: null,
+        breakdown: true,
+        today: 12,
+        current: true,
+      },
     ];
     const [app, website] = counts.byProduct.deaftly.signals.parts;
     app.requests = { errorRate: null, p95Ms: null };
@@ -600,6 +610,7 @@ describe("home", () => {
     await expect(cellOf(cl, USAGE).$('a[href="/climbing-logbook/usage/visits"]')).toHaveText(
       expect.stringContaining("1,420 visits"),
     );
+    await expect(cellOf(cl, USAGE).$(".figure-today")).toHaveText("12 so far today");
     await expect(cellOf(cl, USAGE).$(".cell-secondary")).toHaveText("▲ 40% on previous 30 days");
     const android = partRow("deaftly", "app");
     expect(await linesOf(cellOf(android, "Health"))).toEqual(["Healthy", "No data yet"]);
@@ -946,6 +957,7 @@ describe("product hub", () => {
     await expect(doing.$("svg.sparkline")).toBeExisting();
     await expect(doing.$('a[href="https://analytics.example/site"]')).toHaveAttribute("target", "_blank");
     await expect(doing.$('a[href="/climbing-logbook/usage/downloads"] .figure')).toHaveText("12");
+    expect(await doing.$$(".figure-today").map(el => el.getText())).toEqual(["7 so far today", "Up to yesterday"]);
     await expect(doing.$("dt=Usage")).toBeExisting();
     await expect(doing.$(".health-reason")).toHaveText("All monitors up");
     await expect(doing.$(".beta-badge.amber")).toHaveText("Beta v1.15.0, 9 days ahead of production");
@@ -1432,6 +1444,7 @@ describe("health and usage", () => {
     const card = $(".usage .cs-stat");
     await expect(card.$(".cs-stat-label")).toHaveText("Visits in the last 30 days, excluding EU visitors");
     await expect(card.$(".cs-stat-value")).toHaveText("420");
+    await expect(card.$(".figure-today")).toHaveText("7 so far today");
     await expect(card.$(".change")).toHaveText("▲ 40% on previous 30 days");
     await expect(card.$("svg.sparkline")).toBeExisting();
     await expect(card).toHaveText(expect.stringContaining("The line shows each day of the last 90."));
