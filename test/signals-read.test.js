@@ -289,8 +289,26 @@ test("a product with nothing set up has no monitors, no usage and nothing gated"
     health: { status: "unknown", reason: "Not checked yet", link: null, checkedAt: null, monitors: [] },
     usage: [],
     requests: [],
+    links: { dashboard: null, errors: null, latency: null, countries: null },
     gated: [],
   });
+});
+
+test("a product's detail links to the dashboard and saved queries the configuration names", async () => {
+  const ids = {
+    HEALTH_DASHBOARD_ID: "board",
+    HEALTH_ERRORS_QUERY_ID: "errors",
+    HEALTH_LATENCY_QUERY_ID: "latency",
+  };
+  const links = async (/** @type {Record<string, string>} */ vars) =>
+    (await readProduct({ ...makeEnv(), ...vars }, "cl", NOW))?.links;
+  expect(await links({ ...ids, CLOUDFLARE_ACCOUNT_ID: "acct" })).toEqual({
+    dashboard: "https://dash.cloudflare.com/acct/dashboards/board",
+    errors: "https://dash.cloudflare.com/acct/observability/queries/errors",
+    latency: "https://dash.cloudflare.com/acct/observability/queries/latency",
+    countries: null,
+  });
+  expect(await links(ids)).toEqual({ dashboard: null, errors: null, latency: null, countries: null });
 });
 
 test("usage lists every metric with 90 days of series, its value and change still over 30", async () => {

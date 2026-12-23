@@ -61,7 +61,11 @@
         "GUARDIAN_ADMIN_URL": "https://guardian.oneloneraven.com",
         "GUARDIAN_RESULTS_URL": "https://guardian-api.oneloneraven.com/v1/results",
         "GITHUB_APP_CLIENT_ID": "Iv23lio1Kg9UuQAECHlP",
-        "PROMOTE_APP_CLIENT_ID": "Iv23liiN540VzBk5WQ8K"
+        "PROMOTE_APP_CLIENT_ID": "Iv23liiN540VzBk5WQ8K",
+        "HEALTH_DASHBOARD_ID": "92760b95-6c41-4358-921a-1c15785ac63b",
+        "HEALTH_ERRORS_QUERY_ID": "iwo3e4p3fdnkx7latpbbotsu",
+        "HEALTH_LATENCY_QUERY_ID": "soitxmztkvrhwt9j3plfgumv",
+        "HEALTH_COUNTRIES_QUERY_ID": "izkbybwunx6nf595hqs5f9hp"
       },
       "assets": {
         "directory": "./dist",
