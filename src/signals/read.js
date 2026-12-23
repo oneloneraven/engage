@@ -1,5 +1,6 @@
 import { judgeStates } from "./health.js";
 import { arrayIn, partsOf } from "./parts.js";
+import { readPlanUsage } from "./plan-usage.js";
 import { requestSourcesOf } from "./requests.js";
 
 const DAY_MS = 86_400_000;
@@ -33,7 +34,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ dataset: string, name: string, requests: number | null, availability: number | null, errorRate: number | null, p95Ms: number | null, p95Day: string | null, series: RequestDay[] }} RequestHealth
  * @typedef {{ dashboard: string | null, errors: string | null, latency: string | null, countries: string | null }} HealthLinks where each request figure's detail is in Cloudflare
  * @typedef {{ CLOUDFLARE_ACCOUNT_ID?: string, HEALTH_DASHBOARD_ID?: string, HEALTH_ERRORS_QUERY_ID?: string, HEALTH_LATENCY_QUERY_ID?: string, HEALTH_COUNTRIES_QUERY_ID?: string }} HealthLinksEnv
- * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], links: HealthLinks, gated: { repo: string, environments: string[] }[] }} ProductDetail
+ * @typedef {{ health: HealthSignal & { monitors: MonitorState[] }, usage: UsageMetric[], requests: RequestHealth[], plan: import("./plan-usage.js").PlanUsage | null, links: HealthLinks, gated: { repo: string, environments: string[] }[] }} ProductDetail
  */
 
 /** @param {number} ms */
@@ -341,7 +342,7 @@ function healthLinks(env) {
 export async function readProduct(env, slug, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - USAGE_DAYS * DAY_MS);
-  const [product, health, snapshots, repos, requestRows, readings] = await Promise.all([
+  const [product, health, snapshots, repos, requestRows, readings, plan] = await Promise.all([
     env.DB.prepare("SELECT health_sources, engagement FROM products WHERE slug = ?").bind(slug).first(),
     env.DB.prepare("SELECT status, reason, link, monitors, checked_at FROM health_state WHERE product = ?")
       .bind(slug)
@@ -358,6 +359,7 @@ export async function readProduct(env, slug, now) {
       .bind(slug, since, dayOf(yesterday))
       .all(),
     readingsOf(env, now),
+    readPlanUsage(env, slug),
   ]);
   if (!product) return null;
   const fresh = health && now.getTime() - Date.parse(String(health.checked_at)) <= STALE_MS;
@@ -416,6 +418,7 @@ export async function readProduct(env, slug, now) {
     health: { ...healthOf(health ?? undefined, now), monitors },
     usage,
     requests,
+    plan,
     links: healthLinks(env),
     gated,
   };

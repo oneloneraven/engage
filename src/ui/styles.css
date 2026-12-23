@@ -491,6 +491,15 @@ main:focus,
   margin: 0;
 }
 
+.plan-usage tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.plan-note {
+  margin: 0;
+  padding: var(--step-2) var(--step-3) var(--step-3);
+}
+
 .breakdown-title {
   margin-top: var(--step-3);
 }

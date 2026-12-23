@@ -289,6 +289,7 @@ test("a product with nothing set up has no monitors, no usage and nothing gated"
     health: { status: "unknown", reason: "Not checked yet", link: null, checkedAt: null, monitors: [] },
     usage: [],
     requests: [],
+    plan: null,
     links: { dashboard: null, errors: null, latency: null, countries: null },
     gated: [],
   });

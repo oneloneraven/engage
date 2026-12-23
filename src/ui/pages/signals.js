@@ -2,7 +2,18 @@ import { getBreakdown, getProduct } from "../api.js";
 import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
 import { onRefresh, redraw, updatedStamp } from "../live.js";
-import { formatCount, formatDay, formatTime, monitorTone, monitorWord, todayText, usageChange } from "../format.js";
+import {
+  formatCount,
+  formatDay,
+  formatTime,
+  monitorTone,
+  monitorWord,
+  planAmount,
+  planLabel,
+  planShare,
+  todayText,
+  usageChange,
+} from "../format.js";
 import { sparkline } from "../sparkline.js";
 
 /**
@@ -46,7 +57,7 @@ function detailPage(container, product, title, draw) {
  * @param {{ product: PageProduct }} options
  */
 export const healthPage = (container, { product }) =>
-  detailPage(container, product, "Health", ({ health, requests, links }) => {
+  detailPage(container, product, "Health", ({ health, requests, plan, links }) => {
     if (health.monitors.length === 0 && requests.length === 0) {
       return [
         setupState(
@@ -131,8 +142,59 @@ export const healthPage = (container, { product }) =>
             ),
             { scroll: false },
           ),
+      plan && planPanel(plan),
     ];
   });
+
+/**
+ * A product's Workers and D1 usage beside the whole account's, because the plan's allowance is shared.
+ * @param {NonNullable<import("../api.js").ProductDetail["plan"]>} plan
+ */
+const planPanel = ({ readAt, rows }) =>
+  panel(
+    "plan-title",
+    "Cloudflare usage",
+    [
+      table(
+        [
+          { text: "Last 30 days" },
+          { text: "Limit used", class: "cs-num" },
+          { text: "This product", class: "cs-num" },
+          { text: "Whole account", class: "cs-num" },
+          { text: "Included a month", class: "cs-num" },
+        ],
+        rows.map(({ metric, product, account, included }) =>
+          h(
+            "tr",
+            { "data-metric": metric },
+            h("th", { scope: "row" }, planLabel(metric)),
+            h("td", { class: "cs-num" }, planShare(account, included)),
+            h("td", { class: "cs-num" }, planAmount(metric, product)),
+            h("td", { class: "cs-num" }, planAmount(metric, account)),
+            h("td", { class: "cs-num" }, planAmount(metric, included)),
+          ),
+        ),
+        "plan-usage",
+      ),
+      h(
+        "p",
+        { class: "muted plan-note" },
+        "Limit used is the whole account's share. Storage is the size now. Email's limits can't be read here: ",
+        h(
+          "a",
+          {
+            href: "https://dash.cloudflare.com/?to=/:account/limits-usage",
+            target: "_blank",
+            rel: "noopener noreferrer",
+          },
+          "see limits in Cloudflare",
+          h("span", { class: "visually-hidden" }, " (opens in a new tab)"),
+        ),
+        ".",
+      ),
+    ],
+    { meta: `Read ${formatTime(readAt)}` },
+  );
 
 const PERCENT = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 2 });
 
