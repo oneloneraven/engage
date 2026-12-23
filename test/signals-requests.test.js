@@ -219,3 +219,34 @@ test("signed-in users' figures are read apart from the total, with the p95 of th
     ],
   });
 });
+
+test("once a dataset has said who called, a day when nobody signed in is zero, even on a later run", async () => {
+  await configure("cl", { requests: [{ dataset: "climbing_logbook_requests", name: "Climbing Logbook" }] });
+  const day = { requests: "900", errors: "9", p95: 99 };
+  const signedIn = { known: "20", userRequests: "20", userErrors: "1", userP95: 210 };
+  const users = async () =>
+    (
+      await baseEnv.DB.prepare(
+        "SELECT day, user_requests, user_errors, user_p95_ms FROM request_snapshots ORDER BY day",
+      ).all()
+    ).results.map(row => [row.day, row.user_requests, row.user_errors, row.user_p95_ms]);
+  stubEngine(() =>
+    Response.json({
+      data: [
+        { day: "2026-12-08 00:00:00", ...day, ...NOBODY },
+        { day: "2026-12-09 00:00:00", ...day, ...signedIn },
+        { day: "2026-12-10 00:00:00", ...day, ...NOBODY },
+      ],
+    }),
+  );
+  await snapshotRequests(testEnv(), NOW);
+  expect(await users()).toEqual([
+    ["2026-12-08", null, null, null],
+    ["2026-12-09", 20, 1, 210],
+    ["2026-12-10", 0, 0, null],
+  ]);
+  vi.restoreAllMocks();
+  stubEngine(() => Response.json({ data: [{ day: "2026-12-11 00:00:00", ...day, ...NOBODY }] }));
+  await snapshotRequests(testEnv(), NOW);
+  expect((await users()).at(-1)).toEqual(["2026-12-11", 0, 0, null]);
+});
