@@ -36,7 +36,7 @@ const countOf = value => (typeof value === "string" && /^\d+$/.test(value) ? Num
 /**
  * Production requests per UTC day over the last 90 days, health checks excluded, as Bootstrap's shared metrics
  * module documents the query. A dataset that records who called (blob5) also gives its signed-in users' share, which
- * is null on a day when none of its data points say.
+ * is null on a day when none of its data points say: either nobody signed in, or the dataset didn't record it yet.
  * @param {RequestsEnv} env
  * @param {string} dataset
  * @param {Date} now
@@ -88,8 +88,9 @@ async function dailyRequests(env, dataset, now) {
 }
 
 /**
- * Stores each product Worker's requests, server errors and p95, and its signed-in users' share of them, for every day of the last 90 that Analytics Engine
- * holds, so a missed run is filled in by the next. One dataset failing never stops the others.
+ * Stores each product Worker's requests, server errors and p95, and its signed-in users' share of them, for every day
+ * of the last 90 that Analytics Engine holds, so a missed run is filled in by the next. From the first day a dataset
+ * says who called, a day that doesn't had nobody signed in, so it's zero. One dataset failing never stops the others.
  * @param {RequestsEnv} env
  * @param {Date} now
  */
@@ -106,27 +107,33 @@ export async function snapshotRequests(env, now) {
        server_errors = excluded.server_errors, p95_ms = excluded.p95_ms, user_requests = excluded.user_requests,
        user_errors = excluded.user_errors, user_p95_ms = excluded.user_p95_ms`,
   );
+  const firstKnown = env.DB.prepare(
+    "SELECT MIN(day) AS day FROM request_snapshots WHERE product = ? AND dataset = ? AND user_requests IS NOT NULL",
+  );
   for (const row of products.results) {
     const product = String(row.slug);
     for (const { dataset } of requestSourcesOf(row.health_sources)) {
       try {
         const days = await dailyRequests(env, dataset, now);
-        if (days.length)
-          await env.DB.batch(
-            days.map(d =>
-              upsert.bind(
-                product,
-                dataset,
-                d.day,
-                d.requests,
-                d.errors,
-                d.p95,
-                d.userRequests,
-                d.userErrors,
-                d.userP95,
-              ),
-            ),
-          );
+        if (!days.length) continue;
+        const stored = await firstKnown.bind(product, dataset).first();
+        const since = [stored?.day, days.find(d => d.userRequests !== null)?.day].filter(Boolean).sort()[0];
+        await env.DB.batch(
+          days.map(d => {
+            const nobody = since !== undefined && d.day >= String(since) ? 0 : null;
+            return upsert.bind(
+              product,
+              dataset,
+              d.day,
+              d.requests,
+              d.errors,
+              d.p95,
+              d.userRequests ?? nobody,
+              d.userErrors ?? nobody,
+              d.userP95,
+            );
+          }),
+        );
       } catch (error) {
         log(env, "warn", "requests.failed", {
           product,
