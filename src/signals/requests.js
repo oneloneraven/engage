@@ -48,7 +48,7 @@ async function dailyRequests(env, dataset, now) {
     {
       method: "POST",
       headers: { Authorization: `Bearer ${env.CLOUDFLARE_ANALYTICS_TOKEN}`, "Content-Type": "text/plain" },
-      body: `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS requests, sumIf(_sample_interval, double1 >= 500) AS errors, quantileExactWeighted(0.95)(double2, _sample_interval) AS p95 FROM ${dataset} WHERE index1 = 'production' AND blob1 != '/api/health' AND timestamp >= toDateTime('${sqlTime(from)}') AND timestamp < toDateTime('${sqlTime(to)}') GROUP BY day ORDER BY day FORMAT JSON`,
+      body: `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS requests, sumIf(_sample_interval, double1 >= 500) AS errors, quantileExactWeighted(0.95)(double2, _sample_interval) AS p95 FROM ${dataset} WHERE index1 = 'production' AND blob1 NOT IN ('/api/health', '/-/api/health', '/-/api/health/ready') AND timestamp >= toDateTime('${sqlTime(from)}') AND timestamp < toDateTime('${sqlTime(to)}') GROUP BY day ORDER BY day FORMAT JSON`,
     },
   );
   if (!response.ok) throw new Error(`cloudflare-${response.status}`);
