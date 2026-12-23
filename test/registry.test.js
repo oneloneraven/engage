@@ -86,7 +86,7 @@ test("every product has explicit parts and an icon", async () => {
           ["Climbing Logbook home page", "Climbing Logbook app", "Climbing Logbook beta"],
           ["active-users", "visits"],
           ["oneloneraven/climbing-logbook"],
-          null,
+          "climbing_logbook_requests",
           false,
           null,
           true,
