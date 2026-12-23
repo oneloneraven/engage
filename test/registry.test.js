@@ -62,6 +62,16 @@ test("every product has a route that's a safe, unreserved path segment", async (
   });
 });
 
+test("every product with a Worker lists its production one for usage", async () => {
+  const { results } = await env.DB.prepare("SELECT slug, health_sources FROM products").all();
+  const workers = Object.fromEntries(
+    results.map(row => [row.slug, JSON.parse(String(row.health_sources)).cloudflare?.workers]),
+  );
+  for (const [slug, names] of Object.entries(workers))
+    expect(names, slug).toContainEqual(expect.stringMatching(/-production$/));
+  expect(workers.cl).toEqual(["climbing-logbook-production", "climbing-logbook-beta"]);
+});
+
 const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
   id,
   name,
