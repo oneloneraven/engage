@@ -311,6 +311,14 @@ for (const colorScheme of ["light", "dark"])
             },
             usage: [],
             requests: [],
+            plan: {
+              readAt: "2026-12-23T14:07:00.000Z",
+              rows: [
+                { metric: "requests", product: 32600, account: 195430, included: 10000000 },
+                { metric: "cpu-ms", product: 125895, account: 1711128, included: 30000000 },
+                { metric: "storage-bytes", product: 458752, account: 8884224, included: 5000000000 },
+              ],
+            },
             links: {
               dashboard: "https://dash.example/dashboard",
               errors: "https://dash.example/errors",

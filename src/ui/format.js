@@ -57,6 +57,47 @@ const COUNT = new Intl.NumberFormat("en-GB");
 /** @param {number} value */
 export const formatCount = value => COUNT.format(value);
 
+const COMPACT = new Intl.NumberFormat("en-GB", {
+  notation: "compact",
+  compactDisplay: "long",
+  maximumSignificantDigits: 3,
+});
+const MB = 1_000_000;
+
+const PLAN_LABELS = {
+  requests: "Worker requests",
+  "cpu-ms": "Worker CPU time",
+  "rows-read": "Database rows read",
+  "rows-written": "Database rows written",
+  "storage-bytes": "Database storage",
+};
+
+/** @typedef {keyof typeof PLAN_LABELS} PlanMetric */
+
+/** @param {PlanMetric} metric */
+export const planLabel = metric => PLAN_LABELS[metric];
+
+/**
+ * A plan figure in its own unit. Cloudflare bills storage in decimal gigabytes.
+ * @param {PlanMetric} metric
+ * @param {number} value
+ */
+export function planAmount(metric, value) {
+  if (metric === "cpu-ms") return `${COUNT.format(Math.round(value / 1000))} s`;
+  if (metric !== "storage-bytes") return COMPACT.format(value);
+  return value >= 1000 * MB ? `${COMPACT.format(value / (1000 * MB))} GB` : `${COMPACT.format(value / MB)} MB`;
+}
+
+/**
+ * How much of an allowance is used, never rounded down to nothing.
+ * @param {number} used
+ * @param {number} included
+ */
+export function planShare(used, included) {
+  const share = (used / included) * 100;
+  return share > 0 && share < 1 ? "Under 1%" : `${Math.round(share)}%`;
+}
+
 /**
  * How long something has waited, in the largest whole unit.
  * @param {string} iso

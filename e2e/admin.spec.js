@@ -1424,6 +1424,14 @@ describe("health and usage", () => {
               series: [],
             },
           ],
+          plan: {
+            readAt: "2026-12-23T14:07:00.000Z",
+            rows: [
+              { metric: "requests", product: 32600, account: 195430, included: 10000000 },
+              { metric: "cpu-ms", product: 125895, account: 1711128, included: 30000000 },
+              { metric: "storage-bytes", product: 458752, account: 8884224, included: 5000000000 },
+            ],
+          },
           links: {
             dashboard: "https://dash.example/dashboard",
             errors: "https://dash.example/errors",
@@ -1446,6 +1454,10 @@ describe("health and usage", () => {
       "https://dash.example/errors",
       "https://dash.example/latency",
     ]);
+    const cells = metric => $$(`tr[data-metric="${metric}"] td`).map(cell => cell.getText());
+    expect(await cells("requests")).toEqual(["2%", "32.6 thousand", "195 thousand", "10 million"]);
+    expect(await cells("cpu-ms")).toEqual(["6%", "126 s", "1,711 s", "30,000 s"]);
+    expect(await cells("storage-bytes")).toEqual(["Under 1%", "0.459 MB", "8.88 MB", "5 GB"]);
     await expect($(".health-dashboard a")).toHaveAttribute("href", "https://dash.example/dashboard");
     await expect(engage.$$("svg.sparkline")).toBeElementsArrayOfSize(4);
     await expect(engage).toHaveText(expect.stringContaining("On 11 Dec"));
