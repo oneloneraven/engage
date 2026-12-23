@@ -69,7 +69,7 @@ test("every product with a Worker lists its production one for usage", async () 
   );
   for (const [slug, names] of Object.entries(workers))
     expect(names, slug).toContainEqual(expect.stringMatching(/-production$/));
-  expect(workers.cl).toEqual(["climbing-logbook-production", "climbing-logbook", "climbing-logbook-beta"]);
+  expect(workers.cl).toEqual(["climbing-logbook-production", "climbing-logbook-beta"]);
 });
 
 const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
