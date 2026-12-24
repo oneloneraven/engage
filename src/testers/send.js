@@ -1,7 +1,9 @@
 import { errorCode } from "../email/outbound.js";
 import { log } from "../lib/log.js";
 import { namedSecret } from "../lib/secrets.js";
-import { confirmEmail } from "./emails.js";
+import { recordAudit } from "../audit.js";
+import { confirmEmail, invitationEmail } from "./emails.js";
+import { markAdded, unmarkInvited } from "./store.js";
 import { testerToken } from "./tokens.js";
 
 /** @typedef {import("../email/outbound.js").OutboundEnv} SendEnv */
@@ -55,13 +57,45 @@ export async function sendConfirmEmail(env, product, testerId, to) {
 }
 
 /**
- * Sends the owner a copy of each email testers get, with links that do nothing.
+ * Invites the testers the owner has just added to the store's list. One whose email fails can be tried again.
+ * @param {SendEnv} env
+ * @param {Product} product
+ * @param {string[]} ids
+ * @param {string} actor
+ * @returns {Promise<{ invited: number, failed: number }>}
+ */
+export async function inviteTesters(env, product, ids, actor) {
+  const secret = tokenSecret(env);
+  const added = await markAdded(env, product.slug, ids);
+  let failed = 0;
+  for (const { id, googleEmail, contactEmail } of added) {
+    const leaveUrl = linkTo(product, "leave", await testerToken(secret, "leave", id));
+    try {
+      await send(
+        env,
+        product,
+        contactEmail ?? googleEmail,
+        invitationEmail({ joinUrl: String(product.testersJoinUrl), leaveUrl }),
+      );
+    } catch {
+      failed += 1;
+      await unmarkInvited(env, id);
+      continue;
+    }
+    await recordAudit(env, { actor, action: "tester.invited", targetType: "tester", targetId: id });
+  }
+  return { invited: added.length - failed, failed };
+}
+
+/**
+ * Sends the owner a copy of each email testers get, with confirm and leave links that do nothing.
  * @param {SendEnv} env
  * @param {Product} product
  * @param {string} to
  * @returns {Promise<void>}
  */
 export async function sendTestEmails(env, product, to) {
-  const links = { confirmUrl: linkTo(product, "confirm", "test"), leaveUrl: linkTo(product, "leave", "test") };
-  await send(env, product, to, confirmEmail(links));
+  const leaveUrl = linkTo(product, "leave", "test");
+  await send(env, product, to, confirmEmail({ confirmUrl: linkTo(product, "confirm", "test"), leaveUrl }));
+  await send(env, product, to, invitationEmail({ joinUrl: String(product.testersJoinUrl), leaveUrl }));
 }

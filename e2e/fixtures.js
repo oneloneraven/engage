@@ -365,13 +365,29 @@ export function seedSql(now = new Date()) {
     ...guardianSql(now),
     ...signalsSql(now),
     ...[
-      { google_email: "tester.one@example.com", contact_email: null, confirmed_at: "2026-12-20T10:00:00.000Z" },
+      {
+        google_email: "tester.one@example.com",
+        confirmed_at: "2026-12-20T10:00:00.000Z",
+        added_at: "2026-12-20T12:00:00.000Z",
+        invited_at: "2026-12-20T12:00:00.000Z",
+      },
       {
         google_email: "tester.two@example.com",
         contact_email: "two@example.org",
         confirmed_at: "2026-12-21T10:00:00.000Z",
+        added_at: "2026-12-21T12:00:00.000Z",
+        invited_at: "2026-12-21T12:00:00.000Z",
       },
-      { google_email: "tester.three@example.com", contact_email: null, confirmed_at: null },
+      { google_email: "tester.three@example.com" },
+      { google_email: "tester.four@example.com", confirmed_at: "2026-12-22T10:00:00.000Z" },
+      { google_email: "tester.five@example.com", confirmed_at: "2026-12-23T10:00:00.000Z" },
+      {
+        google_email: "tester.six@example.com",
+        confirmed_at: "2026-12-20T10:00:00.000Z",
+        added_at: "2026-12-20T12:00:00.000Z",
+        invited_at: "2026-12-20T12:00:00.000Z",
+        left_at: "2026-12-23T10:00:00.000Z",
+      },
     ].map((tester, n) =>
       insert("testers", {
         id: `e2e-tester-${n}`,

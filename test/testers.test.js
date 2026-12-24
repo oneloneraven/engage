@@ -84,12 +84,10 @@ test("the email goes to the other address when one is given", async () => {
 test("following the link confirms the sign-up, pings without saying who, and doing it again changes nothing", async () => {
   await signUp();
   for (let i = 0; i < 2; i++) expect(location(await follow("confirm", sent[0]))).toBe(`${ALPHA}/confirmed/`);
-  expect((await listTesters(testEnv(), "deaftly")).testers).toMatchObject([
-    { googleEmail: GOOGLE, contactEmail: null },
-  ]);
+  expect((await listTesters(testEnv(), "deaftly")).toAdd).toMatchObject([{ googleEmail: GOOGLE, contactEmail: null }]);
   expect(fetches.discord()).toHaveLength(1);
   const { content } = fetches.discord()[0].body;
-  expect(content).toBe("**New tester** · Deaftly\nhttps://engage.oneloneraven.com/deaftly/testers");
+  expect(content).toBe("**Tester to add** · Deaftly\nhttps://engage.oneloneraven.com/deaftly/testers");
 });
 
 test("signing up again as a tester sends the same email, so nobody learns who is one, and changes nothing", async () => {
@@ -100,7 +98,7 @@ test("signing up again as a tester sends the same email, so nobody learns who is
   expect([sent[1].to, sent[1].subject]).toEqual(["nosy@example.org", sent[0].subject]);
   expect(location(await follow("confirm", sent[1]))).toBe(`${ALPHA}/confirmed/`);
   expect(await listTesters(testEnv(), "deaftly")).toMatchObject({
-    testers: [{ googleEmail: GOOGLE, contactEmail: null }],
+    toAdd: [{ googleEmail: GOOGLE, contactEmail: null }],
     unconfirmed: 0,
   });
   expect(fetches.discord()).toHaveLength(1);
@@ -116,7 +114,7 @@ test("someone else's sign-up with your address can't remove yours, or say whethe
   await follow("confirm", sent.at(-1));
   expect(await leaveAsStranger()).toBe(before);
   expect(before).toBe(`${ALPHA}/expired/`);
-  expect((await listTesters(testEnv(), "deaftly")).testers).toHaveLength(1);
+  expect((await listTesters(testEnv(), "deaftly")).toAdd).toHaveLength(1);
 });
 
 test("one inbox gets at most three confirmation emails a day, however its address is written", async () => {
@@ -144,7 +142,7 @@ test("the Google account's own inbox can remove a sign-up someone else confirmed
   await follow("confirm", sent[0]);
   await signUp();
   expect(location(await follow("leave", sent[1]))).toBe(`${ALPHA}/left/`);
-  expect((await listTesters(testEnv(), "deaftly")).testers).toEqual([]);
+  expect((await listTesters(testEnv(), "deaftly")).toAdd).toEqual([]);
 });
 
 test("the leave link in any of someone's emails takes them off the list", async () => {
@@ -250,14 +248,22 @@ test("links are escaped in the HTML and follow their words in the plain text", (
   expect(text).toContain("Leave here (https://x.test/leave)");
 });
 
-const admin = async (method, path) => {
+const admin = async (method, path, body, overrides = {}) => {
   const env = testEnv({
     APP_ENV: "e2e",
     ADMIN_HOST: "localhost",
     ADMIN_ACCESS_CHECK: "off",
     ASSETS: { fetch: async () => new Response("asset") },
+    ...overrides,
   });
-  return worker.fetch(new Request(`https://localhost${path}`, { method }), env, makeCtx());
+  const init = body
+    ? {
+        method,
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", Origin: "https://localhost" },
+      }
+    : { method };
+  return worker.fetch(new Request(`https://localhost${path}`, init), env, makeCtx());
 };
 
 test("the owner sees confirmed testers and how many haven't confirmed, and can delete them all", async () => {
@@ -265,16 +271,123 @@ test("the owner sees confirmed testers and how many haven't confirmed, and can d
   await follow("confirm", sent[0]);
   await signUp({ googleEmail: "waiting@example.com" });
   const body = await (await admin("GET", "/api/products/deaftly/testers")).json();
-  expect(body).toMatchObject({ testers: [{ googleEmail: GOOGLE }], unconfirmed: 1 });
+  expect(body).toMatchObject({ toAdd: [{ googleEmail: GOOGLE }], testers: [], unconfirmed: 1 });
   expect(JSON.stringify(body)).not.toContain("waiting@example.com");
   expect((await admin("DELETE", "/api/products/deaftly/testers")).status).toBe(200);
   expect(await rows()).toEqual([]);
 });
 
-test("a test email goes only to the owner, with links that confirm nobody", async () => {
+test("test emails go only to the owner, with links that confirm nobody", async () => {
   expect((await admin("POST", "/api/products/deaftly/testers/test-emails")).status).toBe(200);
-  expect(sent.map(message => message.to)).toEqual(["dev@localhost"]);
+  expect(sent.map(message => message.to)).toEqual(["dev@localhost", "dev@localhost"]);
+  expect(sent.map(message => message.subject)).toEqual([
+    "Confirm you want to test Deaftly",
+    "You're in: join the Deaftly Alpha",
+  ]);
   expect(location(await follow("confirm", sent[0]))).toBe(`${ALPHA}/expired/`);
+});
+
+test("each email carries the wordmark it shows, so opening one loads nothing from the internet", async () => {
+  await admin("POST", "/api/products/deaftly/testers/test-emails");
+  expect(sent).toHaveLength(2);
+  for (const { html, attachments } of sent) {
+    expect(attachments).toMatchObject([{ type: "image/png", disposition: "inline" }]);
+    expect([...attachments[0].content.slice(1, 4)]).toEqual([..."PNG"].map(char => char.charCodeAt(0)));
+    const loaded = [...html.matchAll(/(?:src="|url\()([^")]+)/g)].map(match => match[1]);
+    expect(loaded).toEqual([`cid:${attachments[0].contentId}`]);
+  }
+});
+
+const lists = () => listTesters(testEnv(), "deaftly");
+const markAdded = (ids, overrides) => admin("POST", "/api/products/deaftly/testers/added", { ids }, overrides);
+
+const addTester = async (fields = {}) => {
+  await signUp(fields);
+  await follow("confirm", sent.at(-1));
+  const { id } = (await lists()).toAdd[0];
+  expect(await (await markAdded([id])).json()).toEqual({ invited: 1, failed: 0 });
+  return id;
+};
+
+test("marking someone as added invites them once, with the link to join on Google Play", async () => {
+  const id = await addTester({ contactEmail: "me@example.org" });
+  expect(sent[1]).toMatchObject({ to: "me@example.org", subject: "You're in: join the Deaftly Alpha" });
+  expect(sent[1].text).toContain("https://play.google.com/apps/testing/com.oneloneraven.deaftly");
+  expect(sent[1].html).toContain('href="https://play.google.com/apps/testing/com.oneloneraven.deaftly"');
+  expect(await (await markAdded([id])).json()).toEqual({ invited: 0, failed: 0 });
+  expect(sent).toHaveLength(2);
+  expect(await lists()).toMatchObject({ toAdd: [], testers: [{ id }] });
+});
+
+test("someone who hasn't confirmed can't be marked as added", async () => {
+  await signUp();
+  const [{ id }] = await rows();
+  expect(await (await markAdded([String(id)])).json()).toEqual({ invited: 0, failed: 0 });
+  expect(sent).toHaveLength(1);
+});
+
+test("when an invitation can't be sent, that person stays to be added and the others are invited", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const googleEmail of ["a@example.com", "b@example.com"]) {
+    await signUp({ googleEmail });
+    await follow("confirm", sent.at(-1));
+  }
+  const EMAIL = {
+    send: async message => (message.to === "a@example.com" ? Promise.reject(new Error("no")) : undefined),
+  };
+  const ids = (await lists()).toAdd.map(tester => tester.id);
+  expect(await (await markAdded(ids, { EMAIL })).json()).toEqual({ invited: 1, failed: 1 });
+  expect(await lists()).toMatchObject({
+    toAdd: [{ googleEmail: "a@example.com" }],
+    testers: [{ googleEmail: "b@example.com" }],
+  });
+});
+
+test("an added tester who leaves is kept only as an address to take off, then deleted", async () => {
+  const id = await addTester({ contactEmail: "me@example.org" });
+  for (let i = 0; i < 2; i++) expect(location(await follow("leave", sent[1]))).toBe(`${ALPHA}/left/`);
+  expect(await lists()).toEqual({ toAdd: [], toTakeOff: [{ id, googleEmail: GOOGLE }], testers: [], unconfirmed: 0 });
+  expect(await rows()).toMatchObject([{ contact_email: null, inbox: "" }]);
+  expect(fetches.discord().map(({ body }) => body.content.split("\n")[0])).toEqual([
+    "**Tester to add** · Deaftly",
+    "**Tester to take off the list** · Deaftly",
+  ]);
+  expect(location(await follow("confirm", sent[0]))).toBe(`${ALPHA}/expired/`);
+  expect((await admin("POST", "/api/products/deaftly/testers/taken-off", { ids: [id] })).status).toBe(200);
+  expect(await rows()).toEqual([]);
+});
+
+test("someone on the store's list has to be taken off it even if their invitation failed", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await signUp();
+  await follow("confirm", sent[0]);
+  const { id } = (await lists()).toAdd[0];
+  await markAdded([id], { EMAIL: { send: () => Promise.reject(new Error("no")) } });
+  await follow("leave", sent[0]);
+  expect(await lists()).toMatchObject({ toAdd: [], toTakeOff: [{ googleEmail: GOOGLE }] });
+});
+
+test("someone who comes back and leaves again before being taken off still has to be", async () => {
+  await addTester();
+  await follow("leave", sent[1]);
+  await signUp();
+  await follow("confirm", sent[2]);
+  await follow("leave", sent[2]);
+  expect(await lists()).toMatchObject({ toAdd: [], toTakeOff: [{ googleEmail: GOOGLE }] });
+});
+
+test("taking off can't delete someone who hasn't left", async () => {
+  const id = await addTester();
+  await admin("POST", "/api/products/deaftly/testers/taken-off", { ids: [id] });
+  expect((await lists()).testers).toHaveLength(1);
+});
+
+test("someone who left can come back, and is only to be added", async () => {
+  await addTester();
+  await follow("leave", sent[1]);
+  await signUp();
+  await follow("confirm", sent[2]);
+  expect(await lists()).toMatchObject({ toAdd: [{ googleEmail: GOOGLE }], toTakeOff: [], testers: [] });
 });
 
 test("a product that takes no testers has no testers page to read", async () => {

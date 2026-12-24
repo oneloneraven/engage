@@ -2,7 +2,7 @@ const SENTENCES = {
   "no-contact": "Couldn't send: this person didn't leave an email address.",
   "reply-secret-missing": "Couldn't send: reply addresses aren't set up on this server yet.",
   "send-failed": "Couldn't send the reply, and nothing was sent: try again in a minute.",
-  "tester-email-failed": "Couldn't send the test email: try again in a minute.",
+  "tester-email-failed": "Couldn't send the test emails: try again in a minute.",
   "github-app-not-configured": "Couldn't create the issue: GitHub isn't connected on this server yet.",
   "issue-exists": "This item already has a GitHub issue.",
   "repo-not-registered": "Couldn't create the issue: that repository isn't registered for this product.",

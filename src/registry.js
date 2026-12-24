@@ -18,6 +18,7 @@
  *   thanksUrl: string,
  *   route: string,
  *   testersUrl: string | null,
+ *   testersJoinUrl: string | null,
  * }} Product
  */
 
@@ -47,6 +48,7 @@ function toProduct(row) {
     thanksUrl: String(row.thanks_url),
     route: String(row.route ?? row.slug),
     testersUrl: /** @type {string | null} */ (row.testers_url),
+    testersJoinUrl: /** @type {string | null} */ (row.testers_join_url),
   };
 }
 

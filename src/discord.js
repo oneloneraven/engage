@@ -3,7 +3,8 @@ import { namedSecret } from "./lib/secrets.js";
 
 const LABELS = { issue: "New issue", feedback: "New feedback", email: "New email", reply: "New reply" };
 const RELEASE_LABEL = "Release waiting";
-const TESTER_LABEL = "New tester";
+const TESTER_LABEL = "Tester to add";
+const TESTER_LEFT_LABEL = "Tester to take off the list";
 
 /**
  * Content-free: the kind, the product and a link behind Access. Never throws.
@@ -35,6 +36,20 @@ export async function notifyRelease(env, product, releaseId) {
  */
 export async function notifyTester(env, product) {
   await send(env, product, `**${TESTER_LABEL}** · ${product.name}\nhttps://${env.ADMIN_HOST}/${product.route}/testers`);
+}
+
+/**
+ * Content-free, like {@link notifyNew}: that a tester left and is still on the store's list, and never who. Never throws.
+ * @param {{ ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {import("./registry.js").Product} product
+ * @returns {Promise<void>}
+ */
+export async function notifyTesterLeft(env, product) {
+  await send(
+    env,
+    product,
+    `**${TESTER_LEFT_LABEL}** · ${product.name}\nhttps://${env.ADMIN_HOST}/${product.route}/testers`,
+  );
 }
 
 /**

@@ -1897,27 +1897,79 @@ describe("product pages", () => {
     await expect($("h1.cs-title")).toHaveText("Not found");
   });
 
-  it("lists Deaftly's confirmed testers and how many haven't confirmed", async () => {
+  const TESTERS = "/api/products/deaftly/testers";
+  const person = (id, extra = {}) => ({
+    id,
+    googleEmail: `${id}@example.com`,
+    contactEmail: null,
+    confirmedAt: "2026-12-20T10:00:00.000Z",
+    addedAt: null,
+    ...extra,
+  });
+  const NOBODY = { toAdd: [], toTakeOff: [], testers: [], unconfirmed: 0 };
+  // Without fetchResponse: false a mocked request still reaches the server, and changes what the other browser reads.
+  const HERE = { fetchResponse: false };
+  const panelRows = id => $(`section[aria-labelledby="${id}"]`).$$("tbody tr");
+
+  it("lists who to add, who to take off, who is testing and how many haven't confirmed", async () => {
     await browser.url("/deaftly/testers");
-    const rows = $('section[aria-labelledby="testers-title"]').$$("tbody tr");
-    await expect(rows).toBeElementsArrayOfSize(2);
-    const text = await rows.map(row => row.getText());
-    expect(text[0]).toContain("tester.one@example.com tester.one@example.com");
-    expect(text[1]).toContain("tester.two@example.com two@example.org");
+    await expect(panelRows("to-add-title")).toBeElementsArrayOfSize(2);
+    await expect(panelRows("to-take-off-title")).toBeElementsArrayOfSize(1);
+    const testers = await panelRows("testers-title").map(row => row.getText());
+    expect(testers[0]).toContain("tester.one@example.com tester.one@example.com");
+    expect(testers[1]).toContain("tester.two@example.com two@example.org");
     await expect($(".signal-page")).toHaveText(expect.stringContaining("1 sign-up hasn't been confirmed yet."));
     await expect($('.cs-tabs a[href="/deaftly/testers"]')).toHaveAttribute("aria-current", "page");
   });
 
+  it("invites the people shown when you press Added, and says so", async () => {
+    const list = await browser.mock(api(TESTERS));
+    await list.respond({ ...NOBODY, toAdd: [person("a"), person("b")] }, HERE);
+    const added = await browser.mock(api(`${TESTERS}/added`));
+    await added.respond({ invited: 1, failed: 1 }, HERE);
+    await browser.url("/deaftly/testers");
+    await $("button=Added").click();
+    const status = $('.status [role="status"]');
+    await expect(status).toHaveText("Invited 1 tester. 1 email couldn't be sent: press Added to try again.");
+    await expect(status).toBeFocused();
+    expect(added.calls).toHaveLength(1);
+    await browser.mockRestoreAll();
+  });
+
+  it("clears the people who left once you press Taken off", async () => {
+    const list = await browser.mock(api(TESTERS));
+    await list.respond({ ...NOBODY, toTakeOff: [{ id: "a", googleEmail: "a@example.com" }] }, HERE);
+    await browser.mock(api(`${TESTERS}/taken-off`)).then(mock => mock.respond({ ok: true }, HERE));
+    await browser.url("/deaftly/testers");
+    await $("button=Taken off").waitForExist();
+    await list.respond(NOBODY, HERE);
+    await $("button=Taken off").click();
+    await expect($('.status [role="status"]')).toHaveText("Done. Their addresses are deleted.");
+    await expect($("#to-take-off-title")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("copies the addresses, separated by commas", async () => {
+    await browser.url("/deaftly/testers");
+    await $("#to-add-title").waitForExist();
+    await browser.execute(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async text => {
+            document.body.dataset.copied = text;
+          },
+        },
+      });
+    });
+    await $('section[aria-labelledby="to-add-title"]').$("button=Copy addresses").click();
+    await expect($('.status [role="status"]')).toHaveText("Copied 2 addresses.");
+    await expect($("body")).toHaveAttribute("data-copied", "tester.four@example.com, tester.five@example.com");
+  });
+
   it("asks before deleting every tester, and Keep them changes nothing", async () => {
-    const mock = await browser.mock(api("/api/products/deaftly/testers"));
-    const tester = {
-      id: "t",
-      googleEmail: "a@example.com",
-      contactEmail: null,
-      confirmedAt: "2026-12-20T10:00:00.000Z",
-    };
-    // Without fetchResponse: false the request still reaches the server, which would delete what the other browser reads.
-    await mock.respond({ testers: [tester], unconfirmed: 0 }, { fetchResponse: false });
+    const mock = await browser.mock(api(TESTERS));
+    await mock.respond({ ...NOBODY, testers: [person("t", { addedAt: "2026-12-20T12:00:00.000Z" })] }, HERE);
     await browser.url("/deaftly/testers");
     await $("button=Delete every tester").click();
     await expect($("button=Keep them")).toBeFocused();
@@ -1926,20 +1978,22 @@ describe("product pages", () => {
     expect(mock.calls).toHaveLength(1);
     await $("button=Delete every tester").click();
     await $("button=Delete for good").click();
-    await $("button=Delete every tester").waitForExist();
+    await expect($('.status [role="status"]')).toHaveText("Every tester and sign-up is deleted.");
     expect(mock.calls).toHaveLength(3);
     await browser.mockRestoreAll();
   });
 
-  it("sends a test email and says so, or why it couldn't", async () => {
-    const send = await browser.mock(api("/api/products/deaftly/testers/test-emails"), { method: "post" });
-    await send.respondOnce({ ok: true }, { fetchResponse: false });
+  it("sends you the emails and says so, or why it couldn't", async () => {
+    const send = await browser.mock(api(`${TESTERS}/test-emails`), { method: "post" });
+    await send.respondOnce({ ok: true }, HERE);
     await browser.url("/deaftly/testers");
-    await $("button=Send me a test email").click();
-    await expect($('.signal-page [role="status"]')).toHaveText("Sent. Its links don't do anything.");
-    await send.respondOnce({ error: "tester-email-failed" }, { statusCode: 502, fetchResponse: false });
-    await $("button=Send me a test email").click();
-    await expect($('.signal-page [role="alert"]')).toHaveText("Couldn't send the test email: try again in a minute.");
+    await $("button=Send me the emails").click();
+    await expect($('.status [role="status"]')).toHaveText(
+      "Sent both. Their confirm and leave links don't do anything.",
+    );
+    await send.respondOnce({ error: "tester-email-failed" }, { statusCode: 502, ...HERE });
+    await $("button=Send me the emails").click();
+    await expect($('.status [role="alert"]')).toHaveText("Couldn't send the test emails: try again in a minute.");
     await browser.mockRestoreAll();
   });
 });
