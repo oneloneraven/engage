@@ -15,6 +15,8 @@ import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
 import { readBreakdown } from "../signals/breakdown.js";
 import { readProduct } from "../signals/read.js";
+import { sendTestEmails } from "../testers/send.js";
+import { listTesters, removeAllTesters } from "../testers/store.js";
 import { approve, createExcerpt, deleteItemWithTestimonials, withdraw } from "../testimonials/testimonials.js";
 import { counts, getItem, listItems, setFlags } from "./items.js";
 
@@ -57,6 +59,7 @@ const CLIENT_ERRORS = {
   "not-promotable": 409,
   "repo-not-gated": 409,
   "send-failed": 502,
+  "tester-email-failed": 502,
 };
 
 const ATTACHMENT_FALLBACK_TYPE = "application/octet-stream";
@@ -277,6 +280,33 @@ async function productPageRead({ env, params: [route, path] }) {
   return json(await reader(env));
 }
 
+/** @param {Env} env @param {string} route */
+async function productWithTesters(env, route) {
+  const row = await env.DB.prepare("SELECT slug FROM products WHERE route = ? AND testers_url IS NOT NULL")
+    .bind(route)
+    .first();
+  const product = row && (await getProduct(env, String(row.slug)));
+  if (!product) throw new Error("not-found");
+  return product;
+}
+
+/** @param {RouteContext} context */
+async function testersRead({ env, params: [route] }) {
+  return json(await listTesters(env, (await productWithTesters(env, route)).slug));
+}
+
+/** @param {RouteContext} context */
+async function testersDelete({ env, actor, params: [route] }) {
+  await removeAllTesters(env, (await productWithTesters(env, route)).slug, actor);
+  return json({ ok: true });
+}
+
+/** @param {RouteContext} context */
+async function testerEmailsTest({ env, actor, params: [route] }) {
+  await sendTestEmails(env, await productWithTesters(env, route), actor);
+  return json({ ok: true });
+}
+
 /** @param {RouteContext} context */
 async function productRead({ env, params: [route] }) {
   const row = await env.DB.prepare("SELECT slug FROM products WHERE route = ?").bind(route).first();
@@ -387,6 +417,8 @@ const ROUTES = [
   { pattern: /^\/api\/counts$/, handlers: { GET: countsRead } },
   { pattern: /^\/api\/repositories$/, handlers: { GET: repositoriesRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)$/, handlers: { GET: productRead } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers$/, handlers: { GET: testersRead, DELETE: testersDelete } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers\/test-emails$/, handlers: { POST: testerEmailsTest } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/([a-z0-9-]+)$/, handlers: { GET: productPageRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/usage\/([a-z0-9-]+)$/, handlers: { GET: breakdownRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote$/, handlers: { POST: partPromote } },

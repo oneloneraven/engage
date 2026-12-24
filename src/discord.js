@@ -3,6 +3,7 @@ import { namedSecret } from "./lib/secrets.js";
 
 const LABELS = { issue: "New issue", feedback: "New feedback", email: "New email", reply: "New reply" };
 const RELEASE_LABEL = "Release waiting";
+const TESTER_LABEL = "New tester";
 
 /**
  * Content-free: the kind, the product and a link behind Access. Never throws.
@@ -24,6 +25,16 @@ export async function notifyNew(env, product, { kind, itemId }) {
  */
 export async function notifyRelease(env, product, releaseId) {
   await send(env, product, `**${RELEASE_LABEL}** · ${product.name}\nhttps://${env.ADMIN_HOST}/releases/${releaseId}`);
+}
+
+/**
+ * Content-free, like {@link notifyNew}: that somebody confirmed a sign-up to test, and never who. Never throws.
+ * @param {{ ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {import("./registry.js").Product} product
+ * @returns {Promise<void>}
+ */
+export async function notifyTester(env, product) {
+  await send(env, product, `**${TESTER_LABEL}** · ${product.name}\nhttps://${env.ADMIN_HOST}/${product.route}/testers`);
 }
 
 /**

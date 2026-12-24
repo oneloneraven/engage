@@ -16,6 +16,8 @@ import { refreshToday, snapshotMetrics } from "./signals/metrics.js";
 import { refreshPlanUsage } from "./signals/plan-usage.js";
 import { snapshotRequests } from "./signals/requests.js";
 import { refreshVersions } from "./signals/versions.js";
+import { handleConfirm, handleLeave, handleSignUp } from "./testers/public.js";
+import { removeUnconfirmed } from "./testers/store.js";
 
 /**
  * @typedef {{
@@ -71,9 +73,16 @@ import { refreshVersions } from "./signals/versions.js";
 
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
-  "17 3 * * *": [runRetention, snapshotMetrics, snapshotRequests],
+  "17 3 * * *": [runRetention, removeUnconfirmed, snapshotMetrics, snapshotRequests],
   "7 * * * *": [refreshToday, refreshPlanUsage],
   "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian, reconcileReleases],
+};
+
+/** @type {Record<string, (request: Request, env: Env, ctx: Context) => Promise<Response>>} */
+const TESTER_FORMS = {
+  "/v1/testers": handleSignUp,
+  "/v1/testers/confirm": handleConfirm,
+  "/v1/testers/leave": handleLeave,
 };
 
 const FEED_PATH = /^\/v1\/testimonials\/([^/]+)$/;
@@ -99,6 +108,9 @@ async function routePublic(request, env, ctx) {
   if (pathname === "/v1/submissions" && ["POST", "OPTIONS"].includes(request.method)) {
     return handleSubmission(request, env, ctx);
   }
+  if (Object.hasOwn(TESTER_FORMS, pathname) && request.method === "POST") {
+    return TESTER_FORMS[pathname](request, env, ctx);
+  }
   const feed = FEED_PATH.exec(pathname);
   if (feed && request.method === "GET") {
     const segments = decodeSegments(feed[1]);
@@ -123,6 +135,7 @@ function routeOf({ hostname, pathname }, env) {
   }
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) {
     if (pathname === "/v1/github/webhook" || pathname === "/v1/submissions") return pathname;
+    if (Object.hasOwn(TESTER_FORMS, pathname)) return pathname;
     if (FEED_PATH.test(pathname)) return "/v1/testimonials/:product";
     if (ACCOUNT_PATH.test(pathname)) return "/v1/accounts/:product/:account";
   }

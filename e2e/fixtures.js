@@ -361,8 +361,25 @@ export function seedSql(now = new Date()) {
     "DELETE FROM metric_snapshots;",
     "DELETE FROM metric_today;",
     "DELETE FROM request_snapshots;",
+    "DELETE FROM testers;",
     ...guardianSql(now),
     ...signalsSql(now),
+    ...[
+      { google_email: "tester.one@example.com", contact_email: null, confirmed_at: "2026-12-20T10:00:00.000Z" },
+      {
+        google_email: "tester.two@example.com",
+        contact_email: "two@example.org",
+        confirmed_at: "2026-12-21T10:00:00.000Z",
+      },
+      { google_email: "tester.three@example.com", contact_email: null, confirmed_at: null },
+    ].map((tester, n) =>
+      insert("testers", {
+        id: `e2e-tester-${n}`,
+        product: "deaftly",
+        created_at: "2026-12-20T09:00:00.000Z",
+        ...tester,
+      }),
+    ),
     insert("releases", {
       id: SHARED_RELEASE,
       repo: "oneloneraven/climbing-logbook",

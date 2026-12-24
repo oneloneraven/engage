@@ -196,6 +196,22 @@ export const getRepositories = () => request("GET", "/api/repositories");
 export const getProductPage = (route, path) =>
   request("GET", `/api/products/${encodeURIComponent(route)}/${encodeURIComponent(path)}`);
 
+/** @typedef {import("../testers/store.js").Tester} Tester */
+
+const testers = (/** @type {string} */ route) => `/api/products/${encodeURIComponent(route)}/testers`;
+
+/**
+ * @param {string} route
+ * @returns {Promise<{ testers: Tester[], unconfirmed: number }>}
+ */
+export const getTesters = route => request("GET", testers(route));
+
+/** @param {string} route */
+export const deleteTesters = route => request("DELETE", testers(route));
+
+/** @param {string} route */
+export const sendTestEmails = route => request("POST", `${testers(route)}/test-emails`);
+
 /**
  * Starts Promote for a part's beta. Which tag is decided on the server.
  * @param {string} slug
