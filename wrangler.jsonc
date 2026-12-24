@@ -56,6 +56,8 @@
         "TURNSTILE_SITEKEY": "0x4AAAAAAGA4Yit4Q7K_7Sl8",
         "ACCESS_RELEASES_AUD": "be62ffacde1651f720c0e0a5da130f6846baa7c3527fa2efe7158fb94e7c933c",
         "RELEASES_CLIENT_ID": "fbfd90c6be527c2e647093bca97269b7.access",
+        "ACCESS_EVENTS_AUD": "6dc7cf24d4345a3eabaa59badec9049234197e912025d083f9e47e187db6c91e",
+        "EVENTS_CLIENT_ID": "aba49d4f68938116fe2516ad439f7c10.access",
         "CORAXIA_URL": "https://coraxia.oneloneraven.com",
         "CORAXIA_CLIENT_ID": "0e73b56d33ebfb1800ef7135e9fa78d5.access",
         "GUARDIAN_ADMIN_URL": "https://guardian.oneloneraven.com",
