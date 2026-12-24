@@ -307,3 +307,118 @@ test("a part without a release source has no beta, and the other part's versions
     expect(website).toMatchObject({ beta: null, promoteRepo: null });
   });
 });
+
+const WEBSITE = "oneloneraven/deaftly-website";
+const CL = "oneloneraven/climbing-logbook";
+
+/**
+ * One repository's releases, and how each tag's deploys ended: newest status first, as GitHub lists them.
+ * @param {string} repo
+ * @param {{ releases?: unknown[], latest?: unknown, deploys?: Record<string, string[][]> | number }} answers
+ */
+function stubDeploys(repo, { releases = [], latest, deploys = {} }) {
+  /** @type {string[]} */
+  const asked = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    if (url.pathname === "/orgs/oneloneraven/installation") return Response.json({ id: 42 });
+    if (url.pathname === "/app/installations/42/access_tokens")
+      return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
+    if (url.pathname === `/repos/${repo}/releases`) return Response.json(releases);
+    if (url.pathname === `/repos/${repo}/releases/latest`)
+      return latest ? Response.json(latest) : new Response("{}", { status: 404 });
+    if (url.pathname === `/repos/${repo}/deployments`) {
+      const tag = String(url.searchParams.get("ref"));
+      asked.push(tag);
+      if (typeof deploys === "number") return new Response("{}", { status: deploys });
+      return Response.json((deploys[tag] ?? []).map((_, n) => ({ id: `${tag}-${n}` })));
+    }
+    const status = /^\/repos\/(.+)\/deployments\/(.+)-(\d+)\/statuses$/.exec(url.pathname);
+    if (status?.[1] === repo && typeof deploys === "object")
+      return Response.json(deploys[status[2]][Number(status[3])].map(state => ({ state })));
+    return new Response("unexpected", { status: 599 });
+  });
+  return asked;
+}
+
+/** @param {string} product @param {string} part @param {string} environment */
+const versionOf = async (product, part, environment) =>
+  (
+    await baseEnv.DB.prepare("SELECT version FROM deployed_versions WHERE product = ? AND part = ? AND environment = ?")
+      .bind(product, part, environment)
+      .first()
+  )?.version ?? null;
+
+const liveEvents = async () =>
+  (await baseEnv.DB.prepare("SELECT version FROM events WHERE type = 'version.live' ORDER BY id").all()).results.map(
+    row => row.version,
+  );
+
+const websiteLive = () => versionOf("deaftly", "website", "production");
+
+/** @param {string} tag @param {string[][]} deploys */
+async function websiteReleases(tag, deploys) {
+  const asked = stubDeploys(WEBSITE, { releases: [release(tag)], latest: release(tag), deploys: { [tag]: deploys } });
+  await refreshVersions(appEnv(), NOW);
+  return asked;
+}
+
+test.each([
+  ["is waiting for approval", [["waiting"]]],
+  ["is under way", [["in_progress", "queued", "waiting"]]],
+  ["was rejected", [["error", "waiting"]]],
+  ["failed", [["failure", "in_progress", "waiting"]]],
+  ["hasn't started", []],
+])("a published version whose deploy %s isn't live, and the one that is stays", async (_, deploys) => {
+  await websiteReleases("v1.0.0", [["success", "in_progress", "waiting"]]);
+  await baseEnv.DB.exec("DELETE FROM events");
+  await websiteReleases("v1.1.0", deploys);
+  expect(await websiteLive()).toBe("v1.0.0");
+  expect(await liveEvents()).toEqual([]);
+});
+
+test("a version is live once any deploy of it has succeeded, even one replaced since", async () => {
+  await baseEnv.DB.exec("DELETE FROM events");
+  await websiteReleases("v1.1.0", [
+    ["failure", "waiting"],
+    ["inactive", "success", "waiting"],
+  ]);
+  expect(await websiteLive()).toBe("v1.1.0");
+  expect(await liveEvents()).toEqual(["v1.1.0"]);
+});
+
+test("GitHub is only asked about a version's deploys until it's live", async () => {
+  expect(await websiteReleases("v1.1.0", [["success"]])).toEqual(["v1.1.0"]);
+  expect(await websiteReleases("v1.1.0", [["success"]])).toEqual([]);
+});
+
+test("when a deploy can't be read, the version that was live stays", async () => {
+  await websiteReleases("v1.0.0", [["success"]]);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  stubDeploys(WEBSITE, { latest: release("v1.1.0"), deploys: 502 });
+  await refreshVersions(appEnv(), NOW);
+  expect(await websiteLive()).toBe("v1.0.0");
+});
+
+test("a pre-release shows once it's deployed, and the one before it stays until then", async () => {
+  const [first, second] = [
+    betaRelease("v1.1.0", "2026-11-20T09:00:00Z"),
+    betaRelease("v1.2.0", "2026-11-24T09:00:00Z"),
+  ];
+  const beta = async () => (await readSignals(makeEnv(), NOW)).cl.parts.find(part => part.id === "web-app")?.beta;
+  const latest = release("v1.0.0");
+  const refresh = async (/** @type {Parameters<typeof stubDeploys>[1]} */ answers) => {
+    stubDeploys(CL, answers);
+    await refreshVersions(appEnv(), NOW);
+  };
+  await refresh({ releases: [first], latest, deploys: { "v1.1.0": [["waiting"]] } });
+  expect(await beta()).toBeNull();
+  await refresh({ releases: [first], latest, deploys: { "v1.1.0": [["success"]] } });
+  await refresh({ releases: [second, first], latest, deploys: { "v1.2.0": [["waiting"]] } });
+  expect(await beta()).toMatchObject({ version: "v1.1.0", releases: 1 });
+  await refresh({ releases: [second], latest: release("v1.1.0"), deploys: { "v1.2.0": [["waiting"]] } });
+  expect(await versionOf("cl", "web-app", "production")).toBe("v1.1.0");
+  expect(await beta()).toBeNull();
+  await refresh({ releases: [second], latest: release("v1.1.0"), deploys: { "v1.2.0": [["success"]] } });
+  expect(await beta()).toMatchObject({ version: "v1.2.0", releases: 1 });
+});
