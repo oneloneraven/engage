@@ -26,7 +26,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ version: string, production: string | null, since: string, releases: number | null, amber: boolean }} BetaSignal
  * @typedef {{ version: string, since: string }} ProductionSignal
  * @typedef {{ errorRate: number | null, p95Ms: number | null }} RequestSummary
- * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
+ * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, alpha: { repo: string, version: string } | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts: PartSignal[] }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
@@ -319,6 +319,8 @@ export async function readSignals(env, now) {
     const parts = partsOf(row.parts).map(part => {
       const mine = states.filter(state => part.monitors.includes(state.name));
       const judged = judgeStates(mine);
+      const gatedVersions = part.versions && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions : null;
+      const newest = found(part.id, "beta") ?? found(part.id, "production");
       return {
         id: part.id,
         name: part.name,
@@ -327,8 +329,8 @@ export async function readSignals(env, now) {
         production: part.versions ? productionOf(part.id) : null,
         requests: part.requests ? requestsOf(part.requests) : null,
         internal: part.internal,
-        promoteRepo:
-          part.versions?.promote && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions.repo : null,
+        promoteRepo: gatedVersions?.promote ? gatedVersions.repo : null,
+        alpha: gatedVersions?.alpha && newest ? { repo: gatedVersions.repo, version: String(newest.version) } : null,
         health: !part.monitors.length
           ? { status: "unmonitored", reason: null, link: null, checkedAt: productHealth.checkedAt }
           : fresh

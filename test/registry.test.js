@@ -82,13 +82,24 @@ test("website visits are labelled as an estimate, and nothing says EU visitors a
   expect(new Set(visits)).toEqual(new Set(["Website visits in the last 30 days, a rough estimate"]));
 });
 
-const part = (id, name, monitors, metrics, repos, requests, internal = false, betaAsset = null, promote = false) => ({
+const part = (
   id,
   name,
   monitors,
   metrics,
   repos,
-  versions: { source: "github-releases", repo: repos[0], betaAsset, promote },
+  requests,
+  internal = false,
+  betaAsset = null,
+  promote = false,
+  alpha = false,
+) => ({
+  id,
+  name,
+  monitors,
+  metrics,
+  repos,
+  versions: { source: "github-releases", repo: repos[0], betaAsset, promote, alpha },
   requests,
   internal,
 });
@@ -125,6 +136,7 @@ test("every product has explicit parts and an icon", async () => {
           null,
           false,
           ".apk",
+          true,
           true,
         ),
         part(

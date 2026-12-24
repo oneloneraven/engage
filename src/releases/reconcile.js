@@ -2,7 +2,7 @@ import { notifyRelease } from "../discord.js";
 import { githubCall, installationId, installationToken } from "../github/app.js";
 import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";
-import { promoteTagOf } from "./promote.js";
+import { promotedTags } from "./promote.js";
 import { listGatedRepos } from "./registry.js";
 import { createRelease, decideRelease } from "./store.js";
 
@@ -102,7 +102,7 @@ async function reconcileRepo(env, gated) {
         ref: run.head_branch ?? null,
         runId: run.id,
         runAttempt: attempt,
-        promoteTag: promoteTagOf(run),
+        ...promotedTags(run),
         callbackUrl: `https://api.github.com/repos/${gated.repo}/actions/runs/${run.id}/deployment_protection_rule`,
         installationId: id,
       });

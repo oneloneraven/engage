@@ -266,3 +266,9 @@ export const cellWord = status => CELL_WORDS[/** @type {keyof typeof CELL_WORDS}
 
 /** @param {number} failing */
 export const checksFailing = failing => (failing === 1 ? "1 check failing" : `${failing} checks failing`);
+
+/**
+ * Where a release goes. Deaftly's Alpha and its releases to everyone wait on the same environment, so an Alpha says so.
+ * @param {{ environment: string, alphaTag?: string | null }} release
+ */
+export const destination = ({ environment, alphaTag }) => (alphaTag ? "Alpha" : environment);

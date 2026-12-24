@@ -1,6 +1,6 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
-import { promoteControl } from "../promote.js";
+import { alphaControl, promoteControl } from "../promote.js";
 import { formatCount, formatDay, todayText, usageChange } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
@@ -34,13 +34,13 @@ function usage(hub, engagement) {
 }
 
 /**
- * A product's beta: one line per part that has one, with what to do about it, or the product's own.
+ * A product's beta: one line per part that has one or an Alpha to send to, with what to do about it, or the product's own.
  * @param {Awaited<ReturnType<typeof import("../needs.js").loadHub>>["products"][number]} entry
  * @param {string} hub
  */
 function betas({ slug, product, needs }, hub) {
   const signals = product.signals;
-  const parts = (signals?.parts ?? []).filter(part => part.beta);
+  const parts = (signals?.parts ?? []).filter(part => part.beta || part.alpha);
   if (parts.length)
     return h(
       "ul",
@@ -50,8 +50,9 @@ function betas({ slug, product, needs }, hub) {
           "li",
           { "data-part": part.id },
           h("span", { class: "part-name" }, `${part.name}: `),
-          part.beta && betaBadge(part.beta),
+          part.beta ? betaBadge(part.beta) : h("span", { class: "muted" }, "No beta"),
           promoteControl({ slug, hub, part, releases: needs.releases }),
+          alphaControl({ slug, hub, part, releases: needs.releases }),
         ),
       ),
     );
