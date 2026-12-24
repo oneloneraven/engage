@@ -74,7 +74,9 @@ test("only the default and production configs bind the attachments bucket, so pr
 });
 
 test("only production runs the crons, so previews, PR previews and e2e never delete anything or call out", () => {
-  expect(wrangler.env.production.triggers).toEqual({ crons: ["17 3 * * *", "7 * * * *", "*/5 * * * *"] });
+  expect(wrangler.env.production.triggers).toEqual({
+    crons: ["17 3 * * *", "7 * * * *", "*/5 * * * *", "*/15 * * * *"],
+  });
   expect(wrangler.env.preview.triggers).toBeUndefined();
   expect(wrangler.env.preview.previews.triggers).toBeUndefined();
   expect(wrangler.env.e2e.triggers).toBeUndefined();
