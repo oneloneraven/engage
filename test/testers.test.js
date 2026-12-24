@@ -279,17 +279,18 @@ test("the owner sees confirmed testers and how many haven't confirmed, and can d
 
 test("test emails go only to the owner, with links that confirm nobody", async () => {
   expect((await admin("POST", "/api/products/deaftly/testers/test-emails")).status).toBe(200);
-  expect(sent.map(message => message.to)).toEqual(["dev@localhost", "dev@localhost"]);
+  expect(sent.map(message => message.to)).toEqual(Array(3).fill("dev@localhost"));
   expect(sent.map(message => message.subject)).toEqual([
     "Confirm you want to test Deaftly",
     "You're in: join the Deaftly Alpha",
+    "Deaftly 1.0.0 is ready to test",
   ]);
   expect(location(await follow("confirm", sent[0]))).toBe(`${ALPHA}/expired/`);
 });
 
 test("each email carries the wordmark it shows, so opening one loads nothing from the internet", async () => {
   await admin("POST", "/api/products/deaftly/testers/test-emails");
-  expect(sent).toHaveLength(2);
+  expect(sent).toHaveLength(3);
   for (const { html, attachments } of sent) {
     expect(attachments).toMatchObject([{ type: "image/png", disposition: "inline" }]);
     expect([...attachments[0].content.slice(1, 4)]).toEqual([..."PNG"].map(char => char.charCodeAt(0)));

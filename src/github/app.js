@@ -44,6 +44,25 @@ export async function githubCall(method, path, token, body) {
 }
 
 /**
+ * Downloads a file GitHub keeps in its own storage. The address it answers with carries its own permission, so the token
+ * isn't sent there.
+ * @param {string} path
+ * @param {string} token
+ * @returns {Promise<ArrayBuffer>}
+ */
+export async function githubDownload(path, token) {
+  const answer = await fetch(`${API}${path}`, {
+    headers: { ...HEADERS, Authorization: `Bearer ${token}` },
+    redirect: "manual",
+  });
+  const location = answer.headers.get("Location");
+  if (answer.status !== 302 || !location?.startsWith("https://")) throw new Error(`github-${answer.status}`);
+  const file = await fetch(location, { headers: { "User-Agent": HEADERS["User-Agent"] } });
+  if (!file.ok) throw new Error(`github-storage-${file.status}`);
+  return file.arrayBuffer();
+}
+
+/**
  * @param {GithubEnv} env
  * @param {string} owner
  * @returns {Promise<{ token: string, installationId: number }>}

@@ -179,6 +179,51 @@ export async function unmarkInvited(env, id) {
 }
 
 /**
+ * The testers to email about a version: those invited before it went live who haven't been told. Anyone invited later
+ * installs it to begin with.
+ * @param {TestersEnv} env
+ * @param {string} product
+ * @param {string} version
+ * @param {string} liveAt
+ * @returns {Promise<Tester[]>}
+ */
+export async function testersToTell(env, product, version, liveAt) {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM testers WHERE product = ? AND left_at IS NULL AND invited_at < ? AND told_version IS NOT ?
+     ORDER BY confirmed_at, id`,
+  )
+    .bind(product, liveAt, version)
+    .all();
+  return results.map(toTester);
+}
+
+/**
+ * Records that a tester is being told about a version, before the email goes, so nothing can send it twice.
+ * @param {TestersEnv} env
+ * @param {string} id
+ * @param {string} version
+ * @returns {Promise<boolean>} false when they've left or been told already
+ */
+export async function claimToTell(env, id, version) {
+  const row = await env.DB.prepare(
+    "UPDATE testers SET told_version = ?1 WHERE id = ?2 AND left_at IS NULL AND told_version IS NOT ?1 RETURNING id",
+  )
+    .bind(version, id)
+    .first();
+  return row !== null;
+}
+
+/**
+ * Lets a tester be told again, because their email couldn't be sent.
+ * @param {TestersEnv} env
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function unclaimToTell(env, id) {
+  await env.DB.prepare("UPDATE testers SET told_version = NULL WHERE id = ?").bind(id).run();
+}
+
+/**
  * Deletes people who left, once the owner has taken them off the store's list.
  * @param {TestersEnv} env
  * @param {string} product

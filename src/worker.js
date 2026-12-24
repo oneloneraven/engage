@@ -18,6 +18,7 @@ import { refreshPlanUsage } from "./signals/plan-usage.js";
 import { snapshotRequests } from "./signals/requests.js";
 import { refreshVersions } from "./signals/versions.js";
 import { handleConfirm, handleLeave, handleSignUp } from "./testers/public.js";
+import { tellTesters } from "./testers/new-version.js";
 import { removeUnconfirmed } from "./testers/store.js";
 
 /**
@@ -77,7 +78,7 @@ import { removeUnconfirmed } from "./testers/store.js";
 const CRON_JOBS = {
   "17 3 * * *": [runRetention, removeUnconfirmed, snapshotMetrics, snapshotRequests],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, refreshPlay, refreshGuardian, reconcileReleases],
+  "*/5 * * * *": [refreshHealth, refreshVersions, refreshPlay, tellTesters, refreshGuardian, reconcileReleases],
 };
 
 /** @type {Record<string, (request: Request, env: Env, ctx: Context) => Promise<Response>>} */

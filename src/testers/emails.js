@@ -24,7 +24,7 @@ const page = ({ title, preview, heading, body, leaveUrl }) => `<!DOCTYPE html>
 <title>${title}</title>
 <style>
 @media (max-width: 480px) { .pad { padding-left: 24px !important; padding-right: 24px !important; } .head { font-size: 40px !important; } .outer { padding: 0 !important; } .shell { border-radius: 0 !important; } }
-@media (prefers-color-scheme: dark) { .page { background: #121212 !important; } .card { background: #1a1a1a !important; } .ink { color: #e4e4e4 !important; } .tint { background: #4e2f75 !important; } .brand { color: #efe7f7 !important; } }
+@media (prefers-color-scheme: dark) { .page { background: #121212 !important; } .card { background: #1a1a1a !important; } .ink { color: #e4e4e4 !important; } .tint { background: #4e2f75 !important; } .brand { color: #efe7f7 !important; } .dot { background: #c7a8ea !important; } }
 </style>
 </head>
 <body class="page" style="margin:0;padding:0;background:#efe7f7;">
@@ -103,6 +103,40 @@ Tell us everything, good or bad. Open Help in the app, then tap Report an issue 
 This helps us to make Deaftly better for everybody, and it means it's shaped by deaf people for deaf people.
 
 We appreciate you very much <3
+
+${textFooter(leaveUrl)}`,
+    attachments: [wordmarkAttachment()],
+  };
+}
+
+/** @param {string} change */
+const changeRow = change =>
+  `<tr role="listitem"><td valign="top" width="28" style="padding:9px 14px 16px 0;"><div class="dot" style="width:12px;height:12px;border-radius:12px;background:#6a4596;font-size:0;line-height:0;">&nbsp;</div></td><td class="ink" style="padding:0 0 16px;${BODY_FONT}font-size:18px;line-height:1.6;color:#15151a;">${escapeHtml(change)}</td></tr>`;
+
+/**
+ * @param {{ version: string, changes: string[], updateUrl: string, leaveUrl: string }} release
+ * @returns {Email}
+ */
+export function newVersionEmail({ version, changes, updateUrl, leaveUrl }) {
+  const subject = `Deaftly ${version.replace(/^v/, "")} is ready to test`;
+  return {
+    subject,
+    html: page({
+      title: escapeHtml(subject),
+      preview: "Here's what's changed.",
+      heading: escapeHtml(subject),
+      body: `<p class="ink" style="margin:0 0 20px;${BODY_FONT}font-size:18px;line-height:1.6;color:#15151a;">There's a new version of Deaftly to try. Here's what's changed:</p><table role="list" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 12px;">${changes.map(changeRow).join("")}</table><p class="ink" style="margin:0 0 20px;${BODY_FONT}font-size:18px;line-height:1.6;color:#15151a;">If Deaftly hasn't updated itself, update it here:</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 28px;"><tr><td bgcolor="#ffe15c" style="border-radius:16px;background:#ffe15c;"><a href="${escapeHtml(updateUrl)}" style="display:inline-block;padding:18px 34px;${HEADING_FONT}font-size:20px;line-height:1.2;font-weight:800;color:#15151a;text-decoration:none;border-radius:16px;">Update Deaftly</a></td></tr></table><p class="ink" style="margin:0 0 20px;${BODY_FONT}font-size:18px;line-height:1.6;color:#15151a;">Found a problem, or got an idea? Open Help in the app, then tap <strong>Report an issue</strong> or <strong>Tell us what you think</strong>.</p><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:12px 0 0;"><tr><td class="tint" bgcolor="#efe7f7" style="border-radius:20px;background:#efe7f7;padding:28px;"><h2 class="brand" style="margin:0 0 12px;${HEADING_FONT}font-size:26px;line-height:1.02;font-weight:800;letter-spacing:-0.8px;color:#4e2f75;">Thank you for sticking with us.</h2><p class="ink" style="margin:0;${BODY_FONT}font-size:18px;line-height:1.6;color:#15151a;">Every problem you find and every idea you send makes Deaftly better for the next person who needs it, and we don't take that for granted. We couldn't do this without you.</p></td></tr></table>`,
+      leaveUrl,
+    }),
+    text: `There's a new version of Deaftly to try. Here's what's changed:
+
+${changes.map(change => `- ${change}`).join("\n")}
+
+If Deaftly hasn't updated itself, update it here (${updateUrl})
+
+Found a problem, or got an idea? Open Help in the app, then tap Report an issue or Tell us what you think.
+
+Thank you for sticking with us. Every problem you find and every idea you send makes Deaftly better for the next person who needs it, and we don't take that for granted. We couldn't do this without you.
 
 ${textFooter(leaveUrl)}`,
     attachments: [wordmarkAttachment()],

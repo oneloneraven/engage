@@ -5,6 +5,8 @@ const LABELS = { issue: "New issue", feedback: "New feedback", email: "New email
 const RELEASE_LABEL = "Release waiting";
 const TESTER_LABEL = "Tester to add";
 const TESTER_LEFT_LABEL = "Tester to take off the list";
+const ALPHA_REJECTED_LABEL = "Google rejected the Alpha";
+const NOT_TOLD_LABEL = "New version email not sent to every tester";
 
 /**
  * Content-free: the kind, the product and a link behind Access. Never throws.
@@ -49,6 +51,36 @@ export async function notifyTesterLeft(env, product) {
     env,
     product,
     `**${TESTER_LEFT_LABEL}** · ${product.name}\nhttps://${env.ADMIN_HOST}/${product.route}/testers`,
+  );
+}
+
+/**
+ * Content-free, like {@link notifyNew}: that Google rejected a version sent to the closed test. Never throws.
+ * @param {{ ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {import("./registry.js").Product} product
+ * @param {string} version
+ * @returns {Promise<void>}
+ */
+export async function notifyAlphaRejected(env, product, version) {
+  await send(
+    env,
+    product,
+    `**${ALPHA_REJECTED_LABEL}** · ${product.name} ${version}\nhttps://${env.ADMIN_HOST}/${product.route}`,
+  );
+}
+
+/**
+ * Content-free, like {@link notifyNew}: that some testers couldn't be emailed about a version, and never who. Never throws.
+ * @param {{ ADMIN_HOST?: string, APP_ENV?: string, RELEASE_VERSION?: string }} env
+ * @param {import("./registry.js").Product} product
+ * @param {string} version
+ * @returns {Promise<void>}
+ */
+export async function notifyTestersNotTold(env, product, version) {
+  await send(
+    env,
+    product,
+    `**${NOT_TOLD_LABEL}** · ${product.name} ${version}\nhttps://${env.ADMIN_HOST}/${product.route}/testers`,
   );
 }
 
