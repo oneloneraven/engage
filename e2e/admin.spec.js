@@ -2905,10 +2905,17 @@ describe("promoting a beta", () => {
 
   describe("to the Alpha", () => {
     const ALPHA = `${PROMOTE}-alpha`;
-    const alphaCounts = (beta = true) => {
+    const alphaCounts = (beta = true, state = {}) => {
       const counts = deaftlyCounts(true);
       const [app] = counts.byProduct.deaftly.signals.parts;
-      app.alpha = { repo: "oneloneraven/deaftly", version: beta ? "v1.17.0" : "v1.16.4" };
+      app.alpha = {
+        repo: "oneloneraven/deaftly",
+        version: beta ? "v1.17.0" : "v1.16.4",
+        status: "none",
+        testers: "v1.16.3",
+        review: null,
+        ...state,
+      };
       if (!beta) {
         app.beta = null;
         app.production = { version: "v1.16.4", since: new Date(Date.now() - 86_400_000).toISOString() };
@@ -2919,6 +2926,7 @@ describe("promoting a beta", () => {
     it("offers Alpha and Production from one button, and says what Alpha changes where", async () => {
       const mock = await browser.mock(api(ALPHA), { method: "post" });
       await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+      await mockHome({ counts: alphaCounts(), releases: { releases: [] } });
       await browser.url("/");
       await expect(betaCell().$$("button")).toBeElementsArrayOfSize(1);
       await betaCell().$("button=Promote").click();
@@ -2946,6 +2954,52 @@ describe("promoting a beta", () => {
       await expect(dialog().$("h2")).toHaveText("Promote v1.16.4");
       await expect(dialog().$("button=Release to Production")).not.toBeExisting();
       expect(await changes("alpha")).toContain("GitHub: No change. v1.16.4 stays the latest release.");
+    });
+
+    it("warns before Production when testers haven't had the version, and needs a tick", async () => {
+      const mock = await browser.mock(api(PROMOTE), { method: "post" });
+      await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+      await mockHome({ counts: alphaCounts(), releases: { releases: [] } });
+      await browser.url("/");
+      await betaCell().$("button=Promote").click();
+      await expect(dialog().$('[data-target="alpha"] .promote-state')).toHaveText("Testers have v1.16.3.");
+      await expect(dialog().$('[data-target="production"] .promote-state')).toHaveText(
+        "v1.17.0 hasn't been to Alpha, so no tester has had it.",
+      );
+      await dialog().$("button=Release to Production").click();
+      await expect(dialog().$("h2")).toHaveText("Release v1.17.0 to Production without testing it in Alpha?");
+      await expect(dialog().$("button=Release to Production")).toBeDisabled();
+      await dialog().$("button=Back").click();
+      await expect(dialog().$("button=Release to Alpha")).toBeExisting();
+      await dialog().$("button=Release to Production").click();
+      await dialog().$('input[type="checkbox"]').click();
+      expect(mock.calls).toHaveLength(0);
+      await browser.execute(() => {
+        window.sentBodies = [];
+        const send = window.fetch;
+        window.fetch = (url, init) => {
+          if (init?.method === "POST") window.sentBodies.push(init.body);
+          return send(url, init);
+        };
+      });
+      await dialog().$("button=Release to Production").click();
+      await browser.waitUntil(async () => mock.calls.length === 1);
+      await expect(dialog()).not.toBeExisting();
+      expect(await browser.execute(() => window.sentBodies)).toEqual(['{"skipAlpha":true}']);
+    });
+
+    it("doesn't offer Alpha for a version testers have, or while Google is reviewing one", async () => {
+      await browser.url("/");
+      await betaCell().$("button=Promote").click();
+      await expect(dialog().$('[data-target="alpha"] .promote-state')).toHaveText("Testers already have v1.17.0.");
+      await expect(dialog().$("button=Release to Alpha")).not.toBeExisting();
+      await browser.keys("Escape");
+      const review = { status: "in-review", review: "v1.16.4" };
+      await mockHome({ counts: alphaCounts(false, review), releases: { releases: [] } });
+      await browser.url("/");
+      await partRow("deaftly", "app").waitForExist();
+      await expect(betaCell().$("button")).not.toBeExisting();
+      await expect(betaCell().$(".cell-secondary")).toHaveText("v1.16.4 in review for Alpha");
     });
 
     it("says an Alpha is where it's going while one waits", async () => {

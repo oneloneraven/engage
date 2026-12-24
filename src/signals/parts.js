@@ -1,9 +1,10 @@
 const PART = /^[a-z0-9-]{1,40}$/;
 const REPO = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+const PACKAGE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i;
 const DATASET = /^[a-z0-9_]{1,64}$/;
 
 /**
- * @typedef {{ source: "github-releases", repo: string, betaAsset: string | null, promote: boolean, alpha: boolean }} VersionSource
+ * @typedef {{ source: "github-releases", repo: string, betaAsset: string | null, promote: boolean, alpha: boolean, play: string | null }} VersionSource `play` is the app's package name on Google Play
  * @typedef {{ id: string, name: string, monitors: string[], metrics: string[], repos: string[], versions: VersionSource | null, requests: string | null, internal: boolean }} Part
  */
 
@@ -13,12 +14,13 @@ const DATASET = /^[a-z0-9_]{1,64}$/;
  * @returns {VersionSource | null}
  */
 function versionsOf(part) {
-  const { source, repo, betaAsset, promote, alpha } = part.versions ?? {};
+  const { source, repo, betaAsset, promote, alpha, play } = part.versions ?? {};
   if (source !== "github-releases" || typeof repo !== "string" || !REPO.test(repo)) return null;
   const own = Array.isArray(part.repos) && part.repos.includes(repo);
   if (!own) return null;
   const asset = typeof betaAsset === "string" && betaAsset.startsWith(".") ? betaAsset : null;
-  return { source, repo, betaAsset: asset, promote: promote === true, alpha: alpha === true };
+  const app = typeof play === "string" && PACKAGE.test(play) ? play : null;
+  return { source, repo, betaAsset: asset, promote: promote === true, alpha: alpha === true, play: app };
 }
 
 /**

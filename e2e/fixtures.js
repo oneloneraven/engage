@@ -262,6 +262,12 @@ function signalsSql(now) {
       first_seen: new Date(now.getTime() - 9 * DAY_MS).toISOString(),
       last_seen: now.toISOString(),
     }),
+    insert("play_versions", {
+      product: "deaftly",
+      part: "app",
+      alpha_published: "v1.17.0",
+      checked_at: now.toISOString(),
+    }),
     insert("deployed_versions", {
       product: "deaftly",
       part: "app",
@@ -358,6 +364,7 @@ export function seedSql(now = new Date()) {
     "DELETE FROM releases WHERE id LIKE 'e2e-%';",
     "DELETE FROM health_state;",
     "DELETE FROM deployed_versions;",
+    "DELETE FROM play_versions;",
     "DELETE FROM metric_snapshots;",
     "DELETE FROM metric_today;",
     "DELETE FROM request_snapshots;",

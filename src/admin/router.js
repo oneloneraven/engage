@@ -55,6 +55,7 @@ const CLIENT_ERRORS = {
   "promote-unavailable": 502,
   "promote-failed": 502,
   "nothing-to-promote": 409,
+  "not-been-to-alpha": 409,
   "no-release-source": 409,
   "not-promotable": 409,
   "repo-not-gated": 409,
@@ -356,12 +357,15 @@ const releaseDecide =
     return json({ release: await reviewRelease(env, id, decision, actor, decision === "rejected" ? note : undefined) });
   };
 
+const promoteSchema = v.strictObject({ skipAlpha: v.optional(v.boolean()) });
+
 /** @param {import("../releases/promote.js").PromoteTarget} target */
 const partPromote =
   target =>
   /** @param {RouteContext} context */
-  async ({ env, actor, params: [slug, part] }) => {
-    const { release, tag, started } = await startPromote(env, actor, slug, part, target);
+  async ({ request, env, actor, params: [slug, part] }) => {
+    const { skipAlpha } = request.headers.has("Content-Type") ? await bodyOf(promoteSchema, request) : {};
+    const { release, tag, started } = await startPromote(env, actor, slug, part, target, skipAlpha);
     if (!started)
       return json({ tag, started, release: release && { ...release, approveUrl: approvalLink(env, release) } });
     return json({ tag, started, release: null }, 202);

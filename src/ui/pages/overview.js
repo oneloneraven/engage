@@ -1,6 +1,7 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
 import { promoteControl } from "../promote.js";
+import { alphaText } from "../promotions.js";
 import { formatCount, formatDay, todayText, usageChange } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
@@ -54,6 +55,7 @@ function betas({ slug, product, needs }, hub) {
           part.beta ? betaBadge(part.beta) : h("span", { class: "muted" }, "No beta"),
           promotion?.action,
           promotion?.note && h("span", { class: "promote-note" }, promotion.note),
+          part.alpha && h("p", { class: "muted" }, alphaText(part.alpha)),
         );
       }),
     );

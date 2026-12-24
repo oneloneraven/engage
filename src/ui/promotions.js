@@ -40,3 +40,29 @@ export const alphaChanges = (part, tag) => [
   ["GitHub", `No change. ${tag} stays ${part.beta ? "a pre-release" : "the latest release"}.`],
   ["Website", "No change."],
 ];
+
+/**
+ * Which version testers have, and what's happening to the one that could go to them.
+ * @param {NonNullable<PartSignal["alpha"]>} alpha
+ */
+export function alphaText({ status, version, testers, review }) {
+  if (status === "unknown")
+    return "Engage can't read Google Play right now, so it can't tell which version testers have.";
+  if (status === "released") return `Testers already have ${testers}.`;
+  const have = testers ? `Testers have ${testers}.` : "Testers don't have a version yet.";
+  if (status === "in-review")
+    return `Google is reviewing ${review}. ${have}${review === version ? "" : ` ${version} can go once that's finished.`}`;
+  return status === "rejected" ? `Google rejected ${version}. ${have}` : have;
+}
+
+/**
+ * Why releasing a version to production needs a second look, or null when testers have it.
+ * @param {NonNullable<PartSignal["alpha"]>} alpha
+ */
+export function untestedText({ status, version, review }) {
+  if (status === "released") return null;
+  if (status === "unknown") return `Engage can't tell whether testers have had ${version}.`;
+  return status === "in-review" && review === version
+    ? `Google is still reviewing ${version} for Alpha, so no tester has had it.`
+    : `${version} hasn't been to Alpha, so no tester has had it.`;
+}

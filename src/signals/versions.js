@@ -65,7 +65,7 @@ const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)/;
  * @param {string} tag
  * @param {string} than
  */
-function isNewer(tag, than) {
+export function isNewer(tag, than) {
   const a = SEMVER.exec(tag)?.slice(1).map(Number);
   const b = SEMVER.exec(than)?.slice(1).map(Number);
   if (!a || !b) return false;

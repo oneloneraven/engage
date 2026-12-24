@@ -12,6 +12,7 @@ import { forbidden, json, notFound } from "./lib/http.js";
 import { log, withErrorBoundary } from "./lib/log.js";
 import { runRetention } from "./retention.js";
 import { refreshHealth } from "./signals/health.js";
+import { refreshPlay } from "./signals/play.js";
 import { refreshToday, snapshotMetrics } from "./signals/metrics.js";
 import { refreshPlanUsage } from "./signals/plan-usage.js";
 import { snapshotRequests } from "./signals/requests.js";
@@ -41,6 +42,7 @@ import { removeUnconfirmed } from "./testers/store.js";
  *   GITHUB_APP_PRIVATE_KEY?: string,
  *   PROMOTE_APP_CLIENT_ID?: string,
  *   PROMOTE_APP_PRIVATE_KEY?: string,
+ *   GOOGLE_PLAY_READ_KEY?: string,
  *   REPLY_ADDRESS_SECRET?: string,
  *   TURNSTILE_SECRET_KEY?: string,
  *   TURNSTILE_SITEKEY?: string,
@@ -75,7 +77,7 @@ import { removeUnconfirmed } from "./testers/store.js";
 const CRON_JOBS = {
   "17 3 * * *": [runRetention, removeUnconfirmed, snapshotMetrics, snapshotRequests],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, refreshGuardian, reconcileReleases],
+  "*/5 * * * *": [refreshHealth, refreshVersions, refreshPlay, refreshGuardian, reconcileReleases],
 };
 
 /** @type {Record<string, (request: Request, env: Env, ctx: Context) => Promise<Response>>} */

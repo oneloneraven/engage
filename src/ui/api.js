@@ -230,9 +230,10 @@ const partPath = (slug, part) => `/api/products/${encodeURIComponent(slug)}/part
  * Starts Promote for a part's beta. Which tag is decided on the server.
  * @param {string} slug
  * @param {string} part
+ * @param {{ skipAlpha: boolean }} [options] releases a version testers haven't had
  * @returns {Promise<{ tag: string, started: boolean, release: Release | null }>}
  */
-export const promotePart = (slug, part) => request("POST", `${partPath(slug, part)}/promote`);
+export const promotePart = (slug, part, options) => request("POST", `${partPath(slug, part)}/promote`, options);
 
 /**
  * Starts Promote to Alpha for a part's newest approved release. Which tag is decided on the server.
