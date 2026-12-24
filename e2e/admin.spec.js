@@ -549,14 +549,14 @@ describe("home", () => {
     await expect(productRow("core").$("img.product-icon")).toBeExisting();
     const web = partRow("cl", "web-app");
     expect(await linesOf(cellOf(web, "Production"))).toEqual(["v1.14.0", "Released 12 days ago"]);
-    await expect(cellOf(web, "Beta").$(".beta-version.amber")).toHaveText("v1.15.0");
-    await expect(cellOf(web, "Beta").$(".cell-secondary")).toHaveText("9 days ahead");
+    await expect(cellOf(web, "Pre-release").$(".beta-version.amber")).toHaveText("v1.15.0");
+    await expect(cellOf(web, "Pre-release").$(".cell-secondary")).toHaveText("9 days ahead");
     const app = partRow("deaftly", "app");
-    await expect(cellOf(app, "Beta").$("button=Promote")).toBeExisting();
+    await expect(cellOf(app, "Pre-release").$("button=Promote")).toBeExisting();
     expect(await linesOf(cellOf(app, "Production"))).toEqual(["v1.16.4", "Released 20 days ago"]);
     expect(await linesOf(cellOf(app, "Health"))).toEqual(["Not monitored", expect.stringMatching(/^Set up/)]);
-    expect(await linesOf(cellOf(partRow("deaftly", "website"), "Beta"))).toEqual([
-      "No beta",
+    expect(await linesOf(cellOf(partRow("deaftly", "website"), "Pre-release"))).toEqual([
+      "No pre-release",
       "Production is the latest",
     ]);
     const engage = partRow("core", "engage");
@@ -637,9 +637,9 @@ describe("home", () => {
     const row = partRow("deaftly", "app");
     await row.waitForExist();
     await expect(cellOf(row, "Production").$(".cell-primary")).toHaveText("Not tracked");
-    await expect(cellOf(row, "Beta").$(".beta-version")).toHaveText("v1.17.0");
-    await expect(cellOf(row, "Beta").$("button=Promote")).toBeExisting();
-    await expect(cellOf(row, "Beta").$(".cell-secondary")).toHaveText("First seen 3 days ago");
+    await expect(cellOf(row, "Pre-release").$(".beta-version")).toHaveText("v1.17.0");
+    await expect(cellOf(row, "Pre-release").$("button=Promote")).toBeExisting();
+    await expect(cellOf(row, "Pre-release").$(".cell-secondary")).toHaveText("First seen 3 days ago");
     await browser.mockRestoreAll();
   });
 
@@ -658,7 +658,7 @@ describe("home", () => {
     await row.waitForExist();
     for (const [selector, text] of [
       [".part-name .cell-text", name],
-      ['.cell[data-label="Beta"] .beta-version', version],
+      ['.cell[data-label="Pre-release"] .beta-version', version],
       ['.cell[data-label="Production"] .cell-primary .cell-text', `${version}-and-a-good-deal-more`],
     ]) {
       const element = await row.$(selector);
@@ -675,7 +675,7 @@ describe("home", () => {
     );
     expect(heights.length).toBe(3);
     expect(new Set(heights).size).toBe(1);
-    await expect(cellOf(row, "Beta").$("button=Promote")).toBeDisplayedInViewport();
+    await expect(cellOf(row, "Pre-release").$("button=Promote")).toBeDisplayedInViewport();
     await browser.mockRestoreAll();
   });
 
@@ -743,7 +743,7 @@ describe("home", () => {
           .slice(0, 4)
           .map(cell => getComputedStyle(cell, "::before").content),
       );
-      expect(labels).toEqual(['"Production"', '"Beta"', '"Health"', `"${USAGE}"`]);
+      expect(labels).toEqual(['"Production"', '"Pre-release"', '"Health"', `"${USAGE}"`]);
       for (const column of ["New", "Open", "Reply owed", "Oldest reply owed", "Latest message"])
         await expect(cellOf(inboxRow("cl"), column)).toBeDisplayed();
       await expect(partRow("deaftly", "app").$("button=Promote")).toBeDisplayed();
@@ -831,7 +831,6 @@ describe("product hub", () => {
     await expect($("h1.cs-title")).toHaveText("Climbing Logbook");
     await expect($(".cs-page-header .cs-pill")).not.toBeExisting();
     await expect(panelOf("needs-title")).toHaveText(expect.stringContaining("Nothing needs you here."));
-    await expect(panelOf("doing-title")).toHaveText(expect.stringContaining("No usage figures yet."));
     const colours = await browser.execute(() => {
       const current = getComputedStyle(document.querySelector('.cs-tab[aria-current="page"]'));
       const other = getComputedStyle(document.querySelector('.cs-tab:not([aria-current="page"])'));
@@ -894,7 +893,6 @@ describe("product hub", () => {
     await expect(repository.$(".what a")).toHaveText("climbing-logbook has 2 checks failing");
     await expect(repository).toHaveText(expect.stringContaining("Last checked over 36 hours ago."));
     await expect(repository.$("a*=Review")).toHaveAttribute("href", "/repositories#oneloneraven/climbing-logbook");
-    await expect(panelOf("doing-title").$(".health-reason")).not.toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -943,15 +941,15 @@ describe("product hub", () => {
     await expect(inbox.$(`a[href="${CL_INBOX}?state=open"]`)).toHaveText("3 open");
     await expect(inbox.$(`a[href="${CL_INBOX}?state=reply-owed"]`)).toHaveText("4 reply owed");
     await expect(inbox.$('[data-state="reply-owed"]')).toHaveElementClass("cs-attention");
-    await expect(panelOf("doing-title").$("dt=Inbox")).not.toBeExisting();
     await browser.mockRestoreAll();
   });
 
-  it("shows how it's doing: usage with its line, health, beta and latest release", async () => {
+  it("shows how a part is doing: usage with its line, health, versions and latest release", async () => {
     await mockHub();
     await browser.url("/climbing-logbook");
-    const doing = panelOf("doing-title");
-    await expect(doing.$("h2")).toHaveText("How it's doing");
+    const doing = panelOf("part-web-app");
+    await doing.waitForExist();
+    await expect(doing.$("h2")).toHaveText("Web app");
     await expect(doing.$('[data-metric="visits"] .figure')).toHaveText("420");
     await expect(doing.$(".change")).toHaveText("▲ 40% on previous 30 days");
     await expect(doing).toHaveText(expect.stringContaining("Visits in the last 30 days"));
@@ -960,8 +958,10 @@ describe("product hub", () => {
     await expect(doing.$('a[href="/climbing-logbook/usage/downloads"] .figure')).toHaveText("12");
     expect(await doing.$$(".figure-today").map(el => el.getText())).toEqual(["7 so far today", "Up to yesterday"]);
     await expect(doing.$("dt=Usage")).toBeExisting();
-    await expect(doing.$(".health-reason")).toHaveText("All monitors up");
-    await expect(doing.$(".beta-badge.amber")).toHaveText("Beta v1.15.0, 9 days ahead of production");
+    await expect(doing.$("dt=Health").nextElement()).toHaveText("Healthy\nChecked 1 hour ago");
+    await expect(doing.$("dt=Production").nextElement()).toHaveText("v1.14.0\nReleased 30 days ago");
+    await expect(doing.$(".beta-version.amber")).toHaveText("v1.15.0");
+    await expect(doing.$("dt=Pre-release").nextElement()).toHaveText("v1.15.0\n9 days ahead of production");
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
     await browser.mockRestoreAll();
   });
@@ -2733,7 +2733,7 @@ describe("live updates", () => {
 
 describe("promoting a beta", () => {
   const PROMOTE = "/api/products/deaftly/parts/app/promote";
-  const betaCell = () => cellOf(partRow("deaftly", "app"), "Beta");
+  const betaCell = () => cellOf(partRow("deaftly", "app"), "Pre-release");
   const dialog = () => $("dialog.promote-dialog");
   const changes = target =>
     dialog()
@@ -2945,10 +2945,10 @@ describe("promoting a beta", () => {
     it("offers only Alpha, and names the version, when no beta is ahead of production", async () => {
       await mockHome({ counts: alphaCounts(false), releases: { releases: [] } });
       await browser.url("/deaftly");
-      await expect($('.part-betas li[data-part="app"]').$("button=Promote")).toBeExisting();
+      await expect(panelOf("part-app").$("button=Promote")).toBeExisting();
       await browser.url("/");
       await partRow("deaftly", "app").waitForExist();
-      await expect(betaCell()).toHaveText(expect.stringContaining("No beta"));
+      await expect(betaCell()).toHaveText(expect.stringContaining("No pre-release"));
       await expect(betaCell().$(".cell-secondary")).toHaveText("v1.16.4 can go to Alpha");
       await betaCell().$("button=Promote").click();
       await expect(dialog().$("h2")).toHaveText("Promote v1.16.4");
@@ -3020,12 +3020,27 @@ describe("promoting a beta", () => {
     });
   });
 
-  it("shows the same badge and button in the product's overview", async () => {
+  it("gives each part of a product its own section, with what testers have under the pre-release", async () => {
+    await browser.url("/deaftly");
+    const app = panelOf("part-app");
+    await app.waitForExist();
+    await expect(app.$("h2")).toHaveText("Android app");
+    await expect(app.$("dt=Pre-release").nextElement()).toHaveText(
+      expect.stringContaining("Alpha: Testers already have v1.17.0."),
+    );
+    const website = panelOf("part-website");
+    await expect(website.$("h2")).toHaveText("Website");
+    await expect(website.$("button=Promote")).not.toBeExisting();
+    await expect(website).not.toHaveText(expect.stringContaining("v1.17.0"));
+  });
+
+  it("shows the same version and button in the product's overview", async () => {
     await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
     await browser.url("/deaftly");
-    const line = $('.part-betas li[data-part="app"]');
+    const line = panelOf("part-app");
     await line.waitForExist();
-    await expect(line.$(".beta-badge")).toHaveText("Beta v1.17.0, 7 releases, 3 days ahead of production");
+    await expect(line.$(".beta-version")).toHaveText("v1.17.0");
+    await expect(line).toHaveText(expect.stringContaining("7 releases, 3 days ahead of production"));
     await expect(line.$("a*=Approve in Coraxia")).toBeExisting();
   });
 });

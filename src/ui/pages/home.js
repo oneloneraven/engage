@@ -1,24 +1,10 @@
-import { cell, emptyRow, figureLink, panel, productIcon } from "../components.js";
-import { failure, h, link, loading, replace, runbookLink } from "../dom.js";
-import {
-  agoText,
-  formatToday,
-  healthTone,
-  healthWord,
-  leadText,
-  requestText,
-  todayText,
-  usageChange,
-  usageText,
-  waitedFor,
-} from "../format.js";
+import { betaVersion, cell, emptyRow, figureLink, panel, productIcon } from "../components.js";
+import { failure, h, link, loading, replace } from "../dom.js";
+import { agoText, formatToday, leadText, todayText, usageChange, usageText, waitedFor } from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub, needRows } from "../needs.js";
+import { healthDetail, healthMark, setUpReleases, setUpUsage } from "../part-status.js";
 import { promoteControl } from "../promote.js";
-
-const HEALTH_RUNBOOK = "health-and-engagement.md#1-health-from-better-stack";
-const USAGE_RUNBOOK = "health-and-engagement.md";
-const RELEASE_RUNBOOK = "release-gate.md";
 
 /**
  * @typedef {Awaited<ReturnType<typeof loadHub>>["products"][number]} Entry
@@ -27,12 +13,6 @@ const RELEASE_RUNBOOK = "release-gate.md";
 
 /** @param {Entry} entry */
 const hubOf = ({ slug, product }) => `/${encodeURIComponent(product.route ?? slug)}`;
-
-/**
- * @param {string} runbook
- * @param {string} what read out after "Set up", to tell the links apart
- */
-const setUp = (runbook, what) => runbookLink(runbook, "Set up", h("span", { class: "visually-hidden" }, ` ${what}`));
 
 /**
  * A table whose header names its columns, for screen readers and wide screens alike.
@@ -137,10 +117,11 @@ function inboxTable(entries) {
 }
 
 /** @param {PartSignal} part */
-function productionCell({ production, name }) {
+function productionCell(part) {
+  const { production } = part;
   return production
     ? cell("Production", production.version, `Released ${agoText(production.since)}`)
-    : cell("Production", "Not tracked", setUp(RELEASE_RUNBOOK, `releases for ${name}`), { muted: true });
+    : cell("Production", "Not tracked", setUpReleases(part), { muted: true });
 }
 
 /**
@@ -152,14 +133,14 @@ function betaCell(entry, part) {
   const promotion = promoteControl({ slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases });
   if (!beta)
     return cell(
-      "Beta",
-      [h("span", { class: "cell-text" }, "No beta"), promotion?.action],
+      "Pre-release",
+      [h("span", { class: "cell-text" }, "No pre-release"), promotion?.action],
       promotion?.note ?? (production ? "Production is the latest" : null),
       { muted: true },
     );
   return cell(
-    "Beta",
-    [h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version), promotion?.action],
+    "Pre-release",
+    [betaVersion(beta), promotion?.action],
     [
       promotion?.note,
       h("span", { class: "cell-text" }, beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`),
@@ -168,31 +149,19 @@ function betaCell(entry, part) {
 }
 
 /** @param {PartSignal} part */
-function healthCell({ health, requests, name }) {
-  const unmonitored = health.status === "unmonitored";
-  const tone = healthTone(health.status);
-  const word = [
-    h("span", { class: `cs-dot${tone ? ` cs-dot-${tone}` : ""}`, "aria-hidden": "true" }),
-    h("span", { class: "cell-text" }, healthWord(health.status)),
-  ];
-  const detail = () => {
-    if (health.status !== "healthy" && health.reason) return health.reason;
-    if (requests) return requestText(requests) || "No data yet";
-    if (unmonitored) return setUp(HEALTH_RUNBOOK, `monitoring for ${name}`);
-    return health.checkedAt ? `Checked ${agoText(health.checkedAt)}` : "Not checked yet";
-  };
-  return cell("Health", word, detail(), { muted: unmonitored, indent: true });
-}
+const healthCell = part =>
+  cell("Health", healthMark(part), healthDetail(part), { muted: part.health.status === "unmonitored", indent: true });
 
 /**
  * @param {string} hub
  * @param {PartSignal} part
  */
-function usageCell(hub, { internal, engagement, name }) {
+function usageCell(hub, part) {
+  const { internal, engagement } = part;
   const label = "Usage, last 30 days";
   if (internal) return cell(label, "Internal tool", null, { muted: true });
   const [metric] = engagement;
-  if (!metric) return cell(label, "No data yet", setUp(USAGE_RUNBOOK, `usage for ${name}`), { muted: true });
+  if (!metric) return cell(label, "No data yet", setUpUsage(part), { muted: true });
   if (metric.value === null) return cell(label, "No data yet", null, { muted: true });
   const figure = h("span", { class: "cell-text figure" }, usageText(metric.metric, metric.value));
   const up = (metric.change ?? 0) > 0;
@@ -252,7 +221,7 @@ function productRows(entry) {
 const productsTable = entries =>
   homeTable(
     "products",
-    ["Product", "Production", "Beta", "Health", "Usage, last 30 days"],
+    ["Product", "Production", "Pre-release", "Health", "Usage, last 30 days"],
     entries.length
       ? entries.map(productRows)
       : [h("tbody", null, emptyRow(5, "No products yet. Add one to the registry and it appears here."))],

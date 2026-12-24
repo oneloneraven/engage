@@ -163,11 +163,18 @@ export function leadText({ since, releases }, now = Date.now()) {
 }
 
 /**
- * @param {{ version: string, since: string, production: string | null, releases: number | null }} beta
+ * How far a pre-release is ahead of production, or how long it has been there when production isn't known.
+ * @param {{ since: string, production: string | null, releases: number | null }} beta
  * @param {number} [now]
  */
-export const betaText = (beta, now = Date.now()) =>
-  `Beta ${beta.version}, ${beta.production ? `${leadText(beta, now)} of production` : `first seen ${waitedFor(beta.since, now)} ago`}`;
+export const aheadText = (beta, now = Date.now()) =>
+  beta.production ? `${leadText(beta, now)} of production` : `First seen ${waitedFor(beta.since, now)} ago`;
+
+/**
+ * An environment's name to show: GitHub's "beta" is where a pre-release goes.
+ * @param {string} environment
+ */
+export const environmentName = environment => (environment === "beta" ? "pre-release" : environment);
 
 const UNITS = /** @type {Record<string, [string, string]>} */ ({
   visits: ["visit", "visits"],
@@ -273,5 +280,5 @@ export const checksFailing = failing => (failing === 1 ? "1 check failing" : `${
  */
 export function destination({ environment, promoteTag, alphaTag }) {
   if (alphaTag) return "Alpha";
-  return promoteTag ? "Production" : environment;
+  return promoteTag ? "Production" : environmentName(environment);
 }

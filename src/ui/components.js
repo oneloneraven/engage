@@ -1,5 +1,5 @@
 import { h, link } from "./dom.js";
-import { betaText, healthTone, healthWord } from "./format.js";
+import { environmentName, healthTone, healthWord } from "./format.js";
 
 export const BLANK = "–";
 
@@ -182,7 +182,8 @@ export const figureLink = (hub, metric, content) => {
 };
 
 /** @param {import("./api.js").BetaSignal} beta */
-export const betaBadge = beta => h("span", { class: `beta-badge${beta.amber ? " amber" : ""}` }, betaText(beta));
+export const betaVersion = beta =>
+  h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version);
 
 /**
  * @param {string} hub the product's hub path
@@ -191,7 +192,7 @@ export const betaBadge = beta => h("span", { class: `beta-badge${beta.amber ? " 
 export const latestReleaseLink = (hub, latest) =>
   link(
     `${hub}/releases/${encodeURIComponent(latest.id)}`,
-    `${latest.ref ?? latest.sha.slice(0, 7)} to ${latest.environment}`,
+    `${latest.ref ?? latest.sha.slice(0, 7)} to ${environmentName(latest.environment)}`,
   );
 
 /**

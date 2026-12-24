@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  aheadText,
   agoText,
-  betaText,
   cellWord,
   checksFailing,
   guardianStatus,
@@ -32,13 +32,13 @@ test("health words", () => {
   ]);
 });
 
-test("the beta badge says how far ahead beta is", () => {
+test("a pre-release says how far ahead it is", () => {
   const now = Date.parse("2026-11-25T12:00:00Z");
   const beta = { version: "v1.15.0", since: "2026-11-22T11:00:00Z", production: "v1.14.0", releases: 7 };
-  expect(betaText(beta, now)).toBe("Beta v1.15.0, 7 releases, 3 days ahead of production");
-  expect(betaText({ ...beta, releases: 1 }, now)).toBe("Beta v1.15.0, 1 release, 3 days ahead of production");
-  expect(betaText({ ...beta, releases: null }, now)).toBe("Beta v1.15.0, 3 days ahead of production");
-  expect(betaText({ ...beta, production: null }, now)).toBe("Beta v1.15.0, first seen 3 days ago");
+  expect(aheadText(beta, now)).toBe("7 releases, 3 days ahead of production");
+  expect(aheadText({ ...beta, releases: 1 }, now)).toBe("1 release, 3 days ahead of production");
+  expect(aheadText({ ...beta, releases: null }, now)).toBe("3 days ahead of production");
+  expect(aheadText({ ...beta, production: null }, now)).toBe("First seen 3 days ago");
 });
 
 test("cells and failing checks are named in words", () => {
