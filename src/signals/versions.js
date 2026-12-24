@@ -114,27 +114,54 @@ export function partVersionsOf(releases, latest, betaAsset) {
 }
 
 /**
- * Reads a part's versions from its repository's GitHub Releases. A failed read gives null, so the stored rows stay.
- * @param {VersionsEnv} env
- * @param {string} product
- * @param {string} part
+ * Whether any deploy of a tag has succeeded. GitHub keeps a deploy's earlier statuses, so one replaced since counts.
  * @param {string} repo
- * @param {string | null} betaAsset
+ * @param {string} tag
+ * @param {string} token
+ */
+async function isDeployed(repo, tag, token) {
+  const deployments = /** @type {{ id: number }[]} */ (
+    await githubCall("GET", `/repos/${repo}/deployments?ref=${encodeURIComponent(tag)}&per_page=10`, token)
+  );
+  const statuses = /** @type {{ state?: unknown }[][]} */ (
+    await Promise.all(
+      deployments.map(({ id }) => githubCall("GET", `/repos/${repo}/deployments/${id}/statuses?per_page=100`, token)),
+    )
+  );
+  return statuses.flat().some(({ state }) => state === "success");
+}
+
+/**
+ * Reads a part's versions from its repository's GitHub Releases. A release can be published while its deploy still waits
+ * for approval, so a version we haven't recorded counts only once it's deployed. Two are proof by themselves: Promote
+ * marks a release as the latest after deploying it, and a beta's asset is attached once it can reach testers. A failed
+ * read gives null, so the stored rows stay.
+ * @param {VersionsEnv} env
+ * @param {{ product: string, part: string, source: import("./parts.js").VersionSource, stored: { beta?: string, production?: string } }} target
  * @returns {Promise<PartVersions | null>}
  */
-async function readPartVersions(env, product, part, repo, betaAsset) {
+async function readPartVersions(env, { product, part, source, stored }) {
+  const { repo, betaAsset, promote } = source;
   try {
     const token = await installationToken(env, repo.split("/")[0]);
-    const releases = /** @type {GithubRelease[]} */ (
-      await githubCall("GET", `/repos/${repo}/releases?per_page=100`, token)
-    );
+    const listed = await githubCall("GET", `/repos/${repo}/releases?per_page=100`, token);
+    const releases = /** @type {GithubRelease[]} */ (Array.isArray(listed) ? listed : []);
     const latest = /** @type {GithubRelease | null} */ (
       await githubCall("GET", `/repos/${repo}/releases/latest`, token).catch(error => {
         if (error instanceof Error && error.message === "github-404") return null;
         throw error;
       })
     );
-    return partVersionsOf(Array.isArray(releases) ? releases : [], latest, betaAsset);
+    const isLive = async (/** @type {string | null} */ tag, /** @type {string | undefined} */ recorded) =>
+      tag === null || tag === recorded || (await isDeployed(repo, tag, token));
+    let versions = partVersionsOf(releases, latest, betaAsset);
+    if (!betaAsset && !(await isLive(versions.beta, stored.beta))) {
+      const { beta } = stored;
+      const deployed = beta ? releases.filter(({ tag_name: tag }) => !isNewer(String(tag), beta)) : [];
+      versions = partVersionsOf(deployed, latest, betaAsset);
+    }
+    if (!promote && !(await isLive(versions.production, stored.production))) versions.production = null;
+    return versions;
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     log(env, "warn", "versions.releases-failed", {
@@ -153,13 +180,24 @@ async function readPartVersions(env, product, part, repo, betaAsset) {
  * @param {Date} now
  */
 export async function refreshVersions(env, now) {
-  const products = await env.DB.prepare("SELECT slug, environments, parts FROM products ORDER BY slug").all();
+  const [products, recorded] = await Promise.all([
+    env.DB.prepare("SELECT slug, environments, parts FROM products ORDER BY slug").all(),
+    env.DB.prepare("SELECT product, part, environment, version FROM deployed_versions").all(),
+  ]);
+  const storedFor = (/** @type {string} */ product, /** @type {string} */ part) =>
+    Object.fromEntries(
+      recorded.results
+        .filter(row => row.product === product && row.part === part)
+        .map(row => [String(row.environment), String(row.version)]),
+    );
   const targets = products.results.flatMap(row =>
     environmentsOf(row.environments).map(environment => ({ product: String(row.slug), ...environment })),
   );
   const partTargets = products.results.flatMap(row =>
     partsOf(row.parts).flatMap(({ id, versions }) =>
-      versions ? [{ product: String(row.slug), part: id, repo: versions.repo, betaAsset: versions.betaAsset }] : [],
+      versions
+        ? [{ product: String(row.slug), part: id, source: versions, stored: storedFor(String(row.slug), id) }]
+        : [],
     ),
   );
   const [seen, partsSeen] = await Promise.all([
@@ -167,7 +205,7 @@ export async function refreshVersions(env, now) {
     Promise.all(
       partTargets.map(async target => ({
         ...target,
-        versions: await readPartVersions(env, target.product, target.part, target.repo, target.betaAsset),
+        versions: await readPartVersions(env, target),
       })),
     ),
   ]);
