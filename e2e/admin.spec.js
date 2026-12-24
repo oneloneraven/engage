@@ -1611,7 +1611,7 @@ describe("health and usage", () => {
       );
     }
     const tabs = await $$(".cs-tabs a").map(a => a.getText());
-    expect(tabs).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage"]);
+    expect(tabs).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Testers"]);
     await browser.mockRestoreAll();
   });
 });

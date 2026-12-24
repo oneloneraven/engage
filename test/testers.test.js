@@ -92,37 +92,74 @@ test("following the link confirms the sign-up, pings without saying who, and doi
   expect(content).toBe("**New tester** · Deaftly\nhttps://engage.oneloneraven.com/deaftly/testers");
 });
 
-test("signing up again as a tester gets the same answer, but stores and sends nothing", async () => {
+test("signing up again as a tester sends the same email, so nobody learns who is one, and changes nothing", async () => {
   await signUp();
   await follow("confirm", sent[0]);
-  const again = await signUp({ googleEmail: GOOGLE.toUpperCase(), contactEmail: "attacker@example.org" });
+  const again = await signUp({ googleEmail: GOOGLE.toUpperCase(), contactEmail: "nosy@example.org" });
   expect([again.status, location(again)]).toEqual([303, `${ALPHA}/thanks/`]);
-  expect(sent).toHaveLength(1);
-  expect(await rows()).toHaveLength(1);
+  expect([sent[1].to, sent[1].subject]).toEqual(["nosy@example.org", sent[0].subject]);
+  expect(location(await follow("confirm", sent[1]))).toBe(`${ALPHA}/confirmed/`);
+  expect(await listTesters(testEnv(), "deaftly")).toMatchObject({
+    testers: [{ googleEmail: GOOGLE, contactEmail: null }],
+    unconfirmed: 0,
+  });
+  expect(fetches.discord()).toHaveLength(1);
 });
 
-test("someone else signing up with your address can't change your sign-up or break its link", async () => {
+test("someone else's sign-up with your address can't remove yours, or say whether you're a tester", async () => {
+  const leaveAsStranger = async () => {
+    await signUp({ contactEmail: "nosy@example.org" });
+    return location(await follow("leave", sent.at(-1)));
+  };
+  const before = await leaveAsStranger();
   await signUp();
-  await signUp({ contactEmail: "attacker@example.org" });
-  await follow("confirm", sent[0]);
-  expect(await rows()).toMatchObject([{ google_email: GOOGLE, contact_email: null }]);
-  expect(location(await follow("confirm", sent[1]))).toBe(`${ALPHA}/expired/`);
+  await follow("confirm", sent.at(-1));
+  expect(await leaveAsStranger()).toBe(before);
+  expect(before).toBe(`${ALPHA}/expired/`);
+  expect((await listTesters(testEnv(), "deaftly")).testers).toHaveLength(1);
 });
 
-test("one inbox gets at most three confirmation emails a day, whichever address was signed up", async () => {
-  for (let i = 0; i < 3; i++)
-    await signUp({ googleEmail: `someone${i}@example.com`, contactEmail: "target@example.org" });
-  await signUp({ googleEmail: "TARGET@example.org" });
-  await signUp({ googleEmail: "someone4@example.com", contactEmail: "target@example.org" });
+test("one inbox gets at most three confirmation emails a day, however its address is written", async () => {
+  const written = ["target@gmail.com", "t.arget+1@gmail.com", "Target+2@googlemail.com", "tar.get@gmail.com"];
+  for (const [i, contactEmail] of written.entries()) await signUp({ googleEmail: `a${i}@example.com`, contactEmail });
+  await signUp({ googleEmail: "target@gmail.com" });
   expect(sent).toHaveLength(3);
-  expect(await rows()).toHaveLength(3);
+  await signUp({ googleEmail: "tar.get@example.org" });
+  await signUp({ googleEmail: "target@example.org" });
+  expect(sent).toHaveLength(5);
 });
 
-test("leaving deletes the tester, and the link still works afterwards", async () => {
+test("confirming and leaving doesn't reset how many emails another inbox can get", async () => {
+  const toTarget = () => signUp({ contactEmail: "target@example.org" });
+  for (let i = 0; i < 3; i++) await toTarget();
+  await signUp();
+  await follow("confirm", sent[3]);
+  expect(location(await follow("leave", sent[3]))).toBe(`${ALPHA}/left/`);
+  await toTarget();
+  expect(sent).toHaveLength(4);
+});
+
+test("the Google account's own inbox can remove a sign-up someone else confirmed for it", async () => {
+  await signUp({ contactEmail: "nosy@example.org" });
+  await follow("confirm", sent[0]);
+  await signUp();
+  expect(location(await follow("leave", sent[1]))).toBe(`${ALPHA}/left/`);
+  expect((await listTesters(testEnv(), "deaftly")).testers).toEqual([]);
+});
+
+test("the leave link in any of someone's emails takes them off the list", async () => {
+  await signUp({ contactEmail: "me@example.org" });
+  await signUp({ contactEmail: "me@example.org" });
+  await follow("confirm", sent[1]);
+  expect(location(await follow("leave", sent[0]))).toBe(`${ALPHA}/left/`);
+  expect(await rows()).toEqual([]);
+});
+
+test("a leave link whose sign-up has gone doesn't claim they've left", async () => {
   await signUp();
   await follow("confirm", sent[0]);
-  for (let i = 0; i < 2; i++) expect(location(await follow("leave", sent[0]))).toBe(`${ALPHA}/left/`);
-  expect(await rows()).toEqual([]);
+  expect(location(await follow("leave", sent[0]))).toBe(`${ALPHA}/left/`);
+  expect(location(await follow("leave", sent[0]))).toBe(`${ALPHA}/expired/`);
 });
 
 test("the audit log says a tester confirmed and left, never their address", async () => {

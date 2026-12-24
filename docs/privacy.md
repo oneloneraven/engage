@@ -66,8 +66,12 @@ loosen them.
 - **A tester's links carry their token after the `#`**, on a page of the
   product's own site, so it never reaches a server's request logs. The page
   posts it when they press a button, because mail scanners open links.
-- **Leaving deletes everything about a tester.** The audit log keeps only
-  that it happened and the tester's id.
+- **Leaving deletes a tester's sign-up.** The audit log keeps only that it
+  happened and the sign-up's id. Any other sign-up for the same Google
+  account that was sent to a different address and never confirmed goes
+  after 7 days.
+- **Signing up never says who is a tester.** The answer and the email are
+  the same either way.
 - **Deleting an item deletes everything about it**: the thread,
   attachments and any testimonials. The audit log keeps only that a
   deletion happened and the item's id.

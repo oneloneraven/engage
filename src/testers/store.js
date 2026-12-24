@@ -10,8 +10,20 @@ const EMAILS_PER_DAY = 3;
 /** @typedef {{ id: string, googleEmail: string, contactEmail: string | null, confirmedAt: string }} Tester */
 
 /**
- * Stores a sign-up waiting to be confirmed. Nothing is stored for an address that is already a tester, or once its
- * recipient has had three confirmation emails in a day.
+ * The inbox an address delivers to, so that `me+tag@` and Gmail's extra dots count as one.
+ * @param {string} address
+ */
+function inboxOf(address) {
+  const [local, domain] = address.toLowerCase().split("@");
+  const name = local.split("+")[0];
+  return ["gmail.com", "googlemail.com"].includes(domain)
+    ? `${name.replaceAll(".", "")}@gmail.com`
+    : `${name}@${domain}`;
+}
+
+/**
+ * Stores a sign-up waiting to be confirmed, unless its inbox has had three confirmation emails in a day. Someone who
+ * is already a tester gets the email too: its absence would tell whoever typed the address.
  * @param {TestersEnv} env
  * @param {{ product: string, googleEmail: string, contactEmail: string | null }} signUp
  * @returns {Promise<string | null>} the new sign-up's id, or null when there's nobody to email
@@ -19,11 +31,9 @@ const EMAILS_PER_DAY = 3;
 export async function addSignUp(env, { product, googleEmail, contactEmail }) {
   const now = Date.now();
   const row = await env.DB.prepare(
-    `INSERT INTO testers (id, product, google_email, contact_email, created_at)
-     SELECT ?1, ?2, ?3, ?4, ?5
-     WHERE NOT EXISTS (SELECT 1 FROM testers WHERE product = ?2 AND google_email = ?3 AND confirmed_at IS NOT NULL)
-       AND (SELECT COUNT(*) FROM testers WHERE product = ?2 AND created_at > ?6
-            AND COALESCE(contact_email, google_email) = ?7 COLLATE NOCASE) < ?8
+    `INSERT INTO testers (id, product, google_email, contact_email, inbox, created_at)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6
+     WHERE (SELECT COUNT(*) FROM testers WHERE product = ?2 AND inbox = ?5 AND created_at > ?7) < ?8
      RETURNING id`,
   )
     .bind(
@@ -31,9 +41,9 @@ export async function addSignUp(env, { product, googleEmail, contactEmail }) {
       product,
       googleEmail,
       contactEmail,
+      inboxOf(contactEmail ?? googleEmail),
       new Date(now).toISOString(),
       new Date(now - DAY_MS).toISOString(),
-      contactEmail ?? googleEmail,
       EMAILS_PER_DAY,
     )
     .first();
@@ -41,7 +51,7 @@ export async function addSignUp(env, { product, googleEmail, contactEmail }) {
 }
 
 /**
- * Confirms a sign-up and drops any others for the same address. Confirming again changes nothing.
+ * Confirms a sign-up. Confirming again, or when the address is already a tester's, changes nothing.
  * @param {TestersEnv} env
  * @param {string} product
  * @param {string} id
@@ -50,41 +60,47 @@ export async function addSignUp(env, { product, googleEmail, contactEmail }) {
 export async function confirmSignUp(env, product, id) {
   const now = Date.now();
   const signUp = await env.DB.prepare(
-    "SELECT google_email, confirmed_at FROM testers WHERE id = ? AND product = ? AND (confirmed_at IS NOT NULL OR created_at > ?)",
+    "SELECT id FROM testers WHERE id = ? AND product = ? AND (confirmed_at IS NOT NULL OR created_at > ?)",
   )
     .bind(id, product, unconfirmedCutoff(now))
     .first();
   if (!signUp) return null;
-  if (signUp.confirmed_at) return "already";
-  // Ignored when another sign-up for the address was confirmed first.
   const confirmed = await env.DB.prepare(
     "UPDATE OR IGNORE testers SET confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL RETURNING id",
   )
     .bind(new Date(now).toISOString(), id)
     .first();
-  await env.DB.prepare("DELETE FROM testers WHERE product = ? AND google_email = ? AND confirmed_at IS NULL")
-    .bind(product, signUp.google_email)
-    .run();
   if (!confirmed) return "already";
   await recordAudit(env, { actor: ACTOR, action: "tester.confirmed", targetType: "tester", targetId: id });
   return "new";
 }
 
 /**
- * Deletes everything about one tester, because they chose to leave.
+ * Deletes a sign-up because whoever got its emails chose to leave, with every other one for the same Google account sent
+ * to the same inbox. When that inbox is the Google account's own, the confirmed sign-up goes too, wherever it was sent.
+ * Unconfirmed ones sent elsewhere stay until they expire, or leaving would reset that inbox's email limit.
  * @param {TestersEnv} env
  * @param {string} product
  * @param {string} id
- * @returns {Promise<void>}
+ * @returns {Promise<boolean>} whether they're certainly off the list. False says nothing about anyone else's sign-up.
  */
 export async function removeTester(env, product, id) {
-  const row = await env.DB.prepare("DELETE FROM testers WHERE id = ? AND product = ? RETURNING id")
+  const signUp = await env.DB.prepare("SELECT google_email, inbox FROM testers WHERE id = ? AND product = ?")
     .bind(id, product)
     .first();
-  if (row) await recordAudit(env, { actor: ACTOR, action: "tester.left", targetType: "tester", targetId: id });
+  if (!signUp) return false;
+  const ownsAccount = signUp.inbox === inboxOf(String(signUp.google_email));
+  const { results: deleted } = await env.DB.prepare(
+    "DELETE FROM testers WHERE product = ? AND google_email = ? AND (inbox = ? OR (? AND confirmed_at IS NOT NULL)) RETURNING confirmed_at",
+  )
+    .bind(product, signUp.google_email, signUp.inbox, ownsAccount ? 1 : 0)
+    .all();
+  await recordAudit(env, { actor: ACTOR, action: "tester.left", targetType: "tester", targetId: id });
+  return ownsAccount || deleted.some(row => row.confirmed_at);
 }
 
 /**
+ * A product's testers, and how many more addresses have signed up without confirming.
  * @param {TestersEnv} env
  * @param {string} product
  * @returns {Promise<{ testers: Tester[], unconfirmed: number }>}
@@ -96,6 +112,7 @@ export async function listTesters(env, product) {
     .bind(product)
     .all();
   const confirmed = results.filter(row => row.confirmed_at);
+  const addresses = new Set(results.map(row => String(row.google_email).toLowerCase()));
   return {
     testers: confirmed.map(row => ({
       id: String(row.id),
@@ -103,7 +120,7 @@ export async function listTesters(env, product) {
       contactEmail: /** @type {string | null} */ (row.contact_email),
       confirmedAt: String(row.confirmed_at),
     })),
-    unconfirmed: results.length - confirmed.length,
+    unconfirmed: addresses.size - confirmed.length,
   };
 }
 

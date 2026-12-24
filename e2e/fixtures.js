@@ -375,6 +375,7 @@ export function seedSql(now = new Date()) {
     ].map((tester, n) =>
       insert("testers", {
         id: `e2e-tester-${n}`,
+        inbox: tester.contact_email ?? tester.google_email,
         product: "deaftly",
         created_at: "2026-12-20T09:00:00.000Z",
         ...tester,

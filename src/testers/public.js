@@ -55,7 +55,7 @@ async function readForm(request, env) {
 }
 
 /**
- * Takes a sign-up from a product's site. The answer is the same whether or not the address is already a tester's.
+ * Takes a sign-up from a product's site. The answer and the email are the same whether or not the address is already a tester's.
  * @param {Request} request
  * @param {Env} env
  * @param {Context} ctx
@@ -126,7 +126,6 @@ export const handleConfirm = (request, env, ctx) =>
  * @param {Env} env
  */
 export const handleLeave = (request, env) =>
-  handleLink(request, env, "leave", async (product, testerId) => {
-    await removeTester(env, product.slug, testerId);
-    return "left";
-  });
+  handleLink(request, env, "leave", async (product, testerId) =>
+    (await removeTester(env, product.slug, testerId)) ? "left" : null,
+  );
