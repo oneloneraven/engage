@@ -100,6 +100,24 @@ describe("refreshPlay", () => {
     expect(JSON.stringify(warn.mock.calls)).toContain(errorName);
   });
 
+  const SECRET = "Project 12345 for reader@example.com";
+  test.each([
+    [
+      { status: "PERMISSION_DENIED", message: SECRET, details: [{ "@type": "x" }, { reason: "SERVICE_DISABLED" }] },
+      "google-403-service-disabled",
+    ],
+    [{ status: "PERMISSION_DENIED", errors: [{ reason: "rateLimitExceeded" }] }, "google-403-rate-limit-exceeded"],
+    [{ status: "PERMISSION_DENIED", message: SECRET }, "google-403-permission-denied"],
+    ["invalid_grant", "google-403-invalid-grant"],
+    [{ status: SECRET, message: SECRET }, "google-403"],
+  ])("a refusal is logged with Google's code and none of its text: %j", async (error, errorName) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubGoogle({ alpha: () => Response.json({ error }, { status: 403 }) });
+    await refreshPlay(playEnv(), NOW);
+    expect(JSON.stringify(warn.mock.calls)).toContain(`${errorName}\\"`);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("12345");
+  });
+
   test("a malformed key is logged without its contents, and no key means no reads", async () => {
     const calls = stubGoogle();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

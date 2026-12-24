@@ -5,6 +5,7 @@ const API = "https://androidpublisher.googleapis.com/androidpublisher/v3";
 const SCOPE = "https://www.googleapis.com/auth/androidpublisher";
 const TIMEOUT_MS = 10_000;
 const TOKEN_MARGIN_MS = 5 * 60_000;
+const REASON = /^[A-Za-z_]{1,60}$/;
 
 /**
  * @typedef {{ GOOGLE_PLAY_READ_KEY?: string }} PlayEnv the JSON key of a service account that can only read
@@ -16,10 +17,30 @@ const tokens = new Map();
 
 export const clearPlayTokens = () => tokens.clear();
 
+/**
+ * Google's own code for a failure, such as SERVICE_DISABLED, as a suffix for ours. Its messages are never used.
+ * @param {Response} response
+ * @returns {Promise<string>} empty when it gives none
+ */
+async function reasonFor(response) {
+  /** @type {any} */
+  const body = await response.json().catch(() => null);
+  const error = body?.error;
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const codes = [details.find((/** @type {any} */ detail) => detail?.reason)?.reason, error?.errors?.[0]?.reason];
+  const code = [...codes, error?.status, error].find(value => typeof value === "string" && REASON.test(value));
+  return code
+    ? `-${code
+        .replace(/([a-z])([A-Z])/g, "$1-$2")
+        .replaceAll("_", "-")
+        .toLowerCase()}`
+    : "";
+}
+
 /** @param {string} url @param {RequestInit} init */
 async function call(url, init) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`google-${response.status}`);
+  if (!response.ok) throw new Error(`google-${response.status}${await reasonFor(response)}`);
   // A track with no releases can come back with no body at all.
   const text = await response.text();
   return text ? JSON.parse(text) : {};
