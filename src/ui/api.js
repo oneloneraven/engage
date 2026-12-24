@@ -202,12 +202,23 @@ const testers = (/** @type {string} */ route) => `/api/products/${encodeURICompo
 
 /**
  * @param {string} route
- * @returns {Promise<{ testers: Tester[], unconfirmed: number }>}
+ * @returns {Promise<import("../testers/store.js").TesterLists>}
  */
 export const getTesters = route => request("GET", testers(route));
 
 /** @param {string} route */
 export const deleteTesters = route => request("DELETE", testers(route));
+
+/**
+ * Says these testers are on the store's list, which invites them.
+ * @param {string} route
+ * @param {string[]} ids
+ * @returns {Promise<{ invited: number, failed: number }>}
+ */
+export const testersAdded = (route, ids) => request("POST", `${testers(route)}/added`, { ids });
+
+/** @param {string} route @param {string[]} ids */
+export const testersTakenOff = (route, ids) => request("POST", `${testers(route)}/taken-off`, { ids });
 
 /** @param {string} route */
 export const sendTestEmails = route => request("POST", `${testers(route)}/test-emails`);

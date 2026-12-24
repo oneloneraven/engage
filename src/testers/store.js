@@ -7,7 +7,8 @@ const UNCONFIRMED_DAYS = 7;
 const EMAILS_PER_DAY = 3;
 
 /** @typedef {{ DB: import("../lib/db.js").Database }} TestersEnv */
-/** @typedef {{ id: string, googleEmail: string, contactEmail: string | null, confirmedAt: string }} Tester */
+/** @typedef {{ id: string, googleEmail: string, contactEmail: string | null, confirmedAt: string, addedAt: string | null }} Tester */
+/** @typedef {{ toAdd: Tester[], toTakeOff: { id: string, googleEmail: string }[], testers: Tester[], unconfirmed: number }} TesterLists */
 
 /**
  * The inbox an address delivers to, so that `me+tag@` and Gmail's extra dots count as one.
@@ -60,15 +61,21 @@ export async function addSignUp(env, { product, googleEmail, contactEmail }) {
 export async function confirmSignUp(env, product, id) {
   const now = Date.now();
   const signUp = await env.DB.prepare(
-    "SELECT id FROM testers WHERE id = ? AND product = ? AND (confirmed_at IS NOT NULL OR created_at > ?)",
+    "SELECT google_email FROM testers WHERE id = ? AND product = ? AND left_at IS NULL AND (confirmed_at IS NOT NULL OR created_at > ?)",
   )
     .bind(id, product, unconfirmedCutoff(now))
     .first();
   if (!signUp) return null;
-  const confirmed = await env.DB.prepare(
-    "UPDATE OR IGNORE testers SET confirmed_at = ? WHERE id = ? AND confirmed_at IS NULL RETURNING id",
+  // Someone coming back before the owner took them off is still on the store's list, so the new sign-up says so.
+  const returning = await env.DB.prepare(
+    "DELETE FROM testers WHERE product = ? AND google_email = ? AND left_at IS NOT NULL RETURNING added_at",
   )
-    .bind(new Date(now).toISOString(), id)
+    .bind(product, signUp.google_email)
+    .first();
+  const confirmed = await env.DB.prepare(
+    "UPDATE OR IGNORE testers SET confirmed_at = ?, added_at = ? WHERE id = ? AND confirmed_at IS NULL RETURNING id",
+  )
+    .bind(new Date(now).toISOString(), returning?.added_at ?? null, id)
     .first();
   if (!confirmed) return "already";
   await recordAudit(env, { actor: ACTOR, action: "tester.confirmed", targetType: "tester", targetId: id });
@@ -79,49 +86,116 @@ export async function confirmSignUp(env, product, id) {
  * Deletes a sign-up because whoever got its emails chose to leave, with every other one for the same Google account sent
  * to the same inbox. When that inbox is the Google account's own, the confirmed sign-up goes too, wherever it was sent.
  * Unconfirmed ones sent elsewhere stay until they expire, or leaving would reset that inbox's email limit.
+ * Of a tester already added to the store's list, only the Google address stays, until the owner has taken it off.
  * @param {TestersEnv} env
  * @param {string} product
  * @param {string} id
- * @returns {Promise<boolean>} whether they're certainly off the list. False says nothing about anyone else's sign-up.
+ * @returns {Promise<{ left: boolean, toTakeOff: boolean }>} `left` is whether they're certainly off our list: false says nothing about anyone else's sign-up. `toTakeOff` is whether the owner now has an address to take off the store's list.
  */
 export async function removeTester(env, product, id) {
-  const signUp = await env.DB.prepare("SELECT google_email, inbox FROM testers WHERE id = ? AND product = ?")
+  const signUp = await env.DB.prepare("SELECT google_email, inbox, left_at FROM testers WHERE id = ? AND product = ?")
     .bind(id, product)
     .first();
-  if (!signUp) return false;
+  if (!signUp) return { left: false, toTakeOff: false };
+  if (signUp.left_at) return { left: true, toTakeOff: false };
   const ownsAccount = signUp.inbox === inboxOf(String(signUp.google_email));
-  const { results: deleted } = await env.DB.prepare(
-    "DELETE FROM testers WHERE product = ? AND google_email = ? AND (inbox = ? OR (? AND confirmed_at IS NOT NULL)) RETURNING confirmed_at",
+  const theirs =
+    "product = ? AND google_email = ? AND left_at IS NULL AND (inbox = ? OR (? AND confirmed_at IS NOT NULL))";
+  const whose = [product, signUp.google_email, signUp.inbox, ownsAccount ? 1 : 0];
+  const { results: kept } = await env.DB.prepare(
+    `UPDATE testers SET contact_email = NULL, inbox = '', left_at = ? WHERE ${theirs} AND added_at IS NOT NULL RETURNING id`,
   )
-    .bind(product, signUp.google_email, signUp.inbox, ownsAccount ? 1 : 0)
+    .bind(new Date().toISOString(), ...whose)
+    .all();
+  const { results: deleted } = await env.DB.prepare(`DELETE FROM testers WHERE ${theirs} RETURNING confirmed_at`)
+    .bind(...whose)
     .all();
   await recordAudit(env, { actor: ACTOR, action: "tester.left", targetType: "tester", targetId: id });
-  return ownsAccount || deleted.some(row => row.confirmed_at);
+  const toTakeOff = kept.length > 0;
+  return { left: ownsAccount || toTakeOff || deleted.some(row => row.confirmed_at), toTakeOff };
 }
 
+/** @param {Record<string, unknown>} row @returns {Tester} */
+const toTester = row => ({
+  id: String(row.id),
+  googleEmail: String(row.google_email),
+  contactEmail: /** @type {string | null} */ (row.contact_email),
+  confirmedAt: String(row.confirmed_at),
+  addedAt: /** @type {string | null} */ (row.added_at),
+});
+
 /**
- * A product's testers, and how many more addresses have signed up without confirming.
+ * A product's testers by what the owner has to do about them, and how many more addresses haven't confirmed.
  * @param {TestersEnv} env
  * @param {string} product
- * @returns {Promise<{ testers: Tester[], unconfirmed: number }>}
+ * @returns {Promise<TesterLists>}
  */
 export async function listTesters(env, product) {
   const { results } = await env.DB.prepare(
-    "SELECT id, google_email, contact_email, confirmed_at FROM testers WHERE product = ? ORDER BY confirmed_at, id",
+    `SELECT id, google_email, contact_email, confirmed_at, added_at, invited_at, left_at FROM testers
+     WHERE product = ? ORDER BY confirmed_at, id`,
   )
     .bind(product)
     .all();
-  const confirmed = results.filter(row => row.confirmed_at);
-  const addresses = new Set(results.map(row => String(row.google_email).toLowerCase()));
+  const current = results.filter(row => !row.left_at);
+  const confirmed = current.filter(row => row.confirmed_at);
+  const addresses = new Set(current.map(row => String(row.google_email).toLowerCase()));
   return {
-    testers: confirmed.map(row => ({
-      id: String(row.id),
-      googleEmail: String(row.google_email),
-      contactEmail: /** @type {string | null} */ (row.contact_email),
-      confirmedAt: String(row.confirmed_at),
-    })),
+    toAdd: confirmed.filter(row => !row.invited_at).map(toTester),
+    toTakeOff: results
+      .filter(row => row.left_at)
+      .map(({ id, google_email }) => ({ id: String(id), googleEmail: String(google_email) })),
+    testers: confirmed.filter(row => row.invited_at).map(toTester),
     unconfirmed: addresses.size - confirmed.length,
   };
+}
+
+/**
+ * Records that the owner added these testers to the store's list, and that they're being invited. Anyone who left or was
+ * already invited is skipped.
+ * @param {TestersEnv} env
+ * @param {string} product
+ * @param {string[]} ids
+ * @returns {Promise<Tester[]>} the testers to invite
+ */
+export async function markAdded(env, product, ids) {
+  const { results } = await env.DB.prepare(
+    `UPDATE testers SET added_at = COALESCE(added_at, ?1), invited_at = ?1 WHERE product = ?2 AND id IN (SELECT value FROM json_each(?3))
+     AND confirmed_at IS NOT NULL AND invited_at IS NULL AND left_at IS NULL RETURNING *`,
+  )
+    .bind(new Date().toISOString(), product, JSON.stringify(ids))
+    .all();
+  return results.map(toTester);
+}
+
+/**
+ * Puts a tester back among those to invite, because their email couldn't be sent. They're still on the store's list.
+ * @param {TestersEnv} env
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function unmarkInvited(env, id) {
+  await env.DB.prepare("UPDATE testers SET invited_at = NULL WHERE id = ?").bind(id).run();
+}
+
+/**
+ * Deletes people who left, once the owner has taken them off the store's list.
+ * @param {TestersEnv} env
+ * @param {string} product
+ * @param {string[]} ids
+ * @param {string} actor
+ * @returns {Promise<void>}
+ */
+export async function markTakenOff(env, product, ids, actor) {
+  const { results } = await env.DB.prepare(
+    `DELETE FROM testers WHERE product = ? AND left_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))
+     RETURNING id`,
+  )
+    .bind(product, JSON.stringify(ids))
+    .all();
+  for (const { id } of results) {
+    await recordAudit(env, { actor, action: "tester.taken-off", targetType: "tester", targetId: String(id) });
+  }
 }
 
 /**

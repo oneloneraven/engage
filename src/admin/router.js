@@ -15,8 +15,8 @@ import { getRelease, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
 import { readBreakdown } from "../signals/breakdown.js";
 import { readProduct } from "../signals/read.js";
-import { sendTestEmails } from "../testers/send.js";
-import { listTesters, removeAllTesters } from "../testers/store.js";
+import { inviteTesters, sendTestEmails } from "../testers/send.js";
+import { listTesters, markTakenOff, removeAllTesters } from "../testers/store.js";
 import { approve, createExcerpt, deleteItemWithTestimonials, withdraw } from "../testimonials/testimonials.js";
 import { counts, getItem, listItems, setFlags } from "./items.js";
 
@@ -301,6 +301,23 @@ async function testersDelete({ env, actor, params: [route] }) {
   return json({ ok: true });
 }
 
+const testerIdsSchema = v.strictObject({
+  ids: v.pipe(v.array(v.pipe(v.string(), v.maxLength(26))), v.minLength(1), v.maxLength(200)),
+});
+
+/** @param {RouteContext} context */
+async function testersAdded({ env, actor, request, params: [route] }) {
+  const { ids } = await bodyOf(testerIdsSchema, request);
+  return json(await inviteTesters(env, await productWithTesters(env, route), ids, actor));
+}
+
+/** @param {RouteContext} context */
+async function testersTakenOff({ env, actor, request, params: [route] }) {
+  const { ids } = await bodyOf(testerIdsSchema, request);
+  await markTakenOff(env, (await productWithTesters(env, route)).slug, ids, actor);
+  return json({ ok: true });
+}
+
 /** @param {RouteContext} context */
 async function testerEmailsTest({ env, actor, params: [route] }) {
   await sendTestEmails(env, await productWithTesters(env, route), actor);
@@ -418,6 +435,8 @@ const ROUTES = [
   { pattern: /^\/api\/repositories$/, handlers: { GET: repositoriesRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)$/, handlers: { GET: productRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers$/, handlers: { GET: testersRead, DELETE: testersDelete } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers\/added$/, handlers: { POST: testersAdded } },
+  { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers\/taken-off$/, handlers: { POST: testersTakenOff } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers\/test-emails$/, handlers: { POST: testerEmailsTest } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/([a-z0-9-]+)$/, handlers: { GET: productPageRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/usage\/([a-z0-9-]+)$/, handlers: { GET: breakdownRead } },

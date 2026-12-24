@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { notifyTester } from "../discord.js";
+import { notifyTester, notifyTesterLeft } from "../discord.js";
 import { json } from "../lib/http.js";
 import { clientIp, isLimited } from "../lib/rate-limit.js";
 import { verifyTurnstile } from "../lib/turnstile.js";
@@ -124,8 +124,11 @@ export const handleConfirm = (request, env, ctx) =>
 /**
  * @param {Request} request
  * @param {Env} env
+ * @param {Context} ctx
  */
-export const handleLeave = (request, env) =>
-  handleLink(request, env, "leave", async (product, testerId) =>
-    (await removeTester(env, product.slug, testerId)) ? "left" : null,
-  );
+export const handleLeave = (request, env, ctx) =>
+  handleLink(request, env, "leave", async (product, testerId) => {
+    const { left, toTakeOff } = await removeTester(env, product.slug, testerId);
+    if (toTakeOff) ctx.waitUntil(notifyTesterLeft(env, product));
+    return left ? "left" : null;
+  });
