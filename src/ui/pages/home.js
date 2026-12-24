@@ -14,7 +14,7 @@ import {
 } from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub, needRows } from "../needs.js";
-import { alphaControl, promoteControl } from "../promote.js";
+import { promoteControl } from "../promote.js";
 
 const HEALTH_RUNBOOK = "health-and-engagement.md#1-health-from-better-stack";
 const USAGE_RUNBOOK = "health-and-engagement.md";
@@ -149,28 +149,21 @@ function productionCell({ production, name }) {
  */
 function betaCell(entry, part) {
   const { beta, production } = part;
-  const options = { slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases };
-  const alpha = alphaControl(options);
-  // Needs you, above, already links to the waiting release.
-  alpha?.querySelector("a[data-link]")?.remove();
-  /** @param {HTMLElement} built */
-  const withAlpha = built => {
-    if (alpha) built.append(h("div", { class: "cell-primary" }, alpha));
-    return built;
-  };
-  if (!beta) return withAlpha(cell("Beta", "No beta", production ? "Production is the latest" : null, { muted: true }));
-  const control = promoteControl(options);
-  const view = control?.querySelector("a[data-link]");
-  view?.remove();
-  return withAlpha(
-    cell(
+  const promotion = promoteControl({ slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases });
+  if (!beta)
+    return cell(
       "Beta",
-      [h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version), control],
-      [
-        view,
-        h("span", { class: "cell-text" }, beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`),
-      ],
-    ),
+      [h("span", { class: "cell-text" }, "No beta"), promotion?.action],
+      promotion?.note ?? (production ? "Production is the latest" : null),
+      { muted: true },
+    );
+  return cell(
+    "Beta",
+    [h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version), promotion?.action],
+    [
+      promotion?.note,
+      h("span", { class: "cell-text" }, beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`),
+    ],
   );
 }
 

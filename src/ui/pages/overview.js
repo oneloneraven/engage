@@ -1,6 +1,6 @@
 import { BLANK, betaBadge, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
 import { h } from "../dom.js";
-import { alphaControl, promoteControl } from "../promote.js";
+import { promoteControl } from "../promote.js";
 import { formatCount, formatDay, todayText, usageChange } from "../format.js";
 import { UNHEALTHY, needRows, needsTable } from "../needs.js";
 import { sparkline } from "../sparkline.js";
@@ -45,16 +45,17 @@ function betas({ slug, product, needs }, hub) {
     return h(
       "ul",
       { class: "part-betas" },
-      parts.map(part =>
-        h(
+      parts.map(part => {
+        const promotion = promoteControl({ slug, hub, part, releases: needs.releases });
+        return h(
           "li",
           { "data-part": part.id },
           h("span", { class: "part-name" }, `${part.name}: `),
           part.beta ? betaBadge(part.beta) : h("span", { class: "muted" }, "No beta"),
-          promoteControl({ slug, hub, part, releases: needs.releases }),
-          alphaControl({ slug, hub, part, releases: needs.releases }),
-        ),
-      ),
+          promotion?.action,
+          promotion?.note && h("span", { class: "promote-note" }, promotion.note),
+        );
+      }),
     );
   return signals?.beta ? betaBadge(signals.beta) : h("span", { class: "muted" }, BLANK);
 }
