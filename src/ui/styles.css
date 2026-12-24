@@ -585,6 +585,12 @@ button:disabled {
   gap: 0.5rem;
 }
 
+/* Email addresses break anywhere, so the table fits a phone. */
+.testers td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .preview,
 .quote blockquote {
   padding-left: 0.75rem;

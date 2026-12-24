@@ -16,6 +16,8 @@
  *   testimonialsEnabled: boolean,
  *   accountSecret: string,
  *   thanksUrl: string,
+ *   route: string,
+ *   testersUrl: string | null,
  * }} Product
  */
 
@@ -43,6 +45,8 @@ function toProduct(row) {
     testimonialsEnabled: row.testimonials_enabled === 1,
     accountSecret: String(row.account_secret),
     thanksUrl: String(row.thanks_url),
+    route: String(row.route ?? row.slug),
+    testersUrl: /** @type {string | null} */ (row.testers_url),
   };
 }
 

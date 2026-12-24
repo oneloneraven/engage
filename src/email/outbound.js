@@ -31,8 +31,11 @@ async function replySubject(env, itemId, productName, subject) {
   return `Re: Your ${noun} about ${productName}`;
 }
 
-/** @param {unknown} error */
-function errorCode(error) {
+/**
+ * The mail service's own error code, or "unknown", so a message never reaches the log.
+ * @param {unknown} error
+ */
+export function errorCode(error) {
   const code = /** @type {{ code?: unknown }} */ (error)?.code;
   return typeof code === "string" && /^E_[A-Z_]{1,60}$/.test(code) ? code : "unknown";
 }

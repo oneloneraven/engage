@@ -28,6 +28,7 @@ const PAGES = [
   { name: "Usage", path: () => "/climbing-logbook/usage", ready: ".usage svg.sparkline" },
   { name: "Health not set up", path: () => "/deaftly/health", ready: ".setup-state" },
   { name: "Climbs not set up", path: () => "/climbing-logbook/climbs", ready: ".setup-state" },
+  { name: "Testers", path: () => "/deaftly/testers", ready: "#testers-title" },
   { name: "Repositories", path: () => "/repositories", ready: ".run-line" },
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];

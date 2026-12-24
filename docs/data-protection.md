@@ -8,7 +8,7 @@ updates it in the same PR.
 
 | Processor | What it receives | Purpose | Location |
 |---|---|---|---|
-| Cloudflare (Workers, D1, R2, Email Routing, Email Sending, Turnstile, Access) | Everything Engage stores and sends: items, messages, attachments, testimonials, the blocklist, releases and the audit log; inbound and outbound mail; web submitters' IP addresses and browser signals for Turnstile; the owner's sign-in | Hosting, storage, mail in and out, bot protection, admin sign-in | Cloudflare's global network; D1 and R2 aren't pinned to a jurisdiction |
+| Cloudflare (Workers, D1, R2, Email Routing, Email Sending, Turnstile, Access) | Everything Engage stores and sends: items, messages, attachments, testimonials, testers, the blocklist, releases and the audit log; inbound and outbound mail; web submitters' IP addresses and browser signals for Turnstile; the owner's sign-in | Hosting, storage, mail in and out, bot protection, admin sign-in | Cloudflare's global network; D1 and R2 aren't pinned to a jurisdiction |
 | GitHub | Only what the owner deliberately puts in an issue after editing and redacting a draft, never contact details; the issue numbers of linked items | Tracking reported problems in each product's repository | United States |
 | Proton (only for a product with backup forwarding turned on; none is) | A copy of every inbound email to that product | A backup mailbox while Engage is new | Switzerland |
 
@@ -44,6 +44,7 @@ keeps only climb counts by status and discipline, storing nothing.
 | Inbound email: sender address and name, subject, text and HTML bodies, attachments, SPF, DKIM and DMARC results | Answering people who write to a product | Legitimate interests | As above | The owner |
 | Replies sent: the recipient's address and the reply text | Answering the person | Legitimate interests | Kept with the item, as above | The owner |
 | Testimonials: an excerpt of the person's own words and an attribution in the form they chose (name, initials or anonymous) | Showing what people think on the product's site | Consent, recorded with the submission and withdrawable | Until withdrawn or the item is deleted | Public, on the product's site, without contact details |
+| Testers: the address of the Google account they use for Google Play, another contact address if they give one, and when they signed up and confirmed | Running a product's closed test: confirming the sign-up and adding them to the test | Consent, given by signing up and confirming, and withdrawn with the leave link in every email | Until they leave or the owner ends the test; 7 days if they never confirm | The owner |
 | Web submitters' IP address and browser signals | Bot protection and rate limiting | Legitimate interests | Not stored by Engage; held by Cloudflare only as long as Turnstile and the rate limiter need | Cloudflare |
 | Blocked senders: an email address or domain | Keeping repeat spam out of the inbox | Legitimate interests | Kept indefinitely: there is no way to remove an entry yet | The owner |
 | Audit log: the owner's email, the action, the target's id and time | Accountability for every change | Legitimate interests | Kept indefinitely; never holds item content, and a deleted item leaves only its id | The owner |
