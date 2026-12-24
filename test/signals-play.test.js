@@ -72,6 +72,7 @@ describe("refreshPlay", () => {
       alpha_rejected: null,
       production_published: null,
       checked_at: NOW.toISOString(),
+      read_error: null,
     });
     const reads = calls.filter(call => call.url.includes("androidpublisher"));
     expect(reads).toHaveLength(2);
@@ -96,7 +97,11 @@ describe("refreshPlay", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     stubGoogle(answers);
     await refreshPlay(playEnv(), new Date(NOW.getTime() + 60_000));
-    expect(await row()).toMatchObject({ alpha_published: "v1.33.10", checked_at: NOW.toISOString() });
+    expect(await row()).toMatchObject({
+      alpha_published: "v1.33.10",
+      checked_at: NOW.toISOString(),
+      read_error: errorName,
+    });
     expect(JSON.stringify(warn.mock.calls)).toContain(errorName);
   });
 

@@ -2,6 +2,7 @@ import { adminRouteTemplate, routeAdmin } from "./admin/router.js";
 import { refreshGuardian } from "./guardian/snapshot.js";
 import { reconcileReleases } from "./releases/reconcile.js";
 import { handleGithubWebhook } from "./github/webhook.js";
+import { removeOldEvents, routeEvents } from "./api/events.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity } from "./lib/access.js";
 import { handleAccountDelete } from "./intake/accounts.js";
@@ -57,6 +58,8 @@ import { removeUnconfirmed } from "./testers/store.js";
  *   CL_USAGE_CLIENT_SECRET?: string,
  *   ACCESS_RELEASES_AUD?: string,
  *   RELEASES_CLIENT_ID?: string,
+ *   ACCESS_EVENTS_AUD?: string,
+ *   EVENTS_CLIENT_ID?: string,
  *   CORAXIA_URL?: string,
  *   GUARDIAN_ADMIN_URL?: string,
  *   HEALTH_DASHBOARD_ID?: string,
@@ -74,9 +77,11 @@ import { removeUnconfirmed } from "./testers/store.js";
 
 /** @typedef {{ waitUntil: (promise: Promise<unknown>) => void }} Context */
 
+const SERVICE_PATHS = ["/v1/releases/approved", "/v1/events"];
+
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
-  "17 3 * * *": [runRetention, removeUnconfirmed, snapshotMetrics, snapshotRequests],
+  "17 3 * * *": [runRetention, removeUnconfirmed, removeOldEvents, snapshotMetrics, snapshotRequests],
   "7 * * * *": [refreshToday, refreshPlanUsage],
   "*/5 * * * *": [refreshHealth, refreshVersions, refreshPlay, tellTesters, refreshGuardian, reconcileReleases],
 };
@@ -134,7 +139,7 @@ async function routePublic(request, env, ctx) {
 function routeOf({ hostname, pathname }, env) {
   if (pathname === "/api/health") return "/api/health";
   if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
-    return pathname === "/v1/releases/approved" ? pathname : adminRouteTemplate(pathname);
+    return SERVICE_PATHS.includes(pathname) ? pathname : adminRouteTemplate(pathname);
   }
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) {
     if (pathname === "/v1/github/webhook" || pathname === "/v1/submissions") return pathname;
@@ -158,6 +163,7 @@ async function handle(request, env, ctx) {
   }
   if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
     if (pathname === "/v1/releases/approved") return routeApprovedRelease(request, env);
+    if (pathname === "/v1/events") return routeEvents(request, env);
     const identity = await adminIdentity(request, env);
     return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
   }
