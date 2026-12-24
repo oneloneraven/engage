@@ -2,7 +2,7 @@ import { errorCode } from "../email/outbound.js";
 import { log } from "../lib/log.js";
 import { namedSecret } from "../lib/secrets.js";
 import { recordAudit } from "../audit.js";
-import { confirmEmail, invitationEmail } from "./emails.js";
+import { confirmEmail, invitationEmail, newVersionEmail } from "./emails.js";
 import { markAdded, unmarkInvited } from "./store.js";
 import { testerToken } from "./tokens.js";
 
@@ -88,7 +88,21 @@ export async function inviteTesters(env, product, ids, actor) {
 }
 
 /**
- * Sends the owner a copy of each email testers get, with confirm and leave links that do nothing.
+ * Tells a tester that a new version is ready.
+ * @param {SendEnv} env
+ * @param {Product} product
+ * @param {{ id: string, googleEmail: string, contactEmail: string | null }} tester
+ * @param {{ version: string, changes: string[], app: string }} release `app` is its package name on Google Play
+ * @returns {Promise<void>}
+ */
+export async function sendNewVersionEmail(env, product, { id, googleEmail, contactEmail }, { version, changes, app }) {
+  const leaveUrl = linkTo(product, "leave", await testerToken(tokenSecret(env), "leave", id));
+  const updateUrl = `https://play.google.com/store/apps/details?id=${app}`;
+  await send(env, product, contactEmail ?? googleEmail, newVersionEmail({ version, changes, updateUrl, leaveUrl }));
+}
+
+/**
+ * Sends the owner a copy of each email testers get, with made-up changes, and confirm and leave links that do nothing.
  * @param {SendEnv} env
  * @param {Product} product
  * @param {string} to
@@ -98,4 +112,15 @@ export async function sendTestEmails(env, product, to) {
   const leaveUrl = linkTo(product, "leave", "test");
   await send(env, product, to, confirmEmail({ confirmUrl: linkTo(product, "confirm", "test"), leaveUrl }));
   await send(env, product, to, invitationEmail({ joinUrl: String(product.testersJoinUrl), leaveUrl }));
+  await send(
+    env,
+    product,
+    to,
+    newVersionEmail({
+      version: "v1.0.0",
+      changes: ["This is where the first change goes.", "This is where the second one goes."],
+      updateUrl: "https://play.google.com/store/apps/details?id=com.oneloneraven.deaftly",
+      leaveUrl,
+    }),
+  );
 }

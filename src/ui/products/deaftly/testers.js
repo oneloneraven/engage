@@ -161,7 +161,7 @@ export function testersPage(container, { product }) {
       "Send me the emails",
       reporting(async () => {
         await sendTestEmails(product.route);
-        return "Sent both. Their confirm and leave links don't do anything.";
+        return "Sent all three. Their confirm and leave links don't do anything.";
       }),
     );
     const remove = h("button", { type: "button", class: "cs-button cs-destructive" }, "Delete every tester");

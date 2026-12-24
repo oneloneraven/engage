@@ -74,6 +74,10 @@ loosen them.
   after 7 days.
 - **Signing up never says who is a tester.** The answer and the email are
   the same either way.
+- **Each tester gets their own email about a new version**, so nobody sees
+  anyone else's address, and at most one for each version. It goes once
+  Google Play has the version in the closed test, and only if they would
+  notice a change.
 - **Deleting an item deletes everything about it**: the thread,
   attachments and any testimonials. The audit log keeps only that a
   deletion happened and the item's id.

@@ -1989,7 +1989,7 @@ describe("product pages", () => {
     await browser.url("/deaftly/testers");
     await $("button=Send me the emails").click();
     await expect($('.status [role="status"]')).toHaveText(
-      "Sent both. Their confirm and leave links don't do anything.",
+      "Sent all three. Their confirm and leave links don't do anything.",
     );
     await send.respondOnce({ error: "tester-email-failed" }, { statusCode: 502, ...HERE });
     await $("button=Send me the emails").click();
