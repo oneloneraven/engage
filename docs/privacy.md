@@ -78,6 +78,9 @@ loosen them.
   anyone else's address, and at most one for each version. It goes once
   Google Play has the version in the closed test, and only if they would
   notice a change.
+- **The events feed names nobody.** `/v1/events` tells a watcher what has
+  changed: a type, product, version, time, short code and link. Events are
+  deleted after 30 days.
 - **Deleting an item deletes everything about it**: the thread,
   attachments and any testimonials. The audit log keeps only that a
   deletion happened and the item's id.

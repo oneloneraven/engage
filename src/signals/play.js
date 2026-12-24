@@ -53,9 +53,12 @@ export async function refreshPlay(env, now) {
           trackReleases(env, versions.play, "production"),
         ]);
         await env.DB.prepare(
-          `INSERT OR REPLACE INTO play_versions
+          `INSERT INTO play_versions
              (product, part, alpha_published, alpha_review, alpha_rejected, production_published, checked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (product, part) DO UPDATE SET alpha_published = excluded.alpha_published,
+             alpha_review = excluded.alpha_review, alpha_rejected = excluded.alpha_rejected,
+             production_published = excluded.production_published, checked_at = excluded.checked_at, read_error = NULL`,
         )
           .bind(
             row.slug,
@@ -69,10 +72,11 @@ export async function refreshPlay(env, now) {
           .run();
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
-        log(env, "warn", "play.read-failed", {
-          product: String(row.slug),
-          errorName: /^google-[a-z0-9-]+$/.test(message) ? message : "unreachable",
-        });
+        const errorName = /^google-[a-z0-9-]+$/.test(message) ? message : "unreachable";
+        log(env, "warn", "play.read-failed", { product: String(row.slug), errorName });
+        await env.DB.prepare("UPDATE play_versions SET read_error = ? WHERE product = ? AND part = ?")
+          .bind(errorName, row.slug, id)
+          .run();
       }
     }
   }

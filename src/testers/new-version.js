@@ -56,41 +56,41 @@ async function announce(env, { product, part, version }, now) {
   if (!notice || notice.finished_at) return;
   const liveAt = String(notice.live_at);
 
-  let failed = false;
+  /** @type {"sent" | "failed" | "none"} */
+  let outcome = "failed";
   try {
-    failed = !(await emailTesters(env, { product, part, version }, liveAt));
+    outcome = await emailTesters(env, { product, part, version }, liveAt);
   } catch (error) {
-    failed = true;
     const message = error instanceof Error ? error.message : "";
     log(env, "warn", "tester.new-version-failed", {
       product: product.slug,
       errorName: /^[a-z0-9-]+$/.test(message) ? message : "unreachable",
     });
   }
-  if (failed && now.getTime() - Date.parse(liveAt) < TRY_FOR_MS) return;
+  if (outcome === "failed" && now.getTime() - Date.parse(liveAt) < TRY_FOR_MS) return;
 
   const finished = await env.DB.prepare(
-    "UPDATE alpha_notices SET finished_at = ? WHERE product = ? AND part = ? AND version = ? AND finished_at IS NULL RETURNING version",
+    "UPDATE alpha_notices SET finished_at = ?, outcome = ? WHERE product = ? AND part = ? AND version = ? AND finished_at IS NULL RETURNING version",
   )
-    .bind(now.toISOString(), product.slug, part, version)
+    .bind(now.toISOString(), outcome, product.slug, part, version)
     .first();
-  if (finished && failed) await notifyTestersNotTold(env, product, version);
+  if (finished && outcome === "failed") await notifyTestersNotTold(env, product, version);
 }
 
 /**
  * @param {NewVersionEnv} env
  * @param {Notice} notice
  * @param {string} liveAt
- * @returns {Promise<boolean>} whether everyone who should have been emailed has been
+ * @returns {Promise<"sent" | "failed" | "none">} failed when anyone who should have been emailed hasn't been
  */
 async function emailTesters(env, { product, part, version }, liveAt) {
   const testers = await testersToTell(env, product.slug, version, liveAt);
-  if (!testers.length) return true;
+  if (!testers.length) return "none";
   const row = await env.DB.prepare("SELECT parts FROM products WHERE slug = ?").bind(product.slug).first();
   const source = partsOf(row?.parts).find(({ id }) => id === part)?.versions;
   if (!source?.play) throw new Error("no-release-source");
   const changes = await alphaChanges(env, source.repo, version);
-  if (!changes.length) return true;
+  if (!changes.length) return "none";
 
   let sent = 0;
   let failed = 0;
@@ -113,5 +113,6 @@ async function emailTesters(env, { product, part, version }, liveAt) {
       detail: { version, sent },
     });
   }
-  return failed === 0;
+  if (failed) return "failed";
+  return sent ? "sent" : "none";
 }
