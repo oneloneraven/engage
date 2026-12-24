@@ -8,10 +8,10 @@ const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/
 
 const PAGES = [
   { name: "Home", path: () => "/", ready: "#products-title" },
-  { name: "Product overview", path: () => "/climbing-logbook", ready: "#doing-title" },
-  { name: "Core Suite overview", path: () => "/core", ready: "#doing-title" },
+  { name: "Product overview", path: () => "/climbing-logbook", ready: "#part-web-app" },
+  { name: "Core Suite overview", path: () => "/core", ready: "#part-engage" },
   { name: "Core Suite releases", path: () => "/core/releases", ready: "#waiting-title" },
-  { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#doing-title" },
+  { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#part-website" },
   { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "ul.rows li:first-child" },
   {
     name: "Inbox filtered to nothing",

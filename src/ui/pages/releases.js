@@ -1,7 +1,7 @@
 import { decideRelease, getProduct, getRelease, listReleases } from "../api.js";
 import { emptyRow, fact, panel, pill, table } from "../components.js";
 import { emptyState, failure, guarded, h, link, loading, replace, setupState } from "../dom.js";
-import { destination, formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
+import { destination, environmentName, formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
 import { onRefresh, redraw, refreshNow } from "../live.js";
 
 const NOTE_MAX = 1000;
@@ -179,7 +179,7 @@ export function releasesPage(container, context, { product, base }) {
         { class: "cs-kv" },
         fact("Repository", release.repo),
         fact("Commit", release.sha.slice(0, 7)),
-        redeploy && fact("Redeploy", `This commit is already released to ${release.environment}.`),
+        redeploy && fact("Redeploy", `This commit is already released to ${environmentName(release.environment)}.`),
         reason && fact("Reason", reason),
         fact(
           "Checks",
