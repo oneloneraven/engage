@@ -93,13 +93,14 @@ const part = (
   betaAsset = null,
   promote = false,
   alpha = false,
+  play = null,
 ) => ({
   id,
   name,
   monitors,
   metrics,
   repos,
-  versions: { source: "github-releases", repo: repos[0], betaAsset, promote, alpha },
+  versions: { source: "github-releases", repo: repos[0], betaAsset, promote, alpha, play },
   requests,
   internal,
 });
@@ -138,6 +139,7 @@ test("every product has explicit parts and an icon", async () => {
           ".apk",
           true,
           true,
+          "com.oneloneraven.deaftly",
         ),
         part(
           "website",

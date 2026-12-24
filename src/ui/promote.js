@@ -1,7 +1,7 @@
 import { promotePart, promotePartToAlpha } from "./api.js";
 import { failure, guarded, h, link, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
-import { alphaChanges, productionChanges } from "./promotions.js";
+import { alphaChanges, alphaText, productionChanges, untestedText } from "./promotions.js";
 
 /**
  * @typedef {import("./api.js").PartSignal} PartSignal
@@ -10,8 +10,9 @@ import { alphaChanges, productionChanges } from "./promotions.js";
 
 /**
  * Somewhere a version can be released: what that changes, the request that starts it, and its release once one is
- * waiting for approval.
- * @typedef {{ kind: "alpha" | "production", name: string, tag: string, changes: import("./promotions.js").Changes, waiting: Release | undefined, start: typeof promotePart }} Target
+ * waiting for approval. A target that isn't open can't take the version now, and `state` says why. `untested` is why
+ * releasing there needs a second look: testers haven't had the version.
+ * @typedef {{ kind: "alpha" | "production", name: string, tag: string, open: boolean, state: string | null, untested: string | null, changes: import("./promotions.js").Changes, waiting: Release | undefined, start: typeof promotePart }} Target
  */
 
 /**
@@ -43,6 +44,9 @@ function targetsOf(slug, part, releases) {
       kind: "alpha",
       name: "Alpha",
       tag,
+      open: part.alpha.status !== "released" && part.alpha.status !== "in-review",
+      state: alphaText(part.alpha),
+      untested: null,
       changes: alphaChanges(part, tag),
       waiting: waitingFor(releases, "alphaTag", repo, tag),
       start: promotePartToAlpha,
@@ -54,6 +58,9 @@ function targetsOf(slug, part, releases) {
       kind: "production",
       name: "Production",
       tag,
+      open: true,
+      state: null,
+      untested: part.alpha ? untestedText(part.alpha) : null,
       changes: productionChanges(slug, part, tag),
       waiting: waitingFor(releases, "promoteTag", part.promoteRepo, tag),
       start: promotePart,
@@ -63,12 +70,13 @@ function targetsOf(slug, part, releases) {
 }
 
 /**
- * Asks where a version should go, saying what each choice changes. A modal dialog keeps focus inside it and closes on
- * Escape.
+ * Asks where a version should go, saying what each choice changes, and asks again before releasing to production one
+ * that testers haven't had. A modal dialog keeps focus inside it and closes on Escape.
  * @param {{ slug: string, part: PartSignal, targets: Target[], opener: HTMLElement }} options
  */
 function choosePromotion({ slug, part, targets, opener }) {
-  const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` }, `Promote ${targets[0].tag}`);
+  const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` });
+  const body = h("div", { class: "promote-body" });
   const status = h("div", { class: "status" });
   const cancel = h("button", { type: "button", class: "cs-button" }, "Cancel");
   const close = () => {
@@ -77,47 +85,96 @@ function choosePromotion({ slug, part, targets, opener }) {
     if (opener.isConnected) opener.focus();
   };
 
+  /** @param {Target} target @param {HTMLButtonElement} button @param {{ skipAlpha: boolean }} [options] */
+  const release = async ({ name, tag, start }, button, options) => {
+    replace(status);
+    let result;
+    try {
+      result = await start(slug, part.id, options);
+    } catch (error) {
+      replace(status, failure(/** @type {Error} */ (error).message));
+      return;
+    }
+    if (!result.started && !result.release) {
+      replace(status, h("p", { role: "status" }, `Release to ${name} already started for ${tag}. Waiting for GitHub.`));
+      button.remove();
+      cancel.textContent = "Close";
+      cancel.focus();
+      return;
+    }
+    close();
+    refreshNow();
+  };
+
   /** @param {Target} target */
-  const choice = ({ kind, name, tag, changes, start }) => {
-    const label = `Release to ${name}`;
-    const button = h("button", { type: "button", class: "cs-button" }, label);
-    guarded(button, async () => {
-      replace(status);
-      let result;
-      try {
-        result = await start(slug, part.id);
-      } catch (error) {
-        replace(status, failure(/** @type {Error} */ (error).message));
-        return;
-      }
-      if (!result.started && !result.release) {
-        replace(status, h("p", { role: "status" }, `${label} already started for ${tag}. Waiting for GitHub.`));
-        button.remove();
-        cancel.textContent = "Close";
-        cancel.focus();
-        return;
-      }
-      close();
-      refreshNow();
+  const confirmUntested = target => {
+    const { tag, untested } = target;
+    replace(status);
+    title.textContent = `Release ${tag} to Production without testing it in Alpha?`;
+    const tick = /** @type {HTMLInputElement} */ (h("input", { type: "checkbox" }));
+    const confirm = /** @type {HTMLButtonElement} */ (
+      h("button", { type: "button", class: "cs-button cs-destructive", disabled: true }, "Release to Production")
+    );
+    tick.addEventListener("change", () => {
+      confirm.disabled = !tick.checked;
     });
+    guarded(confirm, () => release(target, confirm, { skipAlpha: true }));
+    const back = h("button", { type: "button", class: "cs-button" }, "Back");
+    back.addEventListener("click", () => {
+      choose();
+      cancel.focus();
+    });
+    replace(
+      body,
+      h(
+        "div",
+        { class: "promote-warning" },
+        h("p", null, h("strong", null, untested)),
+        h("p", null, "Everyone gets it. Only do this for an urgent fix."),
+      ),
+      h("label", { class: "promote-tick" }, tick, ` Release ${tag} to Production without Alpha`),
+      h("div", { class: "buttons" }, confirm, back),
+    );
+    tick.focus();
+  };
+
+  /** @param {Target} target */
+  const choice = target => {
+    const { kind, name, changes, open, state, untested } = target;
+    const id = `promote-${kind}-${part.id}`;
+    const button = /** @type {HTMLButtonElement} */ (
+      h("button", { type: "button", class: "cs-button" }, `Release to ${name}`)
+    );
+    if (untested) button.addEventListener("click", () => confirmUntested(target));
+    else guarded(button, () => release(target, button));
     return h(
       "section",
-      { class: "promote-choice", "data-target": kind, "aria-labelledby": `promote-${kind}-${part.id}` },
-      h("h3", { id: `promote-${kind}-${part.id}` }, name),
-      h(
-        "dl",
-        null,
-        changes.map(([where, what]) => h("div", null, h("dt", null, where), h("dd", null, what))),
-      ),
-      button,
+      { class: "promote-choice", "data-target": kind, "aria-labelledby": id },
+      h("h3", { id }, name),
+      state && h("p", { class: "promote-state" }, state),
+      untested && h("p", { class: "promote-state amber" }, untested),
+      open && [
+        h(
+          "dl",
+          null,
+          changes.map(([where, what]) => h("div", null, h("dt", null, where), h("dd", null, what))),
+        ),
+        button,
+      ],
     );
+  };
+
+  const choose = () => {
+    replace(status);
+    title.textContent = `Promote ${targets[0].tag}`;
+    replace(body, ...targets.map(choice));
   };
 
   const dialog = h(
     "dialog",
     { class: "promote-dialog", "aria-labelledby": title.id },
     title,
-    targets.map(choice),
+    body,
     status,
     h(
       "div",
@@ -126,6 +183,7 @@ function choosePromotion({ slug, part, targets, opener }) {
       cancel,
     ),
   );
+  choose();
   cancel.addEventListener("click", close);
   dialog.addEventListener("cancel", event => {
     event.preventDefault();
@@ -139,7 +197,7 @@ function choosePromotion({ slug, part, targets, opener }) {
 /**
  * What can be done with a part's newest version: a button to promote it, or once a promotion is waiting, the link to
  * approve it in Coraxia. The note says what the button can't: where a waiting one is going, or which version would go
- * when there's no beta to show. Null when Engage can't promote the part.
+ * when there's no beta to show, or that Google is reviewing one. Null when there's nothing to say or do.
  * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
  */
 export function promoteControl({ slug, hub, part, releases }) {
@@ -163,6 +221,10 @@ export function promoteControl({ slug, hub, part, releases }) {
         h("span", { class: "visually-hidden" }, ` for ${part.name}`),
       ),
     };
+  }
+  if (!targets.some(target => target.open)) {
+    const review = part.alpha?.status === "in-review" && part.alpha.review;
+    return review ? { action: null, note: h("span", { class: "cell-text" }, `${review} in review for Alpha`) } : null;
   }
   const [{ tag }] = targets;
   const button = h(

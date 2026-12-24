@@ -88,6 +88,25 @@ for (const colorScheme of ["light", "dark"])
         await browser.keys("Escape");
       });
 
+      it("the warning before releasing a version testers haven't had has no WCAG 2.2 AA violations", async () => {
+        await browser.url("/");
+        const counts = await browser.execute(async () => (await fetch("/api/counts")).json());
+        const app = counts.byProduct.deaftly.signals.parts.find(part => part.id === "app");
+        Object.assign(app.alpha, { status: "none", testers: "v1.16.3" });
+        const mock = await browser.mock(api("/api/counts"));
+        await mock.respond(counts);
+        await browser.url("/");
+        await $('tr[data-part="app"]').$("button=Promote").click();
+        const dialog = $("dialog.promote-dialog");
+        await dialog.waitForDisplayed();
+        expect(await violations()).toEqual([]);
+        await dialog.$("button=Release to Production").click();
+        await dialog.$('input[type="checkbox"]').click();
+        expect(await violations()).toEqual([]);
+        await browser.keys("Escape");
+        await browser.mockRestoreAll();
+      });
+
       it("Home with every kind of row waiting has no WCAG 2.2 AA violations", async () => {
         const now = Date.now();
         const signals = {

@@ -1,5 +1,6 @@
 import { judgeStates } from "./health.js";
 import { arrayIn, partsOf } from "./parts.js";
+import { alphaStateOf } from "./play.js";
 import { readPlanUsage } from "./plan-usage.js";
 import { requestSourcesOf } from "./requests.js";
 
@@ -26,7 +27,7 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {{ version: string, production: string | null, since: string, releases: number | null, amber: boolean }} BetaSignal
  * @typedef {{ version: string, since: string }} ProductionSignal
  * @typedef {{ errorRate: number | null, p95Ms: number | null }} RequestSummary
- * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, alpha: { repo: string, version: string } | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
+ * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, alpha: ({ repo: string, version: string } & import("./play.js").AlphaState) | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts: PartSignal[] }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
@@ -259,7 +260,7 @@ export async function readSignals(env, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - 2 * WINDOW_DAYS * DAY_MS);
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
-  const [products, health, snapshots, versions, gated, requestRows, readings] = await Promise.all([
+  const [products, health, snapshots, versions, play, gated, requestRows, readings] = await Promise.all([
     env.DB.prepare("SELECT slug, engagement, parts, beta_amber_days FROM products ORDER BY slug").all(),
     env.DB.prepare("SELECT product, status, reason, link, monitors, checked_at FROM health_state").all(),
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
@@ -268,6 +269,7 @@ export async function readSignals(env, now) {
     env.DB.prepare(
       "SELECT product, part, environment, version, first_seen, ahead_since, releases_ahead FROM deployed_versions",
     ).all(),
+    env.DB.prepare("SELECT * FROM play_versions").all(),
     env.DB.prepare("SELECT repo FROM release_repos").all(),
     env.DB.prepare(
       "SELECT product, dataset, day, requests, server_errors, p95_ms FROM request_snapshots WHERE day >= ? AND day <= ? ORDER BY day",
@@ -330,7 +332,18 @@ export async function readSignals(env, now) {
         requests: part.requests ? requestsOf(part.requests) : null,
         internal: part.internal,
         promoteRepo: gatedVersions?.promote ? gatedVersions.repo : null,
-        alpha: gatedVersions?.alpha && newest ? { repo: gatedVersions.repo, version: String(newest.version) } : null,
+        alpha:
+          gatedVersions?.alpha && newest
+            ? {
+                repo: gatedVersions.repo,
+                version: String(newest.version),
+                ...alphaStateOf(
+                  play.results.find(p => p.product === slug && p.part === part.id),
+                  String(newest.version),
+                  now,
+                ),
+              }
+            : null,
         health: !part.monitors.length
           ? { status: "unmonitored", reason: null, link: null, checkedAt: productHealth.checkedAt }
           : fresh

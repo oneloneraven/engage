@@ -20,9 +20,10 @@ Engage reads Better Stack (monitor status and open incidents), Cloudflare Web
 Analytics (daily visits), Workers
 Analytics Engine (daily counts a product's own Worker records, such as
 Deaftly's downloads, and each Worker's daily requests, server errors and p95
-response time, and the signed-in users' share of them, never who they are), Climbing Logbook's usage endpoint and GitHub Release
-download counts. It sends them no
-personal data and stores only statuses, daily counts per product and today's
+response time, and the signed-in users' share of them, never who they are), Climbing Logbook's usage endpoint, GitHub Release
+download counts and Google Play (which app versions are on its test and
+production tracks, with a key that can only read). It sends them no
+personal data and stores only statuses, app versions, daily counts per product and today's
 count so far, which each hour's reading replaces. The daily counts are
 aggregates kept indefinitely, so none of these is a processor for Engage.
 

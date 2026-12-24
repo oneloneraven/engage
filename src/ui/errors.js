@@ -17,6 +17,7 @@ const SENTENCES = {
     "This release was recorded before approvals moved to Coraxia: re-run the job to approve it.",
   "coraxia-unavailable": "Couldn't confirm the approval with Coraxia just now",
   "nothing-to-promote": "There's nothing to promote: the beta is already what everyone has. Reload the page.",
+  "not-been-to-alpha": "Testers haven't had this version yet. Close this and start again to release it anyway.",
   "no-release-source": "Engage can't tell which beta this part has, so it can't release it.",
   "not-promotable": "This part has no Promote workflow, so Engage can't promote it.",
   "repo-not-gated": "Engage doesn't gate this repository's releases, so it can't start a release for it.",

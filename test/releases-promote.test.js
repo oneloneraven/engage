@@ -40,12 +40,27 @@ const adminEnv = (overrides = {}) =>
   });
 
 /** @param {Record<string, unknown>} [env] */
-async function post(path = PATH, env = adminEnv()) {
+async function post(path = PATH, env = adminEnv(), body = undefined) {
   const ctx = makeCtx();
-  const response = await worker.fetch(new Request(`${HOST}${path}`, { method: "POST" }), env, ctx);
+  const response = await worker.fetch(
+    new Request(`${HOST}${path}`, {
+      method: "POST",
+      ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    }),
+    env,
+    ctx,
+  );
   await ctx.settled();
   return response;
 }
+
+/** @param {string | null} version @param {string} [checkedAt] */
+const testersHave = (version, checkedAt = new Date().toISOString()) =>
+  baseEnv.DB.prepare(
+    "INSERT OR REPLACE INTO play_versions (product, part, alpha_published, checked_at) VALUES ('deaftly', 'app', ?, ?)",
+  )
+    .bind(version, checkedAt)
+    .run();
 
 /** @param {string} environment @param {string} version */
 const deployed = (environment, version) =>
@@ -82,8 +97,9 @@ const audits = async () =>
   (await baseEnv.DB.prepare("SELECT actor, action, target_type, target_id, detail FROM audit_events").all()).results;
 
 beforeEach(async () => {
-  for (const table of ["deployed_versions", "releases", "audit_events", "promote_requests"])
+  for (const table of ["deployed_versions", "releases", "audit_events", "promote_requests", "play_versions"])
     await baseEnv.DB.exec(`DELETE FROM ${table}`);
+  await testersHave("v1.2.3");
   clearInstallationTokens();
 });
 afterEach(() => vi.restoreAllMocks());
@@ -436,5 +452,33 @@ describe("POST /api/products/:slug/parts/:part/promote-alpha", () => {
     const none = await post(ALPHA);
     expect([none.status, await none.json()]).toEqual([409, { error: "no-release-source" }]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("releasing to production a version testers haven't had", () => {
+  const skipAlpha = () => post(PATH, adminEnv(), { skipAlpha: true });
+
+  test.each([
+    ["testers have an older version", () => testersHave("v1.2.2")],
+    ["testers have none", () => testersHave(null)],
+    ["Google Play was last read too long ago", () => testersHave("v1.2.3", "2026-01-01T00:00:00.000Z")],
+    ["Google Play was never read", () => baseEnv.DB.exec("DELETE FROM play_versions")],
+  ])("is refused unless asked for, when %s, and the audit says so", async (_, arrange) => {
+    await deployed("beta", "v1.2.3");
+    await arrange();
+    const calls = stubGithub();
+    const refused = await post();
+    expect([refused.status, await refused.json()]).toEqual([409, { error: "not-been-to-alpha" }]);
+    expect(calls).toEqual([]);
+    expect((await skipAlpha()).status).toBe(202);
+    expect(JSON.parse(String((await audits())[0].detail))).toEqual({ repo: REPO, tag: "v1.2.3", skippedAlpha: true });
+  });
+
+  test("a version testers have needs no asking, and a malformed request is 400", async () => {
+    await deployed("beta", "v1.2.3");
+    stubGithub();
+    expect((await post(PATH, adminEnv(), { skipAlpha: "yes" })).status).toBe(400);
+    expect((await post()).status).toBe(202);
+    expect(JSON.parse(String((await audits())[0].detail))).toEqual({ repo: REPO, tag: "v1.2.3" });
   });
 });

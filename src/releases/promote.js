@@ -1,6 +1,7 @@
 import { recordAudit } from "../audit.js";
 import { githubCall, promoteToken } from "../github/app.js";
 import { partsOf } from "../signals/parts.js";
+import { alphaStateOf } from "../signals/play.js";
 import { gatedRepo } from "./registry.js";
 import { getRelease } from "./store.js";
 
@@ -58,20 +59,30 @@ export const promotedTags = run => ({ promoteTag: tagOf("production", run), alph
  * @typedef {Parameters<typeof promoteToken>[0] & { DB: import("../lib/db.js").Database, ADMIN_HOST?: string, CORAXIA_URL?: string }} PromoteStartEnv
  */
 
+/** @param {PromoteStartEnv} env @param {string} slug @param {string} partId @param {string} tag */
+async function testersHave(env, slug, partId, tag) {
+  const row = await env.DB.prepare("SELECT * FROM play_versions WHERE product = ? AND part = ?")
+    .bind(slug, partId)
+    .first();
+  return alphaStateOf(row, tag, new Date()).status === "released";
+}
+
 /**
  * Starts the workflow that promotes a part to a target, from the stored versions alone: nothing the browser sends
  * decides the tag. To everyone goes the beta; to the Alpha goes the newest approved release, whether or not everyone has
  * it. A Promote already waiting for that tag, or approved to everyone in the last half hour while versions catch up, is
  * returned instead of starting another, and one started in the last ten minutes is claimed so a second request can't
- * dispatch again before GitHub's request for the run arrives.
+ * dispatch again before GitHub's request for the run arrives. A version testers haven't had goes to everyone only when
+ * that was asked for.
  * @param {PromoteStartEnv} env
  * @param {string} actor
  * @param {string} slug
  * @param {string} partId
  * @param {PromoteTarget} target
+ * @param {boolean} [skipAlpha] releases to everyone a version that testers haven't had
  * @returns {Promise<{ release: import("./store.js").Release | null, tag: string, started: boolean }>}
  */
-export async function startPromote(env, actor, slug, partId, target) {
+export async function startPromote(env, actor, slug, partId, target, skipAlpha = false) {
   const { workflow, column, claim, approvedMs, action } = TARGETS[target];
   const product = await env.DB.prepare("SELECT parts FROM products WHERE slug = ?").bind(slug).first();
   const part = product && partsOf(product.parts).find(candidate => candidate.id === partId);
@@ -91,6 +102,8 @@ export async function startPromote(env, actor, slug, partId, target) {
     throw new Error("nothing-to-promote");
   const tag = beta ?? production;
   if (typeof tag !== "string") throw new Error("no-release-source");
+  const untested = target === "production" && part.versions.alpha && !(await testersHave(env, slug, partId, tag));
+  if (untested && !skipAlpha) throw new Error("not-been-to-alpha");
 
   const gated = await gatedRepo(env, repo);
   if (!gated) throw new Error("repo-not-gated");
@@ -128,7 +141,7 @@ export async function startPromote(env, actor, slug, partId, target) {
     action,
     targetType: "product",
     targetId: slug,
-    detail: { repo: gated.repo, tag },
+    detail: { repo: gated.repo, tag, ...(untested && { skippedAlpha: true }) },
   });
   return { release: null, tag, started: true };
 }
