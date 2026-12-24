@@ -2735,6 +2735,14 @@ describe("promoting a beta", () => {
   const PROMOTE = "/api/products/deaftly/parts/app/promote";
   const betaCell = () => cellOf(partRow("deaftly", "app"), "Beta");
   const dialog = () => $("dialog.promote-dialog");
+  const changes = target =>
+    dialog()
+      .$(`[data-target="${target}"]`)
+      .execute(section =>
+        [...section.querySelectorAll("dl > div")].map(
+          row => `${row.querySelector("dt").textContent}: ${row.querySelector("dd").textContent}`,
+        ),
+      );
 
   const deaftlyCounts = (release = null) => ({
     new: 0,
@@ -2805,18 +2813,19 @@ describe("promoting a beta", () => {
     await expect(partRow("deaftly", "website").$("button")).not.toBeExisting();
   });
 
-  it("asks first, names the tag and the Google Play caveat, and cancels without sending anything", async () => {
+  it("asks first, says what production changes where, and cancels without sending anything", async () => {
     const mock = await browser.mock(api(PROMOTE), { method: "post" });
     await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
     await browser.url("/");
     await betaCell().$("button=Promote").click();
     await dialog().waitForDisplayed();
-    await expect(dialog().$("h2")).toHaveText("Promote v1.17.0?");
-    await expect(dialog()).toHaveText(
-      expect.stringContaining(
-        "Google Play production is updated only if it's switched on for this product; otherwise this updates GitHub and the website.",
-      ),
-    );
+    await expect(dialog().$("h2")).toHaveText("Promote v1.17.0");
+    expect(await changes("production")).toEqual([
+      "GitHub: v1.17.0 changes from a pre-release to the latest release.",
+      "Website: deaftly.com rebuilds to offer v1.17.0 as the download.",
+      "Google Play: Production track, only if PLAY_PRODUCTION_ENABLED is on in Deaftly's GitHub settings.",
+    ]);
+    await expect(dialog()).toHaveText(expect.stringContaining("Nothing goes out until you approve it in Coraxia."));
     await expect(dialog()).toHaveAttribute("aria-labelledby", "promote-title-app");
     await dialog().$("button=Cancel").click();
     await expect(dialog()).not.toBeExisting();
@@ -2832,7 +2841,7 @@ describe("promoting a beta", () => {
     await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Promote").click();
+    await dialog().$("button=Release to Production").click();
     await browser.waitUntil(async () => mock.calls.length === 1);
     await expect(dialog()).not.toBeExisting();
     expect(mock.calls[0].postData ?? "").toBe("");
@@ -2843,9 +2852,11 @@ describe("promoting a beta", () => {
     await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Promote").click();
-    await expect(dialog().$('[role="status"]')).toHaveText("Promote already started for v1.17.0. Waiting for GitHub.");
-    await expect(dialog().$("button=Promote")).not.toBeExisting();
+    await dialog().$("button=Release to Production").click();
+    await expect(dialog().$('[role="status"]')).toHaveText(
+      "Release to Production already started for v1.17.0. Waiting for GitHub.",
+    );
+    await expect(dialog().$("button=Release to Production")).not.toBeExisting();
     await dialog().$("button=Close").click();
     await expect(dialog()).not.toBeExisting();
   });
@@ -2853,7 +2864,7 @@ describe("promoting a beta", () => {
   it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
     await browser.url("/");
     await betaCell().$("button=Promote").click();
-    await dialog().$("button=Promote").click();
+    await dialog().$("button=Release to Production").click();
     await expect(dialog().$('[role="alert"]')).toHaveText(
       "Couldn't start the Promote: the Promote App isn't connected on this server yet.",
     );
@@ -2870,7 +2881,8 @@ describe("promoting a beta", () => {
       "href",
       "https://coraxia.example/approve?release=p1",
     );
-    await expect(betaCell().$("a*=View release")).toHaveAttribute("href", "/deaftly/releases/p1");
+    await expect(betaCell().$("a*=Going to Production")).toHaveAttribute("href", "/deaftly/releases/p1");
+    await expect($(".home-table.needs")).toHaveText(expect.stringContaining("v1.17.0 is waiting to go to Production"));
   });
 
   it("keeps the button when the waiting Promote is for a different tag", async () => {
@@ -2904,42 +2916,46 @@ describe("promoting a beta", () => {
       return counts;
     };
 
-    it("asks first, then sends the request, once", async () => {
+    it("offers Alpha and Production from one button, and says what Alpha changes where", async () => {
       const mock = await browser.mock(api(ALPHA), { method: "post" });
       await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
       await browser.url("/");
-      await betaCell().$("button=Promote to Alpha").click();
-      await expect(dialog().$("h2")).toHaveText("Promote v1.17.0 to Alpha?");
-      await expect(dialog()).toHaveText(
-        expect.stringContaining(
-          "This sends it to the closed test on Google Play. Testers get it once you've approved it and Google has reviewed it.",
-        ),
-      );
+      await expect(betaCell().$$("button")).toBeElementsArrayOfSize(1);
+      await betaCell().$("button=Promote").click();
+      await expect(dialog().$("button=Release to Production")).toBeExisting();
+      expect(await changes("alpha")).toEqual([
+        "Google Play: Closed test (Alpha) track. Testers get it once Google has reviewed it.",
+        "GitHub: No change. v1.17.0 stays a pre-release.",
+        "Website: No change.",
+      ]);
       expect(mock.calls).toHaveLength(0);
-      await dialog().$("button=Promote to Alpha").click();
+      await dialog().$("button=Release to Alpha").click();
       await browser.waitUntil(async () => mock.calls.length === 1);
       await expect(dialog()).not.toBeExisting();
     });
 
-    it("offers the newest release when no beta is ahead of production, on Home and in the overview", async () => {
+    it("offers only Alpha, and names the version, when no beta is ahead of production", async () => {
       await mockHome({ counts: alphaCounts(false), releases: { releases: [] } });
+      await browser.url("/deaftly");
+      await expect($('.part-betas li[data-part="app"]').$("button=Promote")).toBeExisting();
       await browser.url("/");
       await partRow("deaftly", "app").waitForExist();
       await expect(betaCell()).toHaveText(expect.stringContaining("No beta"));
-      await expect(betaCell().$("button=Promote")).not.toBeExisting();
-      await expect(betaCell().$("button=Promote to Alpha")).toBeExisting();
-      await browser.url("/deaftly");
-      await expect($('.part-betas li[data-part="app"]').$("button=Promote to Alpha")).toBeExisting();
+      await expect(betaCell().$(".cell-secondary")).toHaveText("v1.16.4 can go to Alpha");
+      await betaCell().$("button=Promote").click();
+      await expect(dialog().$("h2")).toHaveText("Promote v1.16.4");
+      await expect(dialog().$("button=Release to Production")).not.toBeExisting();
+      expect(await changes("alpha")).toContain("GitHub: No change. v1.16.4 stays the latest release.");
     });
 
-    it("replaces only its own button while an Alpha waits, and names it as one", async () => {
+    it("says an Alpha is where it's going while one waits", async () => {
       const alpha = { ...promoteRelease(null), ref: "v1.17.0", alphaTag: "v1.17.0" };
       await mockHome({ counts: alphaCounts(), releases: { releases: [alpha] } });
       await browser.url("/");
       await partRow("deaftly", "app").waitForExist();
-      await expect(betaCell().$("button=Promote")).toBeExisting();
-      await expect(betaCell().$("button=Promote to Alpha")).not.toBeExisting();
-      const approve = betaCell().$("a*=Approve Alpha in Coraxia");
+      await expect(betaCell().$("button=Promote")).not.toBeExisting();
+      await expect(betaCell().$("a*=Going to Alpha")).toHaveAttribute("href", "/deaftly/releases/p1");
+      const approve = betaCell().$("a*=Approve in Coraxia");
       await expect(approve).toHaveAttribute("href", "https://coraxia.example/approve?release=p1");
       const cut = await approve.execute(node => {
         const line = node.closest(".cell-primary");

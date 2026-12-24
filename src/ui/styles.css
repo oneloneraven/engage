@@ -1135,6 +1135,62 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
+.promote-choice {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.promote-choice h3 {
+  margin: 0;
+  font-size: var(--text-heading);
+}
+
+.promote-choice dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.promote-choice dl > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@media (width < 480px) {
+  .promote-choice dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+.promote-choice dt {
+  color: var(--muted);
+}
+
+.promote-choice dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.promote-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.promote-foot p {
+  margin: 0;
+}
+
+.promote-note {
+  margin-left: 0.5rem;
+}
+
 .product-icon {
   flex: none;
 }
