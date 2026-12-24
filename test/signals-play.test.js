@@ -1,6 +1,7 @@
 import { env as baseEnv } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { clearPlayTokens } from "../src/google/play.js";
+import worker from "../src/worker.js";
 import { alphaStateOf, refreshPlay } from "../src/signals/play.js";
 import { makeEnv } from "./helpers.js";
 
@@ -59,6 +60,20 @@ beforeEach(async () => {
   clearPlayTokens();
 });
 afterEach(() => vi.restoreAllMocks());
+
+test("Google Play is read every 15 minutes, not with the five-minute checks", async () => {
+  const calls = stubGoogle();
+  /** @param {string} cron */
+  const run = async cron => {
+    /** @type {Promise<unknown>[]} */
+    const jobs = [];
+    await worker.scheduled({ scheduledTime: NOW.getTime(), cron }, playEnv(), { waitUntil: job => jobs.push(job) });
+    await Promise.allSettled(jobs);
+    return calls.filter(call => call.url.includes("androidpublisher")).length;
+  };
+  expect(await run("*/5 * * * *")).toBe(0);
+  expect(await run("*/15 * * * *")).toBe(2);
+});
 
 describe("refreshPlay", () => {
   test("stores the newest version in each state, only ever reading, and copes with an empty track", async () => {

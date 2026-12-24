@@ -83,7 +83,8 @@ const SERVICE_PATHS = ["/v1/releases/approved", "/v1/events"];
 const CRON_JOBS = {
   "17 3 * * *": [runRetention, removeUnconfirmed, removeOldEvents, snapshotMetrics, snapshotRequests],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, refreshPlay, tellTesters, refreshGuardian, reconcileReleases],
+  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases],
+  "*/15 * * * *": [refreshPlay],
 };
 
 /** @type {Record<string, (request: Request, env: Env, ctx: Context) => Promise<Response>>} */
