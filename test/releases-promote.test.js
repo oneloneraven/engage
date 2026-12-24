@@ -1,7 +1,7 @@
 import { env as baseEnv } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { clearInstallationTokens, promoteToken } from "../src/github/app.js";
-import { promoteTagOf } from "../src/releases/promote.js";
+import { promotedTags } from "../src/releases/promote.js";
 import { createRelease } from "../src/releases/store.js";
 import worker from "../src/worker.js";
 import { makeCtx, makeEnv, withoutReleaseSource } from "./helpers.js";
@@ -71,7 +71,7 @@ function stubGithub({ installation = 200, dispatch = 204 } = {}) {
       return installation === 200 ? Response.json({ id: 77 }) : new Response("{}", { status: installation });
     if (url.endsWith("/app/installations/77/access_tokens"))
       return Response.json({ token: "ghs_promote", expires_at: new Date(Date.now() + 3600_000).toISOString() });
-    if (url.endsWith(`/repos/${REPO}/actions/workflows/promote.yml/dispatches`))
+    if (/\/actions\/workflows\/promote(-alpha)?\.yml\/dispatches$/.test(url))
       return new Response(dispatch === 204 ? null : "{}", { status: dispatch });
     return new Response("unexpected", { status: 599 });
   });
@@ -95,7 +95,9 @@ const RUN = {
   head_branch: "v1.2.3",
 };
 
-describe("promoteTagOf", () => {
+const promoteTagOf = (/** @type {Parameters<typeof promotedTags>[0]} */ run) => promotedTags(run).promoteTag;
+
+describe("promotedTags", () => {
   test("a manual run of Promote on its own tag promotes that tag", () => {
     expect(promoteTagOf(RUN)).toBe("v1.2.3");
     expect(promoteTagOf({ ...RUN, path: ".github/workflows/promote.yml@refs/tags/v1.2.3" })).toBe("v1.2.3");
@@ -114,6 +116,15 @@ describe("promoteTagOf", () => {
     ["a missing branch", { head_branch: null }],
   ])("%s promotes nothing", (_, change) => {
     expect(promoteTagOf({ ...RUN, ...change })).toBeNull();
+  });
+
+  test("a run of Promote to Alpha is only ever an Alpha, and Promote never is", () => {
+    const alpha = { ...RUN, path: ".github/workflows/promote-alpha.yml", display_title: "Promote v1.2.3 to Alpha" };
+    expect(promotedTags(alpha)).toEqual({ promoteTag: null, alphaTag: "v1.2.3" });
+    expect(promotedTags(RUN)).toEqual({ promoteTag: "v1.2.3", alphaTag: null });
+    expect(promotedTags({ ...alpha, display_title: RUN.display_title })).toEqual({ promoteTag: null, alphaTag: null });
+    expect(promotedTags({ ...alpha, path: RUN.path })).toEqual({ promoteTag: null, alphaTag: null });
+    expect(promotedTags({ ...alpha, head_branch: "main" })).toEqual({ promoteTag: null, alphaTag: null });
   });
 });
 
@@ -348,5 +359,82 @@ describe("POST /api/products/:slug/parts/:part/promote", () => {
   test("only POST is allowed", async () => {
     const response = await worker.fetch(new Request(`${HOST}${PATH}`), adminEnv(), makeCtx());
     expect(response.status).toBe(405);
+  });
+});
+
+describe("POST /api/products/:slug/parts/:part/promote-alpha", () => {
+  const ALPHA = `${PATH}-alpha`;
+  const release = (/** @type {Record<string, unknown>} */ tags) =>
+    createRelease(baseEnv, {
+      repo: REPO,
+      product: "deaftly",
+      environment: "release",
+      sha: "abc",
+      ref: "v1.2.3",
+      runId: 9,
+      runAttempt: 1,
+      callbackUrl: "https://api.github.com/x",
+      installationId: 7,
+      ...tags,
+    });
+  const dispatches = (/** @type {ReturnType<typeof stubGithub>} */ calls) =>
+    calls.filter(call => call.url.endsWith("/dispatches"));
+
+  test("sends the beta to the Alpha workflow on its own tag, and audits it", async () => {
+    await deployed("production", "v1.2.2");
+    await deployed("beta", "v1.2.3");
+    const calls = stubGithub();
+    const response = await post(ALPHA);
+    expect([response.status, await response.json()]).toEqual([202, { tag: "v1.2.3", started: true, release: null }]);
+    expect(dispatches(calls)).toMatchObject([
+      {
+        url: `https://api.github.com/repos/${REPO}/actions/workflows/promote-alpha.yml/dispatches`,
+        body: { ref: "v1.2.3", inputs: { tag: "v1.2.3" } },
+      },
+    ]);
+    expect(await audits()).toMatchObject([{ action: "release.alpha-requested", target_id: "deaftly" }]);
+  });
+
+  test("with no beta ahead, it sends what everyone has", async () => {
+    await deployed("production", "v1.2.2");
+    const calls = stubGithub();
+    expect(await (await post(ALPHA)).json()).toMatchObject({ tag: "v1.2.2", started: true });
+    expect(dispatches(calls)[0].body.ref).toBe("v1.2.2");
+  });
+
+  test("promoting a tag to everyone and to the Alpha don't stop each other", async () => {
+    await deployed("beta", "v1.2.3");
+    await release({ promoteTag: "v1.2.3" });
+    const calls = stubGithub();
+    expect((await post(ALPHA)).status).toBe(202);
+    expect((await post(ALPHA)).status).toBe(200);
+    await baseEnv.DB.exec("DELETE FROM releases");
+    await release({ alphaTag: "v1.2.3" });
+    expect((await post()).status).toBe(202);
+    expect(dispatches(calls)).toHaveLength(2);
+  });
+
+  test("an Alpha already waiting is returned, and an approved one can be tried again", async () => {
+    await deployed("beta", "v1.2.3");
+    const { id } = await release({ alphaTag: "v1.2.3" });
+    const calls = stubGithub();
+    expect(await (await post(ALPHA)).json()).toMatchObject({
+      started: false,
+      release: { id, alphaTag: "v1.2.3", promoteTag: null },
+    });
+    expect(calls).toEqual([]);
+    await baseEnv.DB.prepare("UPDATE releases SET state = 'approved', decided_at = ?")
+      .bind(new Date().toISOString())
+      .run();
+    expect((await post(ALPHA)).status).toBe(202);
+  });
+
+  test("a part with no Alpha, or no release yet, is 409 and nothing is dispatched", async () => {
+    const calls = stubGithub();
+    const website = await post("/api/products/deaftly/parts/website/promote-alpha");
+    expect([website.status, await website.json()]).toEqual([409, { error: "not-promotable" }]);
+    const none = await post(ALPHA);
+    expect([none.status, await none.json()]).toEqual([409, { error: "no-release-source" }]);
+    expect(calls).toEqual([]);
   });
 });

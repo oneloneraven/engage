@@ -2891,6 +2891,65 @@ describe("promoting a beta", () => {
     await expect(betaCell().$("button")).not.toBeExisting();
   });
 
+  describe("to the Alpha", () => {
+    const ALPHA = `${PROMOTE}-alpha`;
+    const alphaCounts = (beta = true) => {
+      const counts = deaftlyCounts(true);
+      const [app] = counts.byProduct.deaftly.signals.parts;
+      app.alpha = { repo: "oneloneraven/deaftly", version: beta ? "v1.17.0" : "v1.16.4" };
+      if (!beta) {
+        app.beta = null;
+        app.production = { version: "v1.16.4", since: new Date(Date.now() - 86_400_000).toISOString() };
+      }
+      return counts;
+    };
+
+    it("asks first, then sends the request, once", async () => {
+      const mock = await browser.mock(api(ALPHA), { method: "post" });
+      await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+      await browser.url("/");
+      await betaCell().$("button=Promote to Alpha").click();
+      await expect(dialog().$("h2")).toHaveText("Promote v1.17.0 to Alpha?");
+      await expect(dialog()).toHaveText(
+        expect.stringContaining(
+          "This sends it to the closed test on Google Play. Testers get it once you've approved it and Google has reviewed it.",
+        ),
+      );
+      expect(mock.calls).toHaveLength(0);
+      await dialog().$("button=Promote to Alpha").click();
+      await browser.waitUntil(async () => mock.calls.length === 1);
+      await expect(dialog()).not.toBeExisting();
+    });
+
+    it("offers the newest release when no beta is ahead of production, on Home and in the overview", async () => {
+      await mockHome({ counts: alphaCounts(false), releases: { releases: [] } });
+      await browser.url("/");
+      await partRow("deaftly", "app").waitForExist();
+      await expect(betaCell()).toHaveText(expect.stringContaining("No beta"));
+      await expect(betaCell().$("button=Promote")).not.toBeExisting();
+      await expect(betaCell().$("button=Promote to Alpha")).toBeExisting();
+      await browser.url("/deaftly");
+      await expect($('.part-betas li[data-part="app"]').$("button=Promote to Alpha")).toBeExisting();
+    });
+
+    it("replaces only its own button while an Alpha waits, and names it as one", async () => {
+      const alpha = { ...promoteRelease(null), ref: "v1.17.0", alphaTag: "v1.17.0" };
+      await mockHome({ counts: alphaCounts(), releases: { releases: [alpha] } });
+      await browser.url("/");
+      await partRow("deaftly", "app").waitForExist();
+      await expect(betaCell().$("button=Promote")).toBeExisting();
+      await expect(betaCell().$("button=Promote to Alpha")).not.toBeExisting();
+      const approve = betaCell().$("a*=Approve Alpha in Coraxia");
+      await expect(approve).toHaveAttribute("href", "https://coraxia.example/approve?release=p1");
+      const cut = await approve.execute(node => {
+        const line = node.closest(".cell-primary");
+        return line.scrollWidth > line.clientWidth;
+      });
+      expect(cut).toBe(false);
+      await expect($(".home-table.needs")).toHaveText(expect.stringContaining("v1.17.0 is waiting to go to Alpha"));
+    });
+  });
+
   it("shows the same badge and button in the product's overview", async () => {
     await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
     await browser.url("/deaftly");

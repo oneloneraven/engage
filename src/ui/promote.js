@@ -1,4 +1,4 @@
-import { promotePart } from "./api.js";
+import { promotePart, promotePartToAlpha } from "./api.js";
 import { failure, guarded, h, link, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
 
@@ -7,38 +7,38 @@ import { refreshNow } from "./live.js";
  * @typedef {import("./api.js").Release} Release
  */
 
-const WARNING =
-  "Google Play production is updated only if it's switched on for this product; otherwise this updates GitHub and the website.";
+/**
+ * @typedef {{ kind: string, label: string, title: string, warning: string, tag: string, waiting: Release | undefined, start: typeof promotePart }} Promotion
+ */
 
 /**
- * The pending Promote release for a part's beta, if one is waiting.
- * @param {PartSignal} part
+ * The pending release of a repository that promotes this tag, if one is waiting.
  * @param {Release[]} releases
+ * @param {"promoteTag" | "alphaTag"} field
+ * @param {string} repo
+ * @param {string} tag
  */
-export const waitingPromote = (part, releases) =>
-  part.beta && part.promoteRepo
-    ? releases.find(
-        release =>
-          release.state === "pending" &&
-          release.promoteTag === part.beta?.version &&
-          release.repo.toLowerCase() === part.promoteRepo?.toLowerCase(),
-      )
-    : undefined;
+const waitingFor = (releases, field, repo, tag) =>
+  releases.find(
+    release =>
+      release.state === "pending" && release[field] === tag && release.repo.toLowerCase() === repo.toLowerCase(),
+  );
 
 /**
- * Asks before promoting a beta. A modal dialog keeps focus inside it and closes on Escape.
- * @param {{ slug: string, part: PartSignal, tag: string, opener: HTMLElement }} options
+ * Asks before promoting. A modal dialog keeps focus inside it and closes on Escape.
+ * @param {{ slug: string, part: PartSignal, promotion: Promotion, opener: HTMLElement }} options
  */
-function confirmPromote({ slug, part, tag, opener }) {
-  const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` }, `Promote ${tag}?`);
+function confirmPromote({ slug, part, promotion, opener }) {
+  const { kind, label, tag, start } = promotion;
+  const title = h("h2", { class: "cs-heading", id: `${kind}-title-${part.id}` }, promotion.title);
   const status = h("div", { class: "status" });
   const cancel = h("button", { type: "button", class: "cs-button" }, "Cancel");
-  const confirm = h("button", { type: "button", class: "cs-button cs-primary" }, "Promote");
+  const confirm = h("button", { type: "button", class: "cs-button cs-primary" }, label);
   const dialog = h(
     "dialog",
     { class: "promote-dialog", "aria-labelledby": title.id },
     title,
-    h("p", null, WARNING),
+    h("p", null, promotion.warning),
     status,
     h("div", { class: "buttons" }, confirm, cancel),
   );
@@ -56,13 +56,13 @@ function confirmPromote({ slug, part, tag, opener }) {
     replace(status);
     let result;
     try {
-      result = await promotePart(slug, part.id);
+      result = await start(slug, part.id);
     } catch (error) {
       replace(status, failure(/** @type {Error} */ (error).message));
       return;
     }
     if (!result.started && !result.release) {
-      replace(status, h("p", { role: "status" }, `Promote already started for ${tag}. Waiting for GitHub.`));
+      replace(status, h("p", { role: "status" }, `${label} already started for ${tag}. Waiting for GitHub.`));
       confirm.remove();
       cancel.textContent = "Close";
       return;
@@ -76,38 +76,82 @@ function confirmPromote({ slug, part, tag, opener }) {
 }
 
 /**
- * What a part's beta offers: the button to promote it, or once that Promote is waiting, the link to approve
- * it in Coraxia. Nothing when there's no beta, or the part can't be promoted from Engage.
- * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
+ * The button to promote, or once that promotion is waiting, the link to approve it in Coraxia.
+ * @param {{ slug: string, hub: string, part: PartSignal, promotion: Promotion }} options
  */
-export function promoteControl({ slug, hub, part, releases }) {
-  const beta = part.beta;
-  if (!beta) return null;
-  const waiting = waitingPromote(part, releases);
+function control({ slug, hub, part, promotion }) {
+  const { kind, label, tag, waiting } = promotion;
+  const about = kind === "alpha" ? ` ${tag} to Alpha for ${part.name}` : ` ${tag} for ${part.name}`;
+  const spoken = () => h("span", { class: "visually-hidden" }, about);
   if (waiting)
     return h(
       "span",
-      { class: "promote", "data-promote": part.id },
+      { class: "promote", [`data-${kind}`]: part.id },
       waiting.approveUrl &&
         h(
           "a",
           { class: "cs-button cs-small cs-attention", href: waiting.approveUrl },
-          "Approve in Coraxia",
-          h("span", { class: "visually-hidden" }, ` ${beta.version} for ${part.name}`),
+          kind === "alpha" ? "Approve Alpha in Coraxia" : "Approve in Coraxia",
+          spoken(),
         ),
-      link(
-        `${hub}/releases/${encodeURIComponent(waiting.id)}`,
-        "View release",
-        h("span", { class: "visually-hidden" }, ` ${beta.version} for ${part.name}`),
-      ),
+      link(`${hub}/releases/${encodeURIComponent(waiting.id)}`, "View release", spoken()),
     );
-  if (!part.promoteRepo) return null;
   const button = h(
     "button",
-    { type: "button", class: "cs-button cs-small", "data-promote": part.id },
-    "Promote",
-    h("span", { class: "visually-hidden" }, ` ${beta.version} for ${part.name}`),
+    { type: "button", class: "cs-button cs-small", [`data-${kind}`]: part.id },
+    label,
+    h("span", { class: "visually-hidden" }, ` ${tag} for ${part.name}`),
   );
-  button.addEventListener("click", () => confirmPromote({ slug, part, tag: beta.version, opener: button }));
+  button.addEventListener("click", () => confirmPromote({ slug, part, promotion, opener: button }));
   return h("span", { class: "promote" }, button);
+}
+
+/**
+ * What a part's beta offers: promoting it to everyone. Nothing when there's no beta, or the part can't be promoted from
+ * Engage.
+ * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
+ */
+export function promoteControl({ slug, hub, part, releases }) {
+  if (!part.beta || !part.promoteRepo) return null;
+  const tag = part.beta.version;
+  return control({
+    slug,
+    hub,
+    part,
+    promotion: {
+      kind: "promote",
+      label: "Promote",
+      title: `Promote ${tag}?`,
+      warning:
+        "Google Play production is updated only if it's switched on for this product; otherwise this updates GitHub and the website.",
+      tag,
+      waiting: waitingFor(releases, "promoteTag", part.promoteRepo, tag),
+      start: promotePart,
+    },
+  });
+}
+
+/**
+ * Sending a part's newest approved release to its closed test, for a part that has one. It doesn't need a beta: testers
+ * can be behind what everyone has.
+ * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
+ */
+export function alphaControl({ slug, hub, part, releases }) {
+  if (!part.alpha) return null;
+  const { repo, version: tag } = part.alpha;
+  return control({
+    slug,
+    hub,
+    part,
+    promotion: {
+      kind: "alpha",
+      label: "Promote to Alpha",
+      title: `Promote ${tag} to Alpha?`,
+      warning:
+        "This sends it to the closed test on Google Play. Testers get it once you've approved it and Google has reviewed it.",
+      tag,
+      waiting: waitingFor(releases, "alphaTag", repo, tag),
+      start: promotePartToAlpha,
+    },
+  });
 }

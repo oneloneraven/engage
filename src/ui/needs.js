@@ -1,7 +1,7 @@
 import { getCounts, listReleases } from "./api.js";
 import { BLANK, action, emptyRow, table } from "./components.js";
 import { h, link } from "./dom.js";
-import { agoText, checksFailing, waitedFor } from "./format.js";
+import { agoText, checksFailing, destination, waitedFor } from "./format.js";
 
 export const UNHEALTHY = ["failing", "degraded"];
 
@@ -155,7 +155,7 @@ export function needRows(products, unowned) {
   for (const { slug, product, release } of waiting) {
     const hub = `/${encodeURIComponent(product.route ?? slug)}`;
     const href = `${hub}/releases/${encodeURIComponent(release.id)}`;
-    const what = link(href, `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${release.environment}`);
+    const what = link(href, `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${destination(release)}`);
     const approve = release.approveUrl;
     releases.push({
       kind: "release",

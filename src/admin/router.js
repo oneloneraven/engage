@@ -356,13 +356,16 @@ const releaseDecide =
     return json({ release: await reviewRelease(env, id, decision, actor, decision === "rejected" ? note : undefined) });
   };
 
-/** @param {RouteContext} context */
-async function partPromote({ env, actor, params: [slug, part] }) {
-  const { release, tag, started } = await startPromote(env, actor, slug, part);
-  if (!started)
-    return json({ tag, started, release: release && { ...release, approveUrl: approvalLink(env, release) } });
-  return json({ tag, started, release: null }, 202);
-}
+/** @param {import("../releases/promote.js").PromoteTarget} target */
+const partPromote =
+  target =>
+  /** @param {RouteContext} context */
+  async ({ env, actor, params: [slug, part] }) => {
+    const { release, tag, started } = await startPromote(env, actor, slug, part, target);
+    if (!started)
+      return json({ tag, started, release: release && { ...release, approveUrl: approvalLink(env, release) } });
+    return json({ tag, started, release: null }, 202);
+  };
 
 /** @param {RouteContext} context */
 async function countsRead({ env }) {
@@ -440,7 +443,14 @@ const ROUTES = [
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/testers\/test-emails$/, handlers: { POST: testerEmailsTest } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/([a-z0-9-]+)$/, handlers: { GET: productPageRead } },
   { pattern: /^\/api\/products\/([a-z0-9-]+)\/usage\/([a-z0-9-]+)$/, handlers: { GET: breakdownRead } },
-  { pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote$/, handlers: { POST: partPromote } },
+  {
+    pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote$/,
+    handlers: { POST: partPromote("production") },
+  },
+  {
+    pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote-alpha$/,
+    handlers: { POST: partPromote("alpha") },
+  },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },
   { pattern: /^\/api\/releases\/([^/]+)$/, handlers: { GET: releaseRead } },
   { pattern: /^\/api\/releases\/([^/]+)\/approve$/, handlers: { POST: releaseDecide("approved") } },

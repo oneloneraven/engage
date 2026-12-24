@@ -5,7 +5,7 @@ import { newId } from "../lib/ids.js";
 /**
  * @typedef {{
  *   id: string, repo: string, product: string, productName: string, environment: string, sha: string,
- *   ref: string | null, runId: number, runAttempt: number | null, promoteTag: string | null, callbackUrl: string, installationId: number, state: ReleaseState,
+ *   ref: string | null, runId: number, runAttempt: number | null, promoteTag: string | null, alphaTag: string | null, callbackUrl: string, installationId: number, state: ReleaseState,
  *   note: string | null, createdAt: string, decidedAt: string | null, decidedBy: string | null,
  * }} Release
  */
@@ -26,6 +26,7 @@ function toRelease(row) {
     runId: Number(row.run_id),
     runAttempt: row.run_attempt === null || row.run_attempt === undefined ? null : Number(row.run_attempt),
     promoteTag: /** @type {string | null} */ (row.promote_tag ?? null),
+    alphaTag: /** @type {string | null} */ (row.alpha_tag ?? null),
     callbackUrl: String(row.callback_url),
     installationId: Number(row.installation_id),
     state: /** @type {ReleaseState} */ (row.state),
@@ -40,14 +41,14 @@ function toRelease(row) {
  * Stores a pending release. A request for a run that already has one pending is a redelivery or a re-run: the pending
  * release takes the new request's attempt and commit, and an attempt or promote tag GitHub couldn't tell us never erases a known one.
  * @param {ReleaseEnv} env
- * @param {{ repo: string, product: string, environment: string, sha: string, ref: string | null, runId: number, runAttempt: number | null, promoteTag?: string | null, callbackUrl: string, installationId: number }} r
+ * @param {{ repo: string, product: string, environment: string, sha: string, ref: string | null, runId: number, runAttempt: number | null, promoteTag?: string | null, alphaTag?: string | null, callbackUrl: string, installationId: number }} r
  * @returns {Promise<{ id: string, created: boolean }>}
  */
 export async function createRelease(env, r) {
   const id = newId();
   const inserted = await env.DB.prepare(
-    `INSERT INTO releases (id, repo, product, environment, sha, ref, run_id, run_attempt, promote_tag, callback_url, installation_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
+    `INSERT INTO releases (id, repo, product, environment, sha, ref, run_id, run_attempt, promote_tag, alpha_tag, callback_url, installation_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
   )
     .bind(
       id,
@@ -59,6 +60,7 @@ export async function createRelease(env, r) {
       r.runId,
       r.runAttempt ?? null,
       r.promoteTag ?? null,
+      r.alphaTag ?? null,
       r.callbackUrl,
       r.installationId,
       new Date().toISOString(),
@@ -72,9 +74,9 @@ export async function createRelease(env, r) {
     .first();
   if (existing) {
     await env.DB.prepare(
-      "UPDATE releases SET run_attempt = COALESCE(?, run_attempt), promote_tag = COALESCE(?, promote_tag), sha = ? WHERE id = ? AND state = 'pending'",
+      "UPDATE releases SET run_attempt = COALESCE(?, run_attempt), promote_tag = COALESCE(?, promote_tag), alpha_tag = COALESCE(?, alpha_tag), sha = ? WHERE id = ? AND state = 'pending'",
     )
-      .bind(r.runAttempt ?? null, r.promoteTag ?? null, r.sha, existing.id)
+      .bind(r.runAttempt ?? null, r.promoteTag ?? null, r.alphaTag ?? null, r.sha, existing.id)
       .run();
   }
   return { id: String(existing?.id), created: false };

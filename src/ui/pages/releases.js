@@ -1,7 +1,7 @@
 import { decideRelease, getProduct, getRelease, listReleases } from "../api.js";
 import { emptyRow, fact, panel, pill, table } from "../components.js";
 import { emptyState, failure, guarded, h, link, loading, replace, setupState } from "../dom.js";
-import { formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
+import { destination, formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
 import { onRefresh, redraw, refreshNow } from "../live.js";
 
 const NOTE_MAX = 1000;
@@ -40,7 +40,7 @@ const CHECKS = {
 };
 
 /** @param {import("../api.js").Release} release */
-const releaseTitle = release => `${release.ref ?? release.sha.slice(0, 7)} to ${release.environment}`;
+const releaseTitle = release => `${release.ref ?? release.sha.slice(0, 7)} to ${destination(release)}`;
 
 /**
  * One product's releases, waiting first and then the rest, with the one open beside them.
