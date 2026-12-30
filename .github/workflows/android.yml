@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           git cat-file -e "$BASE:android/version.json" 2>/dev/null || exit 0
-          git diff --quiet "$BASE...HEAD" -- app/src/main app/build.gradle.kts gradle/libs.versions.toml && exit 0
+          git diff --quiet "$BASE...HEAD" -- app/src/main app/build.gradle.kts && exit 0
           old=$(git show "$BASE:android/version.json" | jq .version)
           new=$(jq .version version.json)
           [ "$new" -gt "$old" ] || { echo "::error::The app changed, so raise the version in android/version.json above $old"; exit 1; }

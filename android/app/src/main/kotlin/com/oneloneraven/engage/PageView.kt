@@ -45,6 +45,7 @@ class PageView(
 
         fun signedOut()
 
+        /** The page itself couldn't be shown. It also follows [signedOut] when that's why. */
         fun unreachable()
 
         fun loaded()
@@ -119,7 +120,12 @@ class PageView(
             view: WebView,
             request: WebResourceRequest,
         ): Boolean {
-            if (pathOnEngage(request.url) != null) return false
+            val path = pathOnEngage(request.url)
+            if (path != null) {
+                val isFile = request.isForMainFrame && path.startsWith("/api/")
+                if (isFile) events.download(path)
+                return isFile
+            }
             if (request.isForMainFrame &&
                 request.url.scheme in setOf("https", "mailto")
             ) {
@@ -138,8 +144,10 @@ class PageView(
             val allowed = request.method == "GET" && (!isFrame || EMAIL.matches(request.url.path.orEmpty()))
             if (path == null || !allowed) return refusal(FORBIDDEN, "forbidden")
             val reply = answering { session.send(path, accept = accept) }
-            if (reply == null || reply.status in FIRST_REDIRECT..LAST_REDIRECT) {
-                if (request.isForMainFrame && session.isOpen) main.execute(events::unreachable)
+            val limit = if (request.isForMainFrame) Int.MAX_VALUE else LAST_REDIRECT
+            if (reply == null || reply.status in FIRST_REDIRECT..limit) {
+                reply?.body?.close()
+                if (request.isForMainFrame) main.execute(events::unreachable)
                 return refusal(UNAVAILABLE, "network")
             }
             return passedOn(reply)

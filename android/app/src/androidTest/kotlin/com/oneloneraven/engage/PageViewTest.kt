@@ -210,6 +210,8 @@ class PageViewTest {
         show()
         run("document.getElementById('a').click()")
         waitFor("the download") { "download /api/items/i1/attachments/a1" in told }
+        assertEquals("$ENGAGE/", run("location.href"))
+        assertEquals(listOf("download /api/items/i1/attachments/a1"), told.toList())
     }
 
     @Test
@@ -225,8 +227,17 @@ class PageViewTest {
     fun saysWhenEngageCantBeReachedOrTheSignInHasEnded() {
         show()
         waitFor("no answer") { "unreachable" in told }
+        told.clear()
         answers["/"] = answer(401, "")
         show()
-        waitFor("signed out") { "signed out" in told }
+        waitFor("signed out") { told.toList() == listOf("signed out", "unreachable") }
+    }
+
+    @Test
+    fun aServersErrorIsNeverShownAsThePage() {
+        answers["/"] = answer(502, "Bad gateway", "Content-Type" to "text/html")
+        show()
+        waitFor("the error") { "unreachable" in told }
+        assertEquals("false", run("document.body.innerText.includes('Bad gateway')"))
     }
 }

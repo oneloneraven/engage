@@ -16,6 +16,8 @@ private const val OK = 200
 private const val CREATED = 201
 private const val FIRST_REFUSAL = 400
 private const val LAST_REFUSAL = 499
+private const val TIMED_OUT = 408
+private const val TOO_MANY = 429
 
 data class Tokens(
     val access: String,
@@ -100,7 +102,8 @@ class SignIn(
                     all.entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" },
                 ),
             )
-        if (reply.status in FIRST_REFUSAL..LAST_REFUSAL) throw SignedOut()
+        val isTemporary = reply.status == TIMED_OUT || reply.status == TOO_MANY
+        if (reply.status in FIRST_REFUSAL..LAST_REFUSAL && !isTemporary) throw SignedOut()
         if (reply.status != OK) throw IOException("The sign-in server answered ${reply.status}")
         val answer = JSONObject(reply.text())
         val refresh = answer.optString("refresh_token").ifEmpty { previous } ?: throw SignedOut()

@@ -6,10 +6,14 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
+import java.security.ProviderException
 import java.security.PublicKey
+import java.security.UnrecoverableKeyException
 import java.security.spec.MGF1ParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
@@ -20,7 +24,6 @@ import javax.crypto.spec.PSource
 import javax.crypto.spec.SecretKeySpec
 
 private const val KEYSTORE = "AndroidKeyStore"
-private const val ALIAS = "sign-in"
 private const val WRAP = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
 private const val SEAL = "AES/GCM/NoPadding"
 private const val RSA_BITS = 2048
@@ -33,12 +36,25 @@ private const val TAG_BITS = 128
  */
 class Vault(
     private val file: File,
+    private val alias: String = "sign-in",
 ) {
     private val oaep = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
 
     val hasSignIn: Boolean get() = file.exists()
 
-    fun save(tokens: Tokens) {
+    /** @throws SignedOut when it can't be saved, as when the phone no longer has a screen lock */
+    fun save(tokens: Tokens) =
+        try {
+            write(tokens)
+        } catch (_: GeneralSecurityException) {
+            throw SignedOut()
+        } catch (_: ProviderException) {
+            throw SignedOut()
+        } catch (_: IOException) {
+            throw SignedOut()
+        }
+
+    private fun write(tokens: Tokens) {
         val key = KeyGenerator.getInstance("AES").apply { init(AES_BITS) }.generateKey()
         val seal = Cipher.getInstance(SEAL).apply { init(Cipher.ENCRYPT_MODE, key) }
         val plain = JSONObject().put("access", tokens.access).put("refresh", tokens.refresh).toString()
@@ -51,15 +67,17 @@ class Vault(
                 .put("data", encode(sealed))
         val next = File(file.path + ".new")
         next.writeText(saved.toString())
-        check(next.renameTo(file)) { "Couldn't save the sign-in" }
+        if (!next.renameTo(file)) throw IOException("Couldn't save the sign-in")
     }
 
     /** For the unlock prompt to approve, or null when the phone's screen lock has changed and the key has gone. */
     fun lockedCipher(): Cipher? =
         try {
-            val key = keystore().getKey(ALIAS, null)
+            val key = keystore().getKey(alias, null)
             key?.let { Cipher.getInstance(WRAP).apply { init(Cipher.DECRYPT_MODE, it, oaep) } }
         } catch (_: KeyPermanentlyInvalidatedException) {
+            null
+        } catch (_: UnrecoverableKeyException) {
             null
         }
 
@@ -74,11 +92,11 @@ class Vault(
 
     fun clear() {
         file.delete()
-        keystore().deleteEntry(ALIAS)
+        keystore().deleteEntry(alias)
     }
 
     private fun publicKey(): PublicKey {
-        val existing = keystore().getCertificate(ALIAS)?.publicKey ?: makeKey()
+        val existing = keystore().getCertificate(alias)?.publicKey ?: makeKey()
         // Outside the keystore, where its rule about unlocking doesn't apply to the public half.
         return KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(existing.encoded))
     }
@@ -86,7 +104,7 @@ class Vault(
     private fun makeKey(): PublicKey {
         val rules =
             KeyGenParameterSpec
-                .Builder(ALIAS, KeyProperties.PURPOSE_DECRYPT)
+                .Builder(alias, KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(RSA_BITS)
                 .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA1)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)

@@ -68,7 +68,10 @@ class MainActivity :
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
         leftAt = null
         if (unlocking) return
-        if (session.isOpen && away != null && away < LOCK_AFTER_MS) return
+        if (session.isOpen && away != null && away < LOCK_AFTER_MS) {
+            if (next != null) showEngage()
+            return
+        }
         session.lock()
         unlock()
     }
@@ -248,6 +251,7 @@ class MainActivity :
 
     override fun unreachable() {
         failed = true
+        if (!session.isOpen) return
         screen.cover(R.string.unreachable, R.string.unreachable_detail, R.string.try_again, ::showEngage)
     }
 

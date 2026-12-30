@@ -70,10 +70,11 @@ class SignInTest {
 
     @Test
     fun `a refusal ends the sign-in, and trouble at the server doesn't`() {
-        val (signIn, _) = started({ reply(400, """{"error":"invalid_grant"}""") }, { reply(500) })
+        val (signIn, _) =
+            started({ reply(400, """{"error":"invalid_grant"}""") }, { reply(500) }, { reply(429) }, { reply(408) })
         signIn.begin()
         assertThrows(SignedOut::class.java) { signIn.renew("r") }
-        assertThrows(IOException::class.java) { signIn.renew("r") }
+        repeat(3) { assertThrows(IOException::class.java) { signIn.renew("r") } }
     }
 
     @Test
