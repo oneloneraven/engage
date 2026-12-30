@@ -3215,7 +3215,11 @@ describe("on a phone", () => {
     ]) {
       await browser.url(path);
       await $("h1").waitForExist();
-      await browser.waitUntil(() => browser.execute(() => !/Loading|Confirming/.test(document.body.textContent)));
+      await browser.waitUntil(
+        () =>
+          browser.execute(() => ![...document.querySelectorAll("main [role=status]")].some(el => el.checkVisibility())),
+        { timeoutMsg: `${path} is still loading` },
+      );
       const found = await browser.execute(() => {
         const shown = el => el.checkVisibility() && !el.closest(".visually-hidden, .skip");
         return {
