@@ -99,6 +99,23 @@ export const table = (columns, body, className = "") =>
   );
 
 /**
+ * A table whose rows become blocks on a phone, each cell under its column's name. The first cell names the row, and
+ * buttons speak for themselves, so neither has one.
+ * @param {{ text: string, class?: string }[]} columns
+ * @param {HTMLElement | HTMLElement[]} rows
+ * @param {string} [className]
+ */
+export function stackedTable(columns, rows, className = "") {
+  for (const row of [rows].flat()) {
+    if (row.dataset.kind === "empty") continue;
+    [...row.children].forEach((cell, n) => {
+      if (n > 0 && columns[n].class !== "cs-actions") cell.setAttribute("data-label", columns[n].text);
+    });
+  }
+  return table(columns, rows, `stack${className ? ` ${className}` : ""}`);
+}
+
+/**
  * @param {number} columns
  * @param {string} text
  */

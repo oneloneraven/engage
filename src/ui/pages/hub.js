@@ -1,6 +1,7 @@
 import { healthPill, productIcon } from "../components.js";
-import { failure, h, loading, replace } from "../dom.js";
+import { failure, h, icon, loading, replace } from "../dom.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
+import { badges, countedPages } from "../nav-counts.js";
 import { loadHub } from "../needs.js";
 import { inboxPage } from "./inbox.js";
 import { junkPage } from "./junk.js";
@@ -10,6 +11,7 @@ import { repositoriesPage } from "./repositories.js";
 import { pagesFor } from "../products/pages.js";
 import { PRODUCT_PAGES } from "../products/registry.js";
 import { healthPage, usagePage } from "./signals.js";
+import { openSheet } from "../sheet.js";
 
 /**
  * @typedef {import("../api.js").ProductCounts & { slug: string, route: string }} HubProduct
@@ -74,6 +76,7 @@ export function hubPage(container, context) {
     const product = { ...entry.product, slug: entry.slug, route };
     const href = (/** @type {string} */ id) => `/${route}${id ? `/${id}` : ""}`;
     const body = h("div", { class: "hub-body" });
+    const picked = root.contains(document.activeElement) && document.activeElement?.matches(".page-picker");
     inner?.page.destroy();
     const health = h("span", { class: "hub-health" }, healthParts(product));
     live = { health, overview: null };
@@ -84,12 +87,18 @@ export function hubPage(container, context) {
       h(
         "div",
         { class: "cs-page-header" },
-        h("h1", { class: "cs-title" }, productIcon(product, 24), page.id === "" ? product.name : page.title),
+        h(
+          "div",
+          { class: "page-name" },
+          h("h1", { class: "cs-title" }, productIcon(product, 24), page.id === "" ? product.name : page.title),
+          pagesButton(route, product.name, page.id),
+        ),
         page.id === "" ? health : h("span", { class: "cs-context" }, product.name),
         updatedStamp(),
       ),
       body,
     );
+    if (picked) /** @type {HTMLElement | null} */ (root.querySelector(".page-picker"))?.focus();
     const base = href(page.id);
     const subContext = { ...current, params: current.params.slice(2) };
     const named = { slug: product.slug, name: product.name, route, colour: product.colour ?? "" };
@@ -137,6 +146,47 @@ export function hubPage(container, context) {
     redraw(live.health, healthParts(entry.product));
     if (live.overview) redraw(live.overview, overview(entry, hub.counts.links?.guardian));
   }
+
+  /**
+   * On a phone, the page's title opens a sheet of the product's other pages.
+   * @param {string} route
+   * @param {string} name
+   * @param {string} currentId
+   */
+  const pagesButton = (route, name, currentId) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "page-picker",
+        "aria-haspopup": "dialog",
+        "aria-label": `${name} pages`,
+        onclick: () => {
+          const entry = entryFor(route);
+          if (!entry) return;
+          openSheet(name, () => [
+            h(
+              "nav",
+              { class: "sheet-list", "aria-label": `${name} pages` },
+              countedPages(route, entry.product).map(page =>
+                h(
+                  "a",
+                  {
+                    class: "cs-nav-item",
+                    href: `/${route}${page.id ? `/${page.id}` : ""}`,
+                    "data-link": "",
+                    ...(page.id === currentId && { "aria-current": "page" }),
+                  },
+                  h("span", { class: "cs-nav-text" }, page.title),
+                  badges(page, page.meaning),
+                ),
+              ),
+            ),
+          ]);
+        },
+      },
+      icon("m6 9 6 6 6-6"),
+    );
 
   const first = load();
   first.catch(error => {

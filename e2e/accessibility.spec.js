@@ -33,13 +33,27 @@ const PAGES = [
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 
+/** On a phone the bar covers the end of the page until it's scrolled, so axe checks it in a window as tall as the page. */
 async function violations() {
+  const { width, height, page } = await browser.execute(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    page: document.documentElement.scrollHeight,
+  }));
+  if (width < 768 && page > height) await browser.setViewport({ width, height: page });
   await browser.execute(axeSource);
   const result = await browser.execute(
     tags => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
     WCAG_22_AA,
   );
+  await browser.setViewport({ width, height });
   return result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(", ")}`);
+}
+
+/** Home's Promote on desktop. On a phone it's on the product's Overview. */
+async function openPromote(label) {
+  await browser.url(label === "phone" ? "/deaftly" : "/");
+  await $('button[data-promote="app"]').click();
 }
 
 const WIDTHS = [
@@ -81,8 +95,7 @@ for (const colorScheme of ["light", "dark"])
         });
 
       it("the confirmation to promote a beta has no WCAG 2.2 AA violations", async () => {
-        await browser.url("/");
-        await $('tr[data-part="app"]').$("button=Promote").click();
+        await openPromote(label);
         await $("dialog.promote-dialog").waitForDisplayed();
         expect(await violations()).toEqual([]);
         await browser.keys("Escape");
@@ -95,8 +108,7 @@ for (const colorScheme of ["light", "dark"])
         Object.assign(app.alpha, { status: "none", testers: "v1.16.3" });
         const mock = await browser.mock(api("/api/counts"));
         await mock.respond(counts);
-        await browser.url("/");
-        await $('tr[data-part="app"]').$("button=Promote").click();
+        await openPromote(label);
         const dialog = $("dialog.promote-dialog");
         await dialog.waitForDisplayed();
         expect(await violations()).toEqual([]);
@@ -292,6 +304,24 @@ for (const colorScheme of ["light", "dark"])
         await browser.keys("Escape");
       });
 
+      if (label === "phone") {
+        it("the list of products has no WCAG 2.2 AA violations", async () => {
+          await browser.url("/");
+          await $("nav.phone-bar").$("button=Products").click();
+          await $("#nav-toggle-deaftly").click();
+          expect(await violations()).toEqual([]);
+          await browser.execute(() => localStorage.clear());
+        });
+
+        it("the sheet of a product's pages has no WCAG 2.2 AA violations", async () => {
+          await browser.url("/climbing-logbook");
+          await $("button.page-picker").click();
+          await $("dialog.sheet").waitForDisplayed();
+          expect(await violations()).toEqual([]);
+          await browser.keys("Escape");
+        });
+      }
+
       it("a usage breakdown has no WCAG 2.2 AA violations", async () => {
         await browser.mock(api("/api/products/climbing-logbook/usage/site-downloads")).then(mock =>
           mock.respond(
@@ -413,9 +443,15 @@ for (const colorScheme of ["light", "dark"])
         const ids = idsFor(String(browser.capabilities.browserName));
         await browser.url(`/items/${ids.email}`);
         await $(".item-header .cs-title").waitForExist();
-        await $(".toolbar").$("button=Reply").click();
+        if (label === "phone") await $("#reply-text").click();
+        else await $(".toolbar").$("button=Reply").click();
         expect(await violations()).toEqual([]);
-        await $(".toolbar").$("button=Create GitHub issue").click();
+        if (label === "phone") {
+          await $(".toolbar").$("button=More actions").click();
+          await $("dialog.sheet").waitForDisplayed();
+          expect(await violations()).toEqual([]);
+          await $("dialog.sheet").$("button=Create GitHub issue").click();
+        } else await $(".toolbar").$("button=Create GitHub issue").click();
         await $("#draft-title").waitForExist();
         expect(await violations()).toEqual([]);
         await $("button=Show formatted").click();

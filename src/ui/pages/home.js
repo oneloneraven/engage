@@ -96,7 +96,7 @@ function inboxTable(entries) {
       const latest = product.latestMessageAt;
       return h(
         "tr",
-        { "data-product": slug },
+        { "data-product": slug, class: product.new === 0 ? "nothing-new" : null },
         h(
           "th",
           { scope: "row" },
@@ -112,7 +112,12 @@ function inboxTable(entries) {
   return homeTable(
     "inbox",
     ["Product", "New", "Open", "Reply owed", "Oldest reply owed", "Latest message"],
-    [h("tbody", null, rows.length ? rows : emptyRow(6, "No product takes feedback or email yet."))],
+    [
+      h("tbody", null, rows.length ? rows : emptyRow(6, "No product takes feedback or email yet.")),
+      rows.length > 0 &&
+        rows.every(row => row.classList.contains("nothing-new")) &&
+        h("tbody", { class: "phone-only" }, emptyRow(6, "No new messages")),
+    ],
   );
 }
 
@@ -204,9 +209,9 @@ function productRows(entry) {
               h("div", { class: "cell", title: part.name }, h("span", { class: "cell-text" }, part.name)),
             ),
             h("td", null, productionCell(part)),
-            h("td", null, betaCell(entry, part)),
-            h("td", null, healthCell(part)),
-            h("td", null, usageCell(hub, part)),
+            h("td", { class: part.beta ? null : "no-pre-release" }, betaCell(entry, part)),
+            h("td", { class: "part-health" }, healthCell(part)),
+            h("td", { class: "part-usage" }, usageCell(hub, part)),
           ),
         )
       : h(

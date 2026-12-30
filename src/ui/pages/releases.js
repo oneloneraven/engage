@@ -1,5 +1,5 @@
 import { decideRelease, getProduct, getRelease, listReleases } from "../api.js";
-import { emptyRow, fact, panel, pill, table } from "../components.js";
+import { emptyRow, fact, panel, pill, stackedTable, table } from "../components.js";
 import { emptyState, failure, guarded, h, link, loading, replace, setupState } from "../dom.js";
 import { destination, environmentName, formatDay, formatTime, releaseWord, waitedFor } from "../format.js";
 import { onRefresh, redraw, refreshNow } from "../live.js";
@@ -124,7 +124,7 @@ export function releasesPage(container, context, { product, base }) {
       panel(
         "waiting-title",
         "Waiting",
-        table(
+        stackedTable(
           [{ text: "Release" }, { text: "Repository" }, { text: "Waiting", class: "cs-num" }],
           waiting.length ? waiting.map(release => row(release, false)) : emptyRow(3, "Nothing is waiting to go out."),
         ),
@@ -133,7 +133,7 @@ export function releasesPage(container, context, { product, base }) {
         panel(
           "earlier-title",
           "Earlier",
-          table(
+          stackedTable(
             [{ text: "Release" }, { text: "Repository" }, { text: "State" }, { text: "Date", class: "cs-num" }],
             earlier.map(release => row(release, true)),
           ),
@@ -330,7 +330,7 @@ export function releasesPage(container, context, { product, base }) {
       rows: "3",
       maxlength: String(NOTE_MAX),
     });
-    const actions = h("div", { class: "buttons" });
+    const actions = h("div", { class: "buttons dock" });
     const rejectNow = async () => {
       replace(status);
       try {
@@ -339,6 +339,7 @@ export function releasesPage(container, context, { product, base }) {
         refreshNow();
       } catch (error) {
         replace(status, failure(/** @type {Error} */ (error).message));
+        status.scrollIntoView({ block: "nearest" });
       }
     };
     const approve = approveUrl

@@ -12,6 +12,8 @@ import {
 import { fact, panel } from "../components.js";
 import { failure, guarded, h, icon, loading, replace } from "../dom.js";
 import { formatSize, formatTime, itemHeading, kindLabel, sourceLabel } from "../format.js";
+import { isPhone, onLayoutChange } from "../phone.js";
+import { openSheet } from "../sheet.js";
 
 /** @typedef {import("../api.js").ItemDetail} ItemDetail */
 
@@ -24,6 +26,7 @@ const STAR_ICON = ["M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4
 const ARCHIVE_ICON = ["M3 4h18v4H3z", "M5 8v11h14V8", "M10 12h4"];
 const QUOTE_ICON = ["M4 18v-5c0-4 2-6.5 5-7.5", "M4 13h5v5H4z", "M14 18v-5c0-4 2-6.5 5-7.5", "M14 13h5v5h-5z"];
 const DELETE_ICON = ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6"];
+const MORE_ICON = ["M5 12h.01", "M12 12h.01", "M19 12h.01"];
 const REPLY_MAX = 10_000;
 
 /**
@@ -98,7 +101,7 @@ export function mountItem(pane, id, hooks) {
   /** @type {Set<string>} */
   const formattedOpen = new Set();
   /** @type {(() => void) | null} */
-  let stopSelection = null;
+  let stopListening = null;
 
   replace(pane, loading("Loading the item…"));
 
@@ -148,7 +151,14 @@ export function mountItem(pane, id, hooks) {
     );
 
     document.addEventListener("selectionchange", onSelection);
-    stopSelection = () => document.removeEventListener("selectionchange", onSelection);
+    const stopLayout = onLayoutChange(() => {
+      placeReply();
+      drawToolbar();
+    });
+    stopListening = () => {
+      document.removeEventListener("selectionchange", onSelection);
+      stopLayout();
+    };
 
     function onSelection() {
       const selection = window.getSelection();
@@ -191,9 +201,17 @@ export function mountItem(pane, id, hooks) {
       hooks.onChanged();
     }
 
+    /** On a phone the reply box is always there, docked at the bottom. Otherwise Reply opens it, unless it holds a draft. */
+    function placeReply() {
+      replyPanel.dock(isPhone());
+      replyPanel.root.hidden = isPhone() ? !item?.contactEmail : !replyPanel.hasDraft();
+    }
+
+    const docked = (/** @type {HTMLElement} */ panel) => panel === replyPanel.root && isPhone();
+
     /** @param {HTMLElement} panel */
     function closePanel(panel) {
-      panel.hidden = true;
+      if (!docked(panel)) panel.hidden = true;
       for (const opener of toolbar.querySelectorAll("button[aria-expanded]"))
         opener.setAttribute("aria-expanded", "false");
     }
@@ -201,7 +219,7 @@ export function mountItem(pane, id, hooks) {
     /** @param {HTMLElement} panel @param {HTMLButtonElement} opener */
     function togglePanel(panel, opener) {
       const open = panel.hidden;
-      for (const other of [replyPanel.root, draftPanel.root, quotePanel.root]) other.hidden = true;
+      for (const other of [replyPanel.root, draftPanel.root, quotePanel.root]) if (!docked(other)) other.hidden = true;
       panel.hidden = !open;
       for (const other of toolbar.querySelectorAll("button[aria-expanded]"))
         other.setAttribute("aria-expanded", "false");
@@ -225,7 +243,7 @@ export function mountItem(pane, id, hooks) {
     function drawToolbar() {
       if (!item) return;
       const current = item;
-      const reply = iconButton("Reply", REPLY_ICON, " cs-primary");
+      const reply = iconButton("Reply", REPLY_ICON, " cs-primary wide-only");
       reply.setAttribute("aria-expanded", String(!replyPanel.root.hidden));
       reply.addEventListener("click", () => togglePanel(replyPanel.root, reply));
       const issueLabel = `View GitHub issue #${current.issueNumber}`;
@@ -233,7 +251,7 @@ export function mountItem(pane, id, hooks) {
         ? h(
             "a",
             {
-              class: "cs-button icon-button",
+              class: "cs-button icon-button in-sheet",
               href: current.issueUrl,
               target: "_blank",
               rel: "noopener noreferrer",
@@ -243,7 +261,7 @@ export function mountItem(pane, id, hooks) {
             h("span", { class: "visually-hidden" }, issueLabel),
           )
         : (() => {
-            const opener = iconButton("Create GitHub issue", githubMark());
+            const opener = iconButton("Create GitHub issue", githubMark(), " in-sheet");
             opener.setAttribute("aria-expanded", String(!draftPanel.root.hidden));
             opener.addEventListener("click", async () => {
               togglePanel(draftPanel.root, opener);
@@ -251,7 +269,7 @@ export function mountItem(pane, id, hooks) {
             });
             return opener;
           })();
-      const quote = iconButton("Quote", QUOTE_ICON);
+      const quote = iconButton("Quote", QUOTE_ICON, " in-sheet");
       quote.setAttribute("aria-expanded", String(!quotePanel.root.hidden));
       quote.addEventListener("click", () => {
         togglePanel(quotePanel.root, quote);
@@ -260,16 +278,19 @@ export function mountItem(pane, id, hooks) {
       const star = iconButton("Star", STAR_ICON);
       star.setAttribute("aria-pressed", String(current.starred));
       guarded(star, () => run(async () => adopt(await patchItem(id, { starred: !current.starred }))));
-      const archive = guarded(iconButton(current.archivedAt ? "Unarchive" : "Archive", ARCHIVE_ICON), () =>
+      const archive = guarded(iconButton(current.archivedAt ? "Unarchive" : "Archive", ARCHIVE_ICON, " in-sheet"), () =>
         run(async () => adopt(await patchItem(id, { archived: !current.archivedAt }))),
       );
       const consented = current.kind === "feedback" && current.quoteConsent;
-      const remove = iconButton("Delete", DELETE_ICON, " cs-destructive");
+      const remove = iconButton("Delete", DELETE_ICON, " cs-destructive in-sheet");
       remove.addEventListener("click", () => {
         confirmingDelete = true;
         drawToolbar();
         /** @type {HTMLElement | null} */ (toolbar.querySelector("[data-keep]"))?.focus();
       });
+      const more = iconButton("More actions", MORE_ICON);
+      more.setAttribute("aria-haspopup", "dialog");
+      more.addEventListener("click", moreActions);
       const reasons = [
         withReason(reply, current.contactEmail ? null : NO_CONTACT, "reason-reply"),
         withReason(quote, consented ? null : NO_CONSENT, "reason-quote"),
@@ -278,9 +299,30 @@ export function mountItem(pane, id, hooks) {
       toolbarNote.hidden = reasons.length === 0;
       replace(
         toolbar,
-        h("span", { class: "icon-group" }, reply, issue, star, archive, quote),
+        h("span", { class: "icon-group" }, reply, issue, star, archive, quote, isPhone() && more),
         confirmingDelete ? deleteConfirmation() : h("span", { class: "push" }, remove),
       );
+    }
+
+    /** On a phone, every action but Reply and Star is in a sheet. Each presses the toolbar's own button. */
+    function moreActions() {
+      openSheet("Message", close => [
+        h(
+          "div",
+          { class: "sheet-list" },
+          [...toolbar.querySelectorAll(".in-sheet")].map(control => {
+            const label = /** @type {HTMLElement} */ (control).title;
+            if (control instanceof HTMLAnchorElement)
+              return h("a", { class: "cs-button", href: control.href, target: "_blank", rel: control.rel }, label);
+            const { disabled } = /** @type {HTMLButtonElement} */ (control);
+            const press = () => {
+              close();
+              /** @type {HTMLButtonElement} */ (control).click();
+            };
+            return h("button", { type: "button", class: "cs-button", disabled, onclick: press }, label);
+          }),
+        ),
+      ]);
     }
 
     function deleteConfirmation() {
@@ -565,9 +607,11 @@ export function mountItem(pane, id, hooks) {
       return heading;
     }
 
+    placeReply();
     drawHeader()?.focus();
     draw();
-    if (hooks.openReply) {
+    if (hooks.openReply && isPhone()) replyPanel.focus();
+    else if (hooks.openReply) {
       const opener = /** @type {HTMLButtonElement | null} */ (
         toolbar.querySelector("button.cs-primary[aria-expanded]")
       );
@@ -605,13 +649,21 @@ export function mountItem(pane, id, hooks) {
     });
     const root = h(
       "section",
-      { class: "composer", hidden: true, "aria-label": "Reply" },
+      { class: "composer dock", hidden: true, "aria-label": "Reply" },
       labelled("reply-text", "Your reply", text),
       h("p", { class: "muted" }, "Plain text, sent to the person's email address."),
       error,
-      h("div", { class: "buttons" }, send, button("Cancel", close)),
+      h("div", { class: "buttons" }, send, button("Cancel", close, " wide-only")),
     );
-    return { root };
+    return {
+      root,
+      hasDraft: () => text.value.trim() !== "",
+      focus: () => text.focus(),
+      /** @param {boolean} on */
+      dock(on) {
+        text.placeholder = on ? "Write a reply" : "";
+      },
+    };
   }
 
   /**
@@ -742,7 +794,7 @@ export function mountItem(pane, id, hooks) {
   return {
     destroy() {
       alive = false;
-      stopSelection?.();
+      stopListening?.();
     },
   };
 }

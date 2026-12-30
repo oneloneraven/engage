@@ -4,19 +4,17 @@ import { h, icon } from "./dom.js";
 import { guardianStatus } from "./format.js";
 import { onRefresh, redraw } from "./live.js";
 import { markSprite } from "./mark.js";
-import { unhealthyOf } from "./needs.js";
+import { badges, countBadge, countedPages } from "./nav-counts.js";
 import { openProducts } from "./nav-open.js";
-import { OTHER_REPOSITORIES, pagesFor } from "./products/pages.js";
-import { PRODUCT_PAGES } from "./products/registry.js";
+import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { markIcon, renderSwitcher } from "./switcher.js";
 
-const MENU_ICON = ["M4 7h16", "M4 12h16", "M4 17h16"];
-
+const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
+const PRODUCTS_ICON = ["M9 6h11", "M9 12h11", "M9 18h11", "M4 6h.01", "M4 12h.01", "M4 18h.01"];
 const OPEN_ICON = ["m9 6 6 6-6 6"];
 
 /**
- * `needs` is what needs you and `unread` is mail that isn't owed a reply, so a message is never in both.
- * @typedef {{ id: string, title: string, needs: number, meaning: string, unread: number }} NavPage
+ * @typedef {import("./nav-counts.js").NavPage} NavPage
  * @typedef {{ slug: string, route: string, name: string, colour: string, icon: string | null, pages: NavPage[], needs: number, unread: number }} NavProduct
  * @typedef {import("./format.js").GuardianState} GuardianState
  * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: number, other: number }, guardian: GuardianState | null }} ShellState
@@ -26,30 +24,13 @@ const OPEN_ICON = ["m9 6 6 6-6 6"];
 const EMPTY = { links: {}, products: [], counts: { home: 0, other: 0 }, guardian: null };
 
 /**
- * What needs you on one of a product's pages, and what the number counts.
- * @param {string} id
- * @param {import("./api.js").ProductCounts} product
- * @returns {[number, string]}
- */
-function needsOn(id, product) {
-  if (id === "inbox") return [product.replyOwed, "owed a reply"];
-  if (id === "releases") return [product.releasesWaiting ?? 0, "waiting"];
-  if (id === "health") return [unhealthyOf(product).length, "not healthy"];
-  if (id === "repositories") return [product.repositoriesFailing?.length ?? 0, "failing"];
-  return [0, ""];
-}
-
-/**
  * @param {import("./api.js").Counts} counts
  * @returns {ShellState}
  */
 export function stateFrom(counts) {
   const products = Object.entries(counts.byProduct).map(([slug, product]) => {
     const route = product.route ?? slug;
-    const pages = pagesFor(route, PRODUCT_PAGES, product).map(({ id, title }) => {
-      const [needs, meaning] = needsOn(id, product);
-      return { id, title, needs, meaning, unread: id === "inbox" ? (product.unread ?? 0) : 0 };
-    });
+    const pages = countedPages(route, product);
     return {
       slug,
       route,
@@ -99,20 +80,6 @@ function statusLine(guardian, href) {
 }
 
 /**
- * @param {number} count
- * @param {string} meaning
- * @param {boolean} [quiet] for something new that doesn't need you
- */
-const countBadge = (count, meaning, quiet = false) =>
-  count > 0 &&
-  h(
-    "span",
-    { class: `cs-nav-count${quiet ? " cs-quiet" : ""}` },
-    String(count),
-    h("span", { class: "visually-hidden" }, ` ${meaning}`),
-  );
-
-/**
  * Builds the Core Suite shell: the top bar over the left navigation and the main area pages render into.
  * @param {ShellState} [initial]
  * @returns {{ root: HTMLElement, main: HTMLElement, update: (state: ShellState) => void, highlight: (path: string) => void }}
@@ -126,29 +93,47 @@ export function renderShell(initial = EMPTY) {
   const nav = h("nav", { class: "cs-nav cs-wide", id: "main-nav", "aria-label": "Main" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
   const body = h("div", { class: "cs-body" }, nav, main);
-  const menu = h(
+  const products = h(
     "button",
     {
-      class: "cs-menu",
+      class: "phone-tab",
       type: "button",
-      "aria-label": "Menu",
+      id: "phone-products",
       "aria-expanded": "false",
       "aria-controls": "main-nav",
-      onclick: () => setOpen(menu.getAttribute("aria-expanded") !== "true"),
+      onclick: () => setOpen(products.getAttribute("aria-expanded") !== "true"),
     },
-    icon(...MENU_ICON),
+    icon(...PRODUCTS_ICON),
+    "Products",
   );
+  const home = h("a", { class: "phone-tab", href: "/", "data-link": "" });
   const root = h(
     "div",
     { class: "cs-app" },
-    h("header", { class: "cs-topbar" }, menu, switcher.root, h("div", { class: "cs-topbar-end" }, status)),
+    h("header", { class: "cs-topbar" }, switcher.root, h("div", { class: "cs-topbar-end" }, status)),
     body,
+    h("nav", { class: "phone-bar", "aria-label": "Home and products" }, home, products),
   );
+  let leftAt = 0;
 
-  /** @param {boolean} open */
+  /**
+   * On a phone, shows the list of products in place of the page. Closing it goes back to where the page was scrolled.
+   * @param {boolean} open
+   */
   function setOpen(open) {
-    menu.setAttribute("aria-expanded", String(open));
+    if (body.hasAttribute("data-nav-open") === open) return;
+    if (open) leftAt = window.scrollY;
+    products.setAttribute("aria-expanded", String(open));
     body.toggleAttribute("data-nav-open", open);
+    window.scrollTo(0, open ? 0 : leftAt);
+    drawHome();
+  }
+
+  function drawHome() {
+    const current = path === "/" && !body.hasAttribute("data-nav-open");
+    if (current) home.setAttribute("aria-current", "page");
+    else home.removeAttribute("aria-current");
+    redraw(home, [icon(...HOME_ICON), "Home", countBadge(state.counts.home, "need you")]);
   }
 
   /**
@@ -160,9 +145,6 @@ export function renderShell(initial = EMPTY) {
     h("a", { class: "cs-nav-item", href, "data-link": "", ...(current && { "aria-current": "page" }) }, ...children);
 
   const routeOf = (/** @type {string} */ address) => address.split("/")[1] ?? "";
-
-  /** @param {{ needs: number, unread: number }} counts @param {string} meaning */
-  const badges = ({ needs, unread }, meaning) => [countBadge(needs, meaning), countBadge(unread, "unread", true)];
 
   /** @param {NavProduct} product @param {boolean} open */
   function setProduct({ slug }, open) {
@@ -233,6 +215,7 @@ export function renderShell(initial = EMPTY) {
   }
 
   function draw() {
+    drawHome();
     redraw(
       switcher.menu,
       switcher.items([
@@ -276,7 +259,10 @@ export function renderShell(initial = EMPTY) {
       const moved = routeOf(next) !== routeOf(path);
       path = next;
       if (moved) openCurrent(false);
-      setOpen(false);
+      if (body.hasAttribute("data-nav-open")) {
+        leftAt = 0;
+        setOpen(false);
+      }
       switcher.close();
       draw();
     },

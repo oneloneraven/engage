@@ -1,5 +1,5 @@
 import { deleteTesters, getTesters, sendTestEmails, testersAdded, testersTakenOff } from "../../api.js";
-import { emptyRow, panel, table } from "../../components.js";
+import { emptyRow, panel, stackedTable } from "../../components.js";
 import { failure, guarded, h, loading, replace } from "../../dom.js";
 import { formatDay } from "../../format.js";
 
@@ -82,7 +82,7 @@ export function testersPage(container, { product }) {
       "to-add-title",
       "To add",
       [
-        table(
+        stackedTable(
           [{ text: "Google account" }, { text: "Confirmed" }],
           people.map(tester => row(tester.googleEmail, formatDay(tester.confirmedAt))),
           "testers",
@@ -119,7 +119,7 @@ export function testersPage(container, { product }) {
       "to-take-off-title",
       "To take off",
       [
-        table(
+        stackedTable(
           [{ text: "Google account" }],
           people.map(person => row(person.googleEmail)),
           "testers",
@@ -203,7 +203,7 @@ export function testersPage(container, { product }) {
       panel(
         "testers-title",
         "Testers",
-        table(
+        stackedTable(
           [{ text: "Google account" }, { text: "Our emails go to" }, { text: "Added" }],
           testers.length === 0
             ? emptyRow(3, "Nobody has been added yet.")
