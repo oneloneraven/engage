@@ -29,15 +29,13 @@ class Wake : BroadcastReceiver() {
     }
 
     companion object {
-        /** Asks for the next check. */
+        /** Asks for the next check. It does nothing once the phone isn't registered. */
         fun again(context: Context) =
             context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
                 AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + CHECK_EVERY_MS,
                 alarm(context),
             )
-
-        fun stop(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
 
         /** Keeps the phone awake for long enough to deal with something, and no longer. */
         fun hold(

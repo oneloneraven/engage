@@ -195,6 +195,26 @@ class LinkTest {
     }
 
     @Test
+    fun keepsTryingWhileThePhoneCannotReadItsKey() {
+        device.key = null
+        link.check()
+        assertEquals(listOf("not connected"), told)
+        device.key = "the-key"
+        settle(seconds = 2)
+        assertEquals(1, made.size)
+    }
+
+    @Test
+    fun saysSoAndWaitsWhileOffline() {
+        val socket = connect()
+        link.pause()
+        settle(seconds = 600)
+        assertEquals(listOf("not connected"), told)
+        assertTrue(socket.isCancelled)
+        assertEquals(1, made.size)
+    }
+
+    @Test
     fun keepsTryingWhenEngageIsBusy() {
         connect().refuse(status = 503)
         settle(seconds = 2)

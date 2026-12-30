@@ -1,5 +1,6 @@
 import { env as baseEnv, evictDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { sendToPhones } from "../src/notifications/devices.js";
 import { notifyRelease } from "../src/notifications/notify.js";
 import { getProduct } from "../src/registry.js";
 import worker from "../src/worker.js";
@@ -175,6 +176,35 @@ describe("a phone's key", () => {
       headers: { Upgrade: "websocket", Authorization: `Bearer ${key}` },
     });
     expect((await worker.fetch(request, env, makeCtx())).status).toBe(404);
+  });
+});
+
+describe("when the connections can't be reached", () => {
+  const failing = () => ({
+    getByName: () => new Proxy({}, { get: () => () => Promise.reject(new Error("restarting")) }),
+  });
+
+  test("the Notifications page still lists the phone, and it can be removed", async () => {
+    const { id } = await addPhone();
+    env.PHONES = failing();
+    expect((await api("GET", "/api/notifications")).body.devices).toEqual([expect.objectContaining({ id })]);
+    expect((await api("DELETE", `/api/notifications/devices/${id}`)).status).toBe(200);
+    const { results } = await baseEnv.DB.prepare("SELECT action FROM audit_events ORDER BY rowid").all();
+    expect(results.map(({ action }) => action)).toEqual(["device.added", "device.removed"]);
+  });
+
+  test("a notification goes within five minutes", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { key, after } = await addPhone();
+    const { got } = await phone(key, after);
+    await settle();
+    const { PHONES } = env;
+    env.PHONES = failing();
+    await release("R1");
+    env.PHONES = PHONES;
+    expect(got).toEqual([]);
+    await sendToPhones(env);
+    await vi.waitFor(() => expect(paths(got)).toEqual(["/releases/R1"]));
   });
 });
 

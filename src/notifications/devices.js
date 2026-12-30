@@ -29,6 +29,22 @@ export const pushKey = env => (env.WEB_PUSH_KEY ? publicKeyOf(env.WEB_PUSH_KEY) 
 const isPhone = row => row.type === "phone";
 
 /**
+ * Asks for something the caller can do without when the phones' connections can't be reached.
+ * @template T
+ * @param {DevicesEnv} env
+ * @param {(phones: import("./phones.js").Connections) => Promise<T>} ask
+ * @param {T} otherwise
+ */
+async function reaching(env, ask, otherwise) {
+  try {
+    return await ask(connections(env));
+  } catch (error) {
+    log(env, "warn", "phones.unreachable", { errorName: error instanceof Error ? error.name : "unknown" });
+    return otherwise;
+  }
+}
+
+/**
  * @param {DevicesEnv} env
  * @returns {Promise<Device[]>}
  */
@@ -36,7 +52,7 @@ export async function listDevices(env) {
   const { results } = await env.DB.prepare(
     "SELECT id, type, name, added_at, reached_at FROM devices ORDER BY added_at, id",
   ).all();
-  const seen = results.some(isPhone) ? await connections(env).seen() : {};
+  const seen = results.some(isPhone) ? await reaching(env, phones => phones.seen(), {}) : {};
   return results.map(row => ({
     id: String(row.id),
     type: /** @type {Device["type"]} */ (row.type),
@@ -94,8 +110,8 @@ export async function addPhone(env, { name }, actor) {
 export async function removeDevice(env, id, actor) {
   const removed = await env.DB.prepare("DELETE FROM devices WHERE id = ? RETURNING type").bind(id).first();
   if (!removed) return false;
-  if (isPhone(removed)) await connections(env).drop(id);
   await recordAudit(env, { actor, action: "device.removed", targetType: "device", targetId: id });
+  if (isPhone(removed)) await reaching(env, phones => phones.drop(id), undefined);
   return true;
 }
 
@@ -134,8 +150,11 @@ export async function sendToDevices(env, message) {
   await Promise.all([sendToBrowsers(env, message), sendToPhones(env)]);
 }
 
-/** @param {DevicesEnv} env */
-async function sendToPhones(env) {
+/**
+ * Sends every phone what it's still waiting for. Also run on a timer, in case the connections couldn't be reached.
+ * @param {DevicesEnv} env
+ */
+export async function sendToPhones(env) {
   const phone = await env.DB.prepare("SELECT id FROM devices WHERE type = 'phone' LIMIT 1").first();
   if (phone) await connections(env).send();
 }

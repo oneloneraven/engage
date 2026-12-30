@@ -44,6 +44,7 @@ class ConnectionService :
 
             override fun onLost(lost: Network) {
                 network = null
+                link.pause()
             }
         }
 
@@ -80,7 +81,6 @@ class ConnectionService :
 
     override fun onDestroy() {
         link.stop()
-        Wake.stop(this)
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(networks)
         super.onDestroy()
     }

@@ -83,6 +83,12 @@ class Link(
         connect()
     }
 
+    /** The phone is offline, which an idle connection wouldn't notice. */
+    fun pause() {
+        stop()
+        events.connected(false)
+    }
+
     fun stop() {
         main.removeCallbacks(retry)
         main.removeCallbacks(silent)
@@ -93,7 +99,7 @@ class Link(
     }
 
     private fun connect() {
-        val key = device.key ?: return events.removed()
+        val key = device.key ?: return lost(isRemoved = false)
         val request =
             Request
                 .Builder()

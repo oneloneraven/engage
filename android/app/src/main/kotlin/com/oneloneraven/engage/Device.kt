@@ -37,7 +37,7 @@ class Device(
 
     val id: String? get() = kept.getString("id", null)
 
-    /** Null when this phone isn't registered, or the phone has lost what decrypts it. */
+    /** Null when this phone isn't registered, or can't decrypt it now: Android's key store can fail, then recover. */
     override val key: String?
         get() =
             try {

@@ -5,6 +5,7 @@ import { handleGithubWebhook } from "./github/webhook.js";
 import { removeOldEvents, routeEvents } from "./api/events.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity, appIdentity } from "./lib/access.js";
+import { sendToPhones } from "./notifications/devices.js";
 import { removeOldNotifications } from "./notifications/notify.js";
 import { handleConnect } from "./notifications/phones.js";
 import { handleAccountDelete } from "./intake/accounts.js";
@@ -97,7 +98,7 @@ const CRON_JOBS = {
     snapshotRequests,
   ],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases],
+  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases, sendToPhones],
   "*/15 * * * *": [refreshPlay],
 };
 

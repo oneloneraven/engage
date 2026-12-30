@@ -58,7 +58,7 @@ class PhoneNotifications(
 
     private fun state(error: String? = null) =
         JSONObject()
-            .put("id", device.id ?: JSONObject.NULL)
+            .put("id", device.id.takeIf { device.key != null } ?: JSONObject.NULL)
             .put("isBlocked", isBlocked)
             .put("isLimited", isLimited)
             .put("error", error ?: JSONObject.NULL)
