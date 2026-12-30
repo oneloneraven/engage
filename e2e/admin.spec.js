@@ -75,6 +75,7 @@ async function mockList(items) {
 
 afterEach(async () => {
   await browser.mockRestoreAll();
+  await browser.execute(() => localStorage.clear());
 });
 
 describe("core suite styles", () => {
@@ -106,7 +107,6 @@ describe("shell", () => {
   const navLink = href => $(`nav[aria-label=Main] a[href="${href}"]`);
   const navToggle = slug => $(`#nav-toggle-${slug}`);
   const navTitles = slug => $$(`#nav-pages-${slug} .cs-nav-text`).map(el => el.getText());
-  const forgetOpen = () => browser.execute(() => localStorage.clear());
 
   const switcher = () => $(".cs-switcher-button");
   const menu = () => $('.cs-switcher [role="menu"]');
@@ -286,9 +286,6 @@ describe("shell", () => {
 
   it("opens a product you choose at its Overview, with the pages it can use", async () => {
     await browser.url("/");
-    await navItem("Deaftly").waitForExist();
-    await forgetOpen();
-    await browser.url("/");
     await expect(navToggle("deaftly")).toHaveAttribute("aria-expanded", "false");
     await expect($("#nav-pages-deaftly")).not.toBeDisplayed();
     await navItem("Deaftly").click();
@@ -304,9 +301,6 @@ describe("shell", () => {
   });
 
   it("opens and closes a product with its arrow without leaving the page, and remembers it", async () => {
-    await browser.url("/");
-    await navItem("Deaftly").waitForExist();
-    await forgetOpen();
     await browser.url("/");
     await expect(navToggle("deaftly")).toHaveAttribute("aria-label", "Deaftly pages");
     await browser.execute(el => el.focus(), await navToggle("deaftly"));
@@ -349,8 +343,6 @@ describe("shell", () => {
     }));
     const countsOn = async link =>
       (await link.$$(".cs-nav-count").map(el => el.getText())).map(t => t.replace(/\s+/g, " "));
-    await forgetOpen();
-    await browser.url("/");
     await expect(navItem("Climbing Logbook")).toBeDisplayed();
     expect(await countsOn(navItem("Climbing Logbook"))).toEqual(["5 need you", "5 unread"]);
     expect(await countsOn(navItem("Home"))).toEqual(["6 need you"]);
@@ -449,7 +441,7 @@ describe("home", () => {
     await expect($("h1.cs-title")).toHaveText("Home");
     await expect($(".cs-page-header .cs-context")).toHaveText(expect.stringMatching(/^\w+day \d{1,2} \w+$/));
     for (const [id, title, description] of [
-      ["needs", "Needs you", "Releases, repositories and health · most urgent first"],
+      ["needs", "Needs you", "Health, releases, replies and repositories · most urgent first"],
       ["inbox", "Inbox", "Feedback and email, per product"],
       ["products", "Products", "What's live where, and how it's running"],
     ]) {
@@ -1795,7 +1787,7 @@ describe("repositories", () => {
       await mockResults();
       for (const path of ["/climbing-logbook/repositories", "/other-repositories"]) {
         await browser.url(path);
-        await $(".repository").waitForExist();
+        await $(".run-line").waitForExist();
         expect(await pageOverflow()).toBeLessThanOrEqual(0);
       }
     }
