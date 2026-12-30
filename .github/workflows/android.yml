@@ -64,15 +64,24 @@ jobs:
       - run: ./gradlew assembleDebug assembleDebugAndroidTest
       - name: Start an emulator
         env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
           IMAGE: system-images;android-36;google_apis;x86_64
         run: |
           set -euo pipefail
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           (yes || true) | sdkmanager --install emulator "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "$IMAGE"
           nohup emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          pid=$!
+          for _ in $(seq 150); do
+            [ "$(adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && exit 0
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 2
+          done
+          tail -n 20 "$RUNNER_TEMP/emulator.log"
+          exit 1
       - name: Test the page view
         run: ./gradlew connectedDebugAndroidTest
       - name: Upload the reports when the tests fail
