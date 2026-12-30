@@ -240,3 +240,32 @@ export const promotePart = (slug, part, options) => request("POST", `${partPath(
  * @type {typeof promotePart}
  */
 export const promotePartToAlpha = (slug, part) => request("POST", `${partPath(slug, part)}/promote-alpha`);
+
+/**
+ * @typedef {{
+ *   settings: Record<import("../notifications/settings.js").Kind, boolean>,
+ *   devices: import("../notifications/devices.js").Device[],
+ *   pushKey: string | null,
+ * }} Notifications
+ */
+
+/** @returns {Promise<Notifications>} */
+export const getNotifications = () => request("GET", "/api/notifications");
+
+/**
+ * @param {import("../notifications/settings.js").Kind} kind
+ * @param {boolean} on
+ */
+export const changeNotificationSetting = (kind, on) => request("PUT", `/api/notifications/settings/${kind}`, { on });
+
+/**
+ * @param {{ name: string, endpoint: string, p256dh: string, auth: string }} browser
+ * @returns {Promise<{ id: string }>}
+ */
+export const addDevice = browser => request("POST", "/api/notifications/devices", browser);
+
+/** @param {string} id */
+export const removeDevice = id => request("DELETE", `/api/notifications/devices/${encodeURIComponent(id)}`);
+
+/** @param {string} id */
+export const testDevice = id => request("POST", `/api/notifications/devices/${encodeURIComponent(id)}/test`);

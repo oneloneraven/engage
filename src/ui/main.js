@@ -3,6 +3,7 @@ import "./styles.css";
 import { h } from "./dom.js";
 import { homePage } from "./pages/home.js";
 import { hubPage } from "./pages/hub.js";
+import { notificationsPage } from "./pages/notifications.js";
 import {
   homeRedirectPage,
   inboxRedirectPage,
@@ -21,6 +22,7 @@ const router = createRouter({
   routes: [
     { key: "home", pattern: /^\/$/, mount: homePage },
     { key: "other-repositories", pattern: /^\/other-repositories$/, mount: otherRepositoriesPage },
+    { key: "notifications", pattern: /^\/notifications$/, mount: notificationsPage },
     { key: "home-redirect", pattern: /^\/(?:search|releases)$/, mount: homeRedirectPage },
     { key: "repositories-redirect", pattern: /^\/repositories$/, mount: repositoriesRedirectPage },
     { key: "item-redirect", pattern: /^\/items\/([^/]+)$/, mount: itemRedirectPage },

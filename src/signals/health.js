@@ -1,4 +1,6 @@
 import { log } from "../lib/log.js";
+import { notifyDown, notifyRecovered } from "../notifications/notify.js";
+import { getProduct } from "../registry.js";
 
 const API_ORIGIN = "https://incidents.betterstack.com";
 const MONITORS_URL = `${API_ORIGIN}/api/v2/monitors?per_page=250`;
@@ -8,7 +10,7 @@ const TIMEOUT_MS = 10_000;
 const LEFT_OUT = new Set(["paused", "pending", "maintenance"]);
 
 /**
- * @typedef {{ DB: import("../lib/db.js").Database, BETTER_STACK_TOKEN?: string, APP_ENV?: string, RELEASE_VERSION?: string }} HealthEnv
+ * @typedef {import("../notifications/notify.js").NotifyEnv & { BETTER_STACK_TOKEN?: string }} HealthEnv
  * @typedef {{ id: string, name: string, url: string }} MonitorConfig
  * @typedef {"healthy" | "degraded" | "failing" | "unmonitored" | "unknown"} HealthStatus
  * @typedef {{ status: HealthStatus, reason: string | null, link: string | null }} Health
@@ -152,6 +154,28 @@ function monitorsOf(raw) {
 }
 
 /**
+ * Tells the owner once when a product starts failing, and once when it's healthy again. Nothing in between ends an
+ * outage, so a monitor that can't be reached is never reported as a recovery.
+ * @param {HealthEnv} env
+ */
+async function reportOutages(env) {
+  for (const [status, reported, tell] of /** @type {const} */ ([
+    ["failing", 1, notifyDown],
+    ["healthy", 0, notifyRecovered],
+  ])) {
+    const { results } = await env.DB.prepare(
+      "UPDATE health_state SET reported_down = ? WHERE status = ? AND reported_down <> ? RETURNING product",
+    )
+      .bind(reported, status, reported)
+      .all();
+    for (const row of results) {
+      const product = await getProduct(env, String(row.product));
+      if (product) await tell(env, product);
+    }
+  }
+}
+
+/**
  * Reads every product's Better Stack monitors and open incidents, and writes one `health_state` row per product.
  * Better Stack being unreachable makes monitored products unknown: an outage at the monitor isn't an outage of the product.
  * @param {HealthEnv} env
@@ -199,4 +223,5 @@ export async function refreshHealth(env, now) {
     return upsert.bind(slug, health.status, health.reason, health.link, JSON.stringify(states), checkedAt);
   });
   if (statements.length) await env.DB.batch(statements);
+  await reportOutages(env);
 }

@@ -47,7 +47,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ## The shell
 
-- **Top bar** (48px): the product switcher, then Guardian's state at the far end.
+- **Top bar** (48px): the product switcher, then Guardian's state and a bell at the far end. The bell opens Notifications.
   - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
   - Guardian's state is its mark, a dot and a line in words, linking to Guardian. It says its results are out of date when Engage last read them over 30 minutes ago, or most repositories were last checked over 36 hours ago.
 - **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the arrow beside it opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
@@ -103,6 +103,15 @@ Below 768px Home is a shorter overview. Needs you has one button a row, the atte
 ### Releases
 
 A Waiting table (release, repository, time waiting), then an Earlier table with each release's state and date. The open release shows its facts, the PRs included and CI status with a link to the run, with Approve in Coraxia (the attention fill, used only here) and Reject (a destructive outline). Below 768px both are docked at the bottom.
+
+### Notifications
+
+`/notifications`, opened by the bell.
+
+- **This browser** turns notifications on or off here. Only Firefox can get them: Engage sends through its push service and no other. If Firefox is blocking them, the page says how to allow them.
+- **What to send** has a tick box for each kind: releases waiting, something going down, new messages, and testers. Each applies to every device, and saves as you tick it.
+- **Devices** lists each one with when it was added and last reached, a Test button and Remove. A removed device gets nothing more. One whose browser has ended its registration removes itself.
+- A notification says what happened and to which product, never who or what they wrote. Choosing it opens its page in a new tab, so a half-written reply is never lost.
 
 ### Repositories
 

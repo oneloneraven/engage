@@ -1,4 +1,4 @@
-import { notifyNew } from "../discord.js";
+import { notifyNew } from "../notifications/notify.js";
 import { json } from "../lib/http.js";
 import { clientIp, isLimited } from "../lib/rate-limit.js";
 import { newId } from "../lib/ids.js";
