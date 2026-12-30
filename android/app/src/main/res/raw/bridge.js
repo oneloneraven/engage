@@ -6,12 +6,26 @@
   let last = 0;
 
   app.onmessage = ({ data }) => {
-    const { id, status, type, body } = JSON.parse(data);
+    const { id, status, type, body, phone } = JSON.parse(data);
     const { answer, fail } = waiting.get(id);
     waiting.delete(id);
+    if (phone) return answer(phone);
     if (!status) return fail(new TypeError("Failed to fetch"));
     const empty = [204, 205, 304].includes(status);
     answer(new Response(empty ? null : body, { status, headers: { "Content-Type": type } }));
+  };
+
+  const ask = question =>
+    new Promise((answer, fail) => {
+      const id = ++last;
+      waiting.set(id, { answer, fail });
+      app.postMessage(JSON.stringify({ id, ...question }));
+    });
+
+  window.engagePhone = {
+    read: () => ask({ phone: "read" }),
+    turnOn: () => ask({ phone: "on" }),
+    turnOff: () => ask({ phone: "off" }),
   };
 
   window.fetch = (resource, options = {}) => {
@@ -19,10 +33,6 @@
     if (method === "GET") return read(resource, options);
     const { pathname, search, origin } = new URL(resource, location.href);
     if (origin !== location.origin) return Promise.reject(new TypeError("Failed to fetch"));
-    return new Promise((answer, fail) => {
-      const id = ++last;
-      waiting.set(id, { answer, fail });
-      app.postMessage(JSON.stringify({ id, method, path: pathname + search, body: options.body ?? null }));
-    });
+    return ask({ method, path: pathname + search, body: options.body ?? null });
   };
 })();

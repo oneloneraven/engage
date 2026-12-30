@@ -5,7 +5,9 @@ import { handleGithubWebhook } from "./github/webhook.js";
 import { removeOldEvents, routeEvents } from "./api/events.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity, appIdentity } from "./lib/access.js";
+import { sendToPhones } from "./notifications/devices.js";
 import { removeOldNotifications } from "./notifications/notify.js";
+import { handleConnect } from "./notifications/phones.js";
 import { handleAccountDelete } from "./intake/accounts.js";
 import { handleInboundEmail } from "./email/inbound.js";
 import { handleSubmission } from "./intake/submissions.js";
@@ -55,6 +57,8 @@ import { removeUnconfirmed } from "./testers/store.js";
  *   INTAKE_WEB_LIMITER?: import("./lib/rate-limit.js").RateLimiter,
  *   INTAKE_APP_LIMITER?: import("./lib/rate-limit.js").RateLimiter,
  *   ACCOUNT_LIMITER?: import("./lib/rate-limit.js").RateLimiter,
+ *   DEVICE_LIMITER?: import("./lib/rate-limit.js").RateLimiter,
+ *   PHONES?: import("./notifications/phones.js").PhonesEnv["PHONES"],
  *   CLOUDFLARE_ACCOUNT_ID?: string,
  *   BETTER_STACK_TOKEN?: string,
  *   CLOUDFLARE_ANALYTICS_TOKEN?: string,
@@ -94,7 +98,7 @@ const CRON_JOBS = {
     snapshotRequests,
   ],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases],
+  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases, sendToPhones],
   "*/15 * * * *": [refreshPlay],
 };
 
@@ -105,6 +109,7 @@ const TESTER_FORMS = {
   "/v1/testers/leave": handleLeave,
 };
 
+const PHONES_PATH = "/v1/devices/connect";
 const FEED_PATH = /^\/v1\/testimonials\/([^/]+)$/;
 const ACCOUNT_PATH = /^\/v1\/accounts\/([^/]+)\/([^/]+)$/;
 
@@ -125,6 +130,7 @@ function decodeSegments(...segments) {
 async function routePublic(request, env, ctx) {
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/github/webhook") return handleGithubWebhook(request, env);
+  if (pathname === PHONES_PATH && request.method === "GET") return handleConnect(request, env);
   if (pathname === "/v1/submissions" && ["POST", "OPTIONS"].includes(request.method)) {
     return handleSubmission(request, env, ctx);
   }
@@ -155,7 +161,7 @@ function routeOf({ hostname, pathname }, env) {
   }
   if (env.APP_HOST && hostname === env.APP_HOST) return adminRouteTemplate(pathname);
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) {
-    if (pathname === "/v1/github/webhook" || pathname === "/v1/submissions") return pathname;
+    if (["/v1/github/webhook", "/v1/submissions", PHONES_PATH].includes(pathname)) return pathname;
     if (Object.hasOwn(TESTER_FORMS, pathname)) return pathname;
     if (FEED_PATH.test(pathname)) return "/v1/testimonials/:product";
     if (ACCOUNT_PATH.test(pathname)) return "/v1/accounts/:product/:account";
@@ -187,6 +193,8 @@ async function handle(request, env, ctx) {
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) return routePublic(request, env, ctx);
   return notFound();
 }
+
+export { PhoneConnections } from "./notifications/phones.js";
 
 export default {
   fetch: withErrorBoundary(handle, routeOf),

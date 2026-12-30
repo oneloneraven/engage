@@ -1,6 +1,7 @@
 import { recordAudit } from "../audit.js";
 import { newId } from "../lib/ids.js";
 import { log } from "../lib/log.js";
+import { connections, hashOf, newKey } from "./phones.js";
 import { areBrowserKeys, isPushAddress, publicKeyOf, sendPush } from "./web-push.js";
 
 const ENDED = "system:push";
@@ -12,6 +13,7 @@ const ENDED = "system:push";
  *   APP_ENV?: string,
  *   RELEASE_VERSION?: string,
  *   WEB_PUSH_KEY?: string,
+ *   PHONES?: import("./phones.js").PhonesEnv["PHONES"],
  * }} DevicesEnv
  * @typedef {{ id: string, type: "browser" | "phone", name: string, addedAt: string, reachedAt: string | null }} Device
  * @typedef {{ id: number, title: string, body: string, path: string }} Message
@@ -23,6 +25,25 @@ const ENDED = "system:push";
  */
 export const pushKey = env => (env.WEB_PUSH_KEY ? publicKeyOf(env.WEB_PUSH_KEY) : null);
 
+/** @param {Record<string, unknown>} row */
+const isPhone = row => row.type === "phone";
+
+/**
+ * Asks for something the caller can do without when the phones' connections can't be reached.
+ * @template T
+ * @param {DevicesEnv} env
+ * @param {(phones: import("./phones.js").Connections) => Promise<T>} ask
+ * @param {T} otherwise
+ */
+async function reaching(env, ask, otherwise) {
+  try {
+    return await ask(connections(env));
+  } catch (error) {
+    log(env, "warn", "phones.unreachable", { errorName: error instanceof Error ? error.name : "unknown" });
+    return otherwise;
+  }
+}
+
 /**
  * @param {DevicesEnv} env
  * @returns {Promise<Device[]>}
@@ -31,12 +52,13 @@ export async function listDevices(env) {
   const { results } = await env.DB.prepare(
     "SELECT id, type, name, added_at, reached_at FROM devices ORDER BY added_at, id",
   ).all();
+  const seen = results.some(isPhone) ? await reaching(env, phones => phones.seen(), {}) : {};
   return results.map(row => ({
     id: String(row.id),
     type: /** @type {Device["type"]} */ (row.type),
     name: String(row.name),
     addedAt: String(row.added_at),
-    reachedAt: /** @type {string | null} */ (row.reached_at),
+    reachedAt: seen[String(row.id)] ?? /** @type {string | null} */ (row.reached_at),
   }));
 }
 
@@ -62,15 +84,34 @@ export async function addBrowser(env, { name, endpoint, p256dh, auth }, actor) {
 }
 
 /**
+ * Registers a phone. Its key is returned this once, and only its hash is kept.
+ * @param {DevicesEnv} env
+ * @param {{ name: string }} phone
+ * @param {string} actor
+ * @returns {Promise<{ id: string, key: string, after: number }>} `after` is the newest notification it needn't be sent
+ */
+export async function addPhone(env, { name }, actor) {
+  const id = newId();
+  const key = newKey();
+  await env.DB.prepare("INSERT INTO devices (id, type, name, added_at, key_hash) VALUES (?, 'phone', ?, ?, ?)")
+    .bind(id, name, new Date().toISOString(), await hashOf(key))
+    .run();
+  await recordAudit(env, { actor, action: "device.added", targetType: "device", targetId: id });
+  const newest = await env.DB.prepare("SELECT MAX(id) AS id FROM notifications").first();
+  return { id, key, after: Number(newest?.id ?? 0) };
+}
+
+/**
  * @param {DevicesEnv} env
  * @param {string} id
  * @param {string} actor
  * @returns {Promise<boolean>} whether there was one to remove
  */
 export async function removeDevice(env, id, actor) {
-  const { meta } = await env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(id).run();
-  if (meta.changes === 0) return false;
+  const removed = await env.DB.prepare("DELETE FROM devices WHERE id = ? RETURNING type").bind(id).first();
+  if (!removed) return false;
   await recordAudit(env, { actor, action: "device.removed", targetType: "device", targetId: id });
+  if (isPhone(removed)) await reaching(env, phones => phones.drop(id), undefined);
   return true;
 }
 
@@ -105,7 +146,21 @@ async function sendToBrowser(env, row, message) {
  * @param {Message} message
  * @returns {Promise<void>}
  */
-export async function sendToBrowsers(env, message) {
+export async function sendToDevices(env, message) {
+  await Promise.all([sendToBrowsers(env, message), sendToPhones(env)]);
+}
+
+/**
+ * Sends every phone what it's still waiting for. Also run on a timer, in case the connections couldn't be reached.
+ * @param {DevicesEnv} env
+ */
+export async function sendToPhones(env) {
+  const phone = await env.DB.prepare("SELECT id FROM devices WHERE type = 'phone' LIMIT 1").first();
+  if (phone) await connections(env).send();
+}
+
+/** @param {DevicesEnv} env @param {Message} message */
+async function sendToBrowsers(env, message) {
   const { results } = await env.DB.prepare("SELECT * FROM devices WHERE type = 'browser'").all();
   if (results.length === 0) return;
   if (!env.WEB_PUSH_KEY) {
@@ -122,10 +177,14 @@ export async function sendToBrowsers(env, message) {
  * @returns {Promise<void>}
  */
 export async function testDevice(env, id) {
-  const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ? AND type = 'browser'").bind(id).first();
+  const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
   if (!row) throw new Error("not-found");
-  if (!env.WEB_PUSH_KEY) throw new Error("push-not-configured");
   const message = { id: 0, title: "Test from Engage", body: "Notifications work here.", path: "/notifications" };
+  if (isPhone(row)) {
+    if (!(await connections(env).sendTo(id, message))) throw new Error("phone-not-connected");
+    return;
+  }
+  if (!env.WEB_PUSH_KEY) throw new Error("push-not-configured");
   const outcome = await sendToBrowser(env, row, message);
   if (outcome === "gone") throw new Error("device-gone");
   if (outcome === "failed") throw new Error("device-unreachable");

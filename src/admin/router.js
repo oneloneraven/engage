@@ -8,7 +8,7 @@ import { issueDraft } from "../github/issue-draft.js";
 import { json, notFound } from "../lib/http.js";
 import { log } from "../lib/log.js";
 import { codePointLength } from "../lib/text.js";
-import { addBrowser, listDevices, pushKey, removeDevice, testDevice } from "../notifications/devices.js";
+import { addBrowser, addPhone, listDevices, pushKey, removeDevice, testDevice } from "../notifications/devices.js";
 import { changeSetting, KINDS, readSettings } from "../notifications/settings.js";
 import { getProduct } from "../registry.js";
 import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
@@ -67,6 +67,7 @@ const CLIENT_ERRORS = {
   "browser-not-supported": 400,
   "device-gone": 410,
   "device-unreachable": 502,
+  "phone-not-connected": 409,
   "push-not-configured": 502,
 };
 
@@ -100,6 +101,7 @@ const browserSchema = v.strictObject({
   p256dh: v.pipe(v.string(), v.maxLength(200)),
   auth: v.pipe(v.string(), v.maxLength(100)),
 });
+const phoneSchema = v.strictObject({ name: trimmedText(1, 60) });
 const replySchema = v.strictObject({ text: trimmedText(1, 10_000) });
 const issueSchema = v.strictObject({
   repo: v.pipe(v.string(), v.maxLength(140)),
@@ -463,6 +465,11 @@ async function deviceAdd({ env, actor, request }) {
 }
 
 /** @param {RouteContext} context */
+async function phoneAdd({ env, actor, request }) {
+  return json(await addPhone(env, await bodyOf(phoneSchema, request), actor), 201);
+}
+
+/** @param {RouteContext} context */
 async function deviceRemove({ env, actor, params: [id] }) {
   if (!(await removeDevice(env, id, actor))) throw new Error("not-found");
   return json({ ok: true });
@@ -508,6 +515,7 @@ const ROUTES = [
   { pattern: /^\/api\/notifications$/, handlers: { GET: notificationsRead } },
   { pattern: /^\/api\/notifications\/settings\/([a-z]+)$/, handlers: { PUT: notificationSettingChange } },
   { pattern: /^\/api\/notifications\/devices$/, handlers: { POST: deviceAdd } },
+  { pattern: /^\/api\/notifications\/phones$/, handlers: { POST: phoneAdd } },
   { pattern: /^\/api\/notifications\/devices\/([^/]+)$/, handlers: { DELETE: deviceRemove } },
   { pattern: /^\/api\/notifications\/devices\/([^/]+)\/test$/, handlers: { POST: deviceTest } },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },

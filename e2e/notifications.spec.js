@@ -141,6 +141,47 @@ describe("notifications", () => {
     await expect(panel("browser").$("button=Turn on")).toBeDisplayed();
   });
 
+  describe("in the Android app", () => {
+    let script;
+    /** Stands in for the app, which answers the page about its phone. */
+    const inApp = async phone => {
+      script = await browser.addInitScript(state => {
+        const answer = changes => async () => Object.assign(state, changes);
+        window.engagePhone = {
+          read: answer({}),
+          turnOn: answer({ id: "phone", isLimited: false }),
+          turnOff: answer({ id: null }),
+        };
+      }, phone);
+    };
+    const PHONE = { ...LAPTOP, id: "phone", type: "phone", name: "OnePlus 13" };
+
+    afterEach(() => script.remove());
+
+    it("turns this phone on and off", async () => {
+      await inApp({ id: null, isBlocked: false, isLimited: true, error: null });
+      await mockPage();
+      await browser.url("/notifications");
+      await panel("phone").$("button=Turn on").waitForExist();
+      await expect(panel("browser")).not.toBeExisting();
+      await mockPage([PHONE]);
+      await panel("phone").$("button=Turn on").click();
+      await expect($("main [role=status]")).toHaveText("This phone now gets notifications.");
+      await expect(device("phone")).toHaveText(expect.stringContaining("(this phone)"));
+      await panel("phone").$("button=Turn off").click();
+      await expect($("main [role=status]")).toHaveText("This phone no longer gets notifications.");
+    });
+
+    it("says when Android stops them while the phone sleeps", async () => {
+      await inApp({ id: "phone", isBlocked: false, isLimited: true, error: null });
+      await mockPage([PHONE]);
+      await browser.url("/notifications");
+      await expect(panel("phone")).toHaveText(expect.stringContaining("when it sleeps"));
+      await panel("phone").$("button=Let it run").click();
+      await expect(panel("phone")).toHaveText(expect.stringContaining("even while Engage is closed"));
+    });
+  });
+
   it("says how to allow them when Firefox is blocking them", async function () {
     if (!isFirefox()) this.skip();
     await mockPage();

@@ -2,6 +2,7 @@ import { changeNotificationSetting, getNotifications, removeDevice, testDevice }
 import { emptyRow, panel, stackedTable } from "../components.js";
 import { failure, guarded, h, loading, replace } from "../dom.js";
 import { formatDay, formatTime } from "../format.js";
+import { isApp, thisPhone, turnOffPhone, turnOnPhone } from "../this-phone.js";
 import { canNotify, isBlocked, thisDevice, turnOff, turnOn } from "../push.js";
 
 /** @typedef {import("../api.js").Notifications} Notifications */
@@ -15,6 +16,8 @@ const KINDS = /** @type {const} */ ([
 
 const BLOCKED =
   "Firefox is blocking Engage's notifications. Allow them from the icon beside the address, then try again.";
+
+const PHONE_BLOCKED = "Android is blocking Engage's notifications. Allow them in the phone's settings, then try again.";
 
 /** @param {string} label @param {() => Promise<void>} action @param {string} className @param {string} [about] */
 const button = (label, action, className, about) =>
@@ -67,9 +70,50 @@ export function notificationsPage(container) {
     }
   };
 
+  const text = (/** @type {string} */ words) => h("p", null, words);
+
+  /** @param {import("../this-phone.js").Phone} phone */
+  function phonePanel({ id, isBlocked, isLimited }) {
+    const on = (/** @type {string} */ label) =>
+      button(
+        label,
+        reporting(async () => {
+          const phone = await turnOnPhone(id !== null);
+          if (phone.isBlocked) throw new Error(PHONE_BLOCKED);
+          return phone.isLimited
+            ? "This phone now gets notifications, but only while it's awake."
+            : "This phone now gets notifications.";
+        }),
+        "cs-primary",
+      );
+    const off = button(
+      "Turn off",
+      reporting(async () => {
+        await turnOffPhone();
+        return "This phone no longer gets notifications.";
+      }),
+      "",
+    );
+    if (!id)
+      return [
+        text(
+          "This phone isn't getting notifications. Engage keeps its own connection open for them, so Android asks you to allow notifications, and to let Engage run in the background.",
+        ),
+        on("Turn on"),
+      ];
+    if (isBlocked) return [text(PHONE_BLOCKED), h("div", { class: "row-actions" }, on("Try again"), off)];
+    if (isLimited)
+      return [
+        text(
+          "This phone stops getting notifications when it sleeps, because Android closes Engage's connection. Let Engage run in the background to keep them coming.",
+        ),
+        h("div", { class: "row-actions" }, on("Let it run"), off),
+      ];
+    return [text("This phone gets notifications, even while Engage is closed and the phone is asleep."), off];
+  }
+
   /** @param {string | null} here this browser's id @param {string | null} pushKey */
   function browserPanel(here, pushKey) {
-    const text = (/** @type {string} */ words) => h("p", null, words);
     if (!canNotify())
       return text("This browser can't get Engage's notifications. Open this page in Firefox to turn them on.");
     if (!pushKey) return text("Notifications aren't set up on this server yet.");
@@ -136,7 +180,12 @@ export function notificationsPage(container) {
             h(
               "tr",
               { "data-id": id },
-              h("td", null, name, id === here && h("span", { class: "muted" }, " (this browser)")),
+              h(
+                "td",
+                null,
+                name,
+                id === here && h("span", { class: "muted" }, isApp ? " (this phone)" : " (this browser)"),
+              ),
               h("td", null, formatDay(addedAt)),
               h("td", null, reachedAt ? formatTime(reachedAt) : "Not yet"),
               h(
@@ -157,7 +206,7 @@ export function notificationsPage(container) {
                   button(
                     "Remove",
                     reporting(async () => {
-                      await (id === here ? turnOff(id) : removeDevice(id));
+                      await (id !== here ? removeDevice(id) : isApp ? turnOffPhone() : turnOff(id));
                       return `Removed ${name}. It won't get any more notifications.`;
                     }),
                     "cs-small cs-destructive",
@@ -172,11 +221,14 @@ export function notificationsPage(container) {
 
   async function load() {
     const { settings, devices, pushKey } = await getNotifications();
-    const here = await thisDevice(devices);
+    const phone = await thisPhone(devices);
+    const here = phone ? phone.id : await thisDevice(devices);
     if (!alive) return;
     replace(
       body,
-      panel("browser-title", "This browser", h("div", { class: "panel-body" }, browserPanel(here, pushKey))),
+      phone
+        ? panel("phone-title", "This phone", h("div", { class: "panel-body" }, phonePanel(phone)))
+        : panel("browser-title", "This browser", h("div", { class: "panel-body" }, browserPanel(here, pushKey))),
       panel("kinds-title", "What to send", h("div", { class: "panel-body settings" }, settingsList(settings)), {
         meta: "To every device",
       }),

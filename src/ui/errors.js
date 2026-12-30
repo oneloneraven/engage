@@ -32,6 +32,7 @@ const SENTENCES = {
   "browser-not-supported": "Couldn't turn on notifications: Engage can only send them to Firefox.",
   "push-not-configured": "Couldn't send: notifications aren't set up on this server yet.",
   "device-gone": "That browser has stopped accepting notifications, so it's been removed. Turn them on there again.",
+  "phone-not-connected": "That phone isn't connected. Open Engage on it, then try again.",
   "device-unreachable": "Couldn't send the test: try again in a minute.",
   forbidden: "You're not signed in to Engage any more: reload the page to sign in again.",
   network: "Couldn't reach Engage: check your connection and try again.",
