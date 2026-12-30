@@ -33,12 +33,20 @@ const PAGES = [
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 
+/** On a phone the bar covers the end of the page until it's scrolled, so axe checks it in a window as tall as the page. */
 async function violations() {
+  const { width, height, page } = await browser.execute(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    page: document.documentElement.scrollHeight,
+  }));
+  if (width < 768 && page > height) await browser.setViewport({ width, height: page });
   await browser.execute(axeSource);
   const result = await browser.execute(
     tags => window.axe.run(document, { runOnly: { type: "tag", values: tags } }),
     WCAG_22_AA,
   );
+  await browser.setViewport({ width, height });
   return result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(", ")}`);
 }
 
@@ -291,6 +299,24 @@ for (const colorScheme of ["light", "dark"])
         expect(await violations()).toEqual([]);
         await browser.keys("Escape");
       });
+
+      if (label === "phone") {
+        it("the list of products has no WCAG 2.2 AA violations", async () => {
+          await browser.url("/");
+          await $("nav.phone-bar").$("button=Products").click();
+          await $("#nav-toggle-deaftly").click();
+          expect(await violations()).toEqual([]);
+          await browser.execute(() => localStorage.clear());
+        });
+
+        it("the sheet of a product's pages has no WCAG 2.2 AA violations", async () => {
+          await browser.url("/climbing-logbook");
+          await $("button.page-picker").click();
+          await $("dialog.sheet").waitForDisplayed();
+          expect(await violations()).toEqual([]);
+          await browser.keys("Escape");
+        });
+      }
 
       it("a usage breakdown has no WCAG 2.2 AA violations", async () => {
         await browser.mock(api("/api/products/climbing-logbook/usage/site-downloads")).then(mock =>

@@ -30,7 +30,7 @@ Engage shares its look with the other Core Suite tools. The tokens, fonts, shell
 - **Shell:** the top bar, the left navigation, the page header and the main area.
 - **Components:** panels, tables, stat tiles, buttons, the segmented control, tabs, status pills and dots, check cells with a legend, the split layout with its side panel, key-value lists, and form fields.
 - **Marks:** the E mark is the top-bar logo and the favicon set, served from fixed paths under `/marks/`.
-- **Controls** are 32px tall (28px for row actions), and 44px on a coarse pointer. Both pass WCAG 2.2 AA's 24px minimum target.
+- **Controls** are 32px tall (28px for row actions), and 44px on a coarse pointer or below 768px. Both pass WCAG 2.2 AA's 24px minimum target.
 - **Focus** is a 2px `--accent` outline with a 2px offset on everything focusable. It is never removed.
 
 No hostname is written into the UI's code: the links to the other tools come from server configuration.
@@ -53,7 +53,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 - **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the arrow beside it opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
   - **A page shows only when the product can use it.** In order: Overview, Inbox (it takes feedback or email), Releases, Health, Usage (it has a usage figure configured), its own pages, then Repositories (Guardian checks at least one). An address for a page a product can't use is Not found.
   - **Two counts.** Orange is what needs you: replies owed, releases waiting, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
-- **Below 768px** the sidebar collapses to a menu button in the top bar, and Guardian's state shortens to a few words. Below 400px the switcher also drops its visible name, keeping the mark and chevron, so the status is never cut short.
+- **Below 768px** a bar at the bottom has Home and Products. Products opens the sidebar's list in place of the page, and closing it goes back to where you were. A product page's title opens a sheet of that product's other pages. Whatever a page docks at the bottom, such as a reply box, takes the bar's place. Guardian's state shortens to a few words. Below 400px the switcher also drops its visible name, keeping the mark and chevron, so the status is never cut short.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
 - **Page header:** the title, then a muted context line (a date, counts) beside it.
 
@@ -72,7 +72,9 @@ A page header with today's date, then three sections, each a panel with a one-li
    - **Usage** is the part's first headline figure with today's count so far and its change, leading to its details. Internal tools say so instead.
    - A cell with nothing to show says which: "Not tracked" (no release source), "Not monitored", "No pre-release" or "No data yet", with a Set up link where a runbook turns it on.
 
-When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. Every column is still there, and nothing scrolls sideways.
+When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. Nothing scrolls sideways.
+
+Below 768px Home is a shorter overview. Needs you has one button a row, the attention one if there is one. Inbox lists only products with new messages, and how many. Products shows each part's health, its production version, and its pre-release if it has one. Usage and Promote are on the product's Overview.
 
 ### Product hub
 
@@ -92,7 +94,7 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 
 - **Two panes from 768px:** the message list and the open item. Below 768px there is one pane, the list first, then the item with a way back.
 - **The list:** a search field and filters (All, Reply owed, Junk, and more filters for kind and the archived view), then rows. A row has a 32px avatar in the product's tint, the subject (bold when unread, with an unread dot), the time, a line of preview, and small tags (Reply owed, Issue report, Starred, Archived). A tag never repeats the title.
-- **The item:** chips for the kind, source and any state, the subject as the page title, then a toolbar of icon buttons: Reply (primary), GitHub issue, Star, Archive, Quote, and Delete pushed to the end as a destructive outline. Each has its name as its accessible name and tooltip. An unavailable action is disabled in place, with the reasons in one muted line. Delete confirms inline.
+- **The item:** chips for the kind, source and any state, the subject as the page title, then a toolbar of icon buttons: Reply (primary), GitHub issue, Star, Archive, Quote, and Delete pushed to the end as a destructive outline. Each has its name as its accessible name and tooltip. An unavailable action is disabled in place, with the reasons in one muted line. Delete confirms inline. Below 768px the toolbar is Star and More actions, which opens a sheet of the rest, and the reply box is always there, docked at the bottom, when there's an address to reply to.
 - **Product admin:** one outlined button per link template whose field the item holds, each naming what it opens.
 - **The thread** sits in a column of at most 72 characters: their messages on `--surface`, yours on an `--accent` tint. The composer is docked under it and says who the reply goes to and from which address. Formatted views of inbound HTML stay in a sandboxed frame.
 - **Junk** is the inbox layout at `?state=junk`, with a link back, and Not junk and Delete for good on each row.
@@ -100,7 +102,7 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 
 ### Releases
 
-A Waiting table (release, repository, time waiting), then an Earlier table with each release's state and date. The open release shows its facts, the PRs included and CI status with a link to the run, with Approve in Coraxia (the attention fill, used only here) and Reject (a destructive outline).
+A Waiting table (release, repository, time waiting), then an Earlier table with each release's state and date. The open release shows its facts, the PRs included and CI status with a link to the run, with Approve in Coraxia (the attention fill, used only here) and Reject (a destructive outline). Below 768px both are docked at the bottom.
 
 ### Repositories
 
@@ -116,7 +118,7 @@ A Waiting table (release, repository, time waiting), then an Earlier table with 
 
 - **Buttons:** primary, secondary (outline), destructive (a `--danger` outline) and attention (the approve action only). Labels say what happens: "Send reply", "Approve in Coraxia", "Delete for good".
 - **Status pill:** a dot and a word, never colour alone. Dot: neutral for Healthy, `--attention` for Degraded, `--danger` for Failing. Not monitored and Unknown are never shown as Healthy.
-- **Tables:** a wide table scrolls inside its panel and never scrolls the page sideways. Long subjects and names truncate in the cell and keep their actions in view.
+- **Tables:** a wide table scrolls inside its panel and never scrolls the page sideways. Below 768px a table with more than a name and a number (`stackedTable`) becomes a block per row, each cell under its column's name. Long subjects and names truncate in the cell and keep their actions in view.
 - **Sparklines** are a line in the product colour with a fill below, and each has `role="img"` and a label saying what it shows and which way it's going.
 - **Empty states** are one sentence and the next action, if there is one. They are never styled as errors.
 - **Fire:** the mark, the short rule beside a Needs you heading, and the attention fill on approve actions. Nothing else.

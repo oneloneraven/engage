@@ -1,5 +1,5 @@
 import { getBreakdown, getProduct } from "../api.js";
-import { emptyRow, fact, figureLink, panel, pill, table } from "../components.js";
+import { emptyRow, fact, figureLink, panel, pill, stackedTable, table } from "../components.js";
 import { failure, h, link, loading, replace, setupState } from "../dom.js";
 import { onRefresh, redraw, updatedStamp } from "../live.js";
 import {
@@ -86,7 +86,7 @@ export const healthPage = (container, { product }) =>
         panel(
           "monitors-title",
           "Monitors",
-          table(
+          stackedTable(
             [{ text: "Monitor" }, { text: "Status" }, { text: "Action", class: "cs-actions" }],
             health.monitors.map(monitor =>
               h(
@@ -158,7 +158,7 @@ const planPanel = ({ readAt, rows }) =>
     "plan-title",
     "Cloudflare usage",
     [
-      table(
+      stackedTable(
         [
           { text: "Last 30 days" },
           { text: "Limit used", class: "cs-num" },

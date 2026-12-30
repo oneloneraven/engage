@@ -376,30 +376,6 @@ describe("shell", () => {
     await browser.waitUntil(async () => (await browser.getUrl()).includes("/deaftly"));
     await expect(navLink(DEAFTLY_INBOX)).toHaveAttribute("aria-current", "page");
   });
-
-  it("at 375px opens the nav from the menu button without scrolling sideways", async () => {
-    await browser.setViewport({ width: 375, height: 812 });
-    try {
-      await browser.url("/");
-      await $(".cs-switcher-button").waitForExist();
-      const menu = $("button[aria-label=Menu]");
-      await expect(menu).toBeDisplayed();
-      await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
-      await menu.click();
-      await expect(menu).toHaveAttribute("aria-expanded", "true");
-      await expect(navItem("Other repositories")).toBeDisplayed();
-      await navItem("Other repositories").click();
-      await expect($("h1")).toHaveText("Other repositories");
-      await expect(menu).toHaveAttribute("aria-expanded", "false");
-      await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
-      const overflow = await browser.execute(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(overflow).toBeLessThanOrEqual(0);
-    } finally {
-      await browser.setViewport({ width: 1280, height: 900 });
-    }
-  });
 });
 
 const section = id => $(`section[aria-labelledby="${id}-title"]`);
@@ -788,9 +764,7 @@ describe("home", () => {
           .map(cell => getComputedStyle(cell, "::before").content),
       );
       expect(labels).toEqual(['"Production"', '"Pre-release"', '"Health"', `"${USAGE}"`]);
-      for (const column of ["New", "Open", "Reply owed", "Oldest reply owed", "Latest message"])
-        await expect(cellOf(inboxRow("cl"), column)).toBeDisplayed();
-      await expect(partRow("deaftly", "app").$("button=Promote")).toBeDisplayed();
+      await expect(cellOf(inboxRow("cl"), "New")).toBeDisplayed();
       const cut = await browser.execute(() =>
         [...document.querySelectorAll(".home .named > a, .home .part-name .cell-text")]
           .filter(el => el.scrollWidth > el.clientWidth)
@@ -3079,5 +3053,208 @@ describe("promoting a beta", () => {
     await expect(line.$(".beta-version")).toHaveText("v1.17.0");
     await expect(line).toHaveText(expect.stringContaining("7 releases, 3 days ahead of production"));
     await expect(line.$("a*=Approve in Coraxia")).toBeExisting();
+  });
+});
+
+describe("on a phone", () => {
+  const bar = () => $("nav.phone-bar");
+  const products = () => bar().$("button=Products");
+  const sheet = () => $("dialog.sheet");
+
+  before(() => browser.setViewport({ width: 360, height: 800 }));
+  after(() => browser.setViewport({ width: 1280, height: 900 }));
+
+  it("has Home and Products at the bottom, and no menu button", async () => {
+    await browser.url("/");
+    await expect($("button[aria-label=Menu]")).not.toBeExisting();
+    await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
+    await expect(bar().$("a*=Home")).toHaveAttribute("aria-current", "page");
+    await expect(bar().$("a*=Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("need you"));
+    const bottom = await browser.execute(el => el.getBoundingClientRect().bottom - window.innerHeight, await bar());
+    expect(Math.abs(bottom)).toBeLessThanOrEqual(1);
+  });
+
+  it("opens the list of products in place of the page, and closes it on a choice", async () => {
+    await browser.url("/");
+    await products().click();
+    await expect(products()).toHaveAttribute("aria-expanded", "true");
+    await expect($("main")).not.toBeDisplayed();
+    await $("#nav-toggle-deaftly").click();
+    await expect($('nav[aria-label=Main] a[href="/deaftly/testers"]')).toBeDisplayed();
+    expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    await $('nav[aria-label=Main] a[href="/deaftly/testers"]').click();
+    await expect($("h1")).toHaveText("Testers");
+    await expect(products()).toHaveAttribute("aria-expanded", "false");
+    await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
+  });
+
+  it("puts the page back where it was when the list of products is closed without a choice", async () => {
+    await browser.url("/");
+    await productRow("cl").waitForExist();
+    await browser.execute(() => window.scrollTo(0, 200));
+    await products().click();
+    await products().click();
+    expect(await browser.execute(() => Math.round(window.scrollY))).toBe(200);
+  });
+
+  it("opens the product's other pages from the page's title", async () => {
+    await browser.url("/climbing-logbook");
+    const title = $("button.page-picker");
+    await title.waitForExist();
+    const covers = await browser.execute(
+      (button, heading) => {
+        const { left, top, width, height } = heading.getBoundingClientRect();
+        return document.elementFromPoint(left + width / 2, top + height / 2) === button;
+      },
+      await title,
+      await $("h1"),
+    );
+    expect(covers).toBe(true);
+    await title.click();
+    await expect(sheet()).toBeDisplayed();
+    await expect(sheet().$('a[href="/climbing-logbook"]')).toHaveAttribute("aria-current", "page");
+    await browser.keys("Escape");
+    await expect(sheet()).not.toBeExisting();
+    await expect(title).toBeFocused();
+    await title.click();
+    await sheet().$('a[href="/climbing-logbook/health"]').click();
+    await expect($("h1")).toHaveText("Health");
+    await expect(sheet()).not.toBeExisting();
+    await expect($("button.page-picker")).toBeFocused();
+  });
+
+  it("shows Home as an overview: one button each, new messages, then versions and health", async () => {
+    await mockHome({
+      counts: homeCounts({ new: 4 }),
+      releases: { releases: [waitingRelease("r1")] },
+    });
+    await browser.url("/");
+    const actions = needsRow("release").$(".row-actions");
+    await expect(actions.$("a*=Approve release")).toBeDisplayed();
+    await expect(actions.$("a*=Review")).not.toBeDisplayed();
+    await expect(cellOf(inboxRow("cl"), "New")).toBeDisplayed();
+    await expect(cellOf(inboxRow("cl"), "Open")).not.toBeDisplayed();
+    const web = partRow("cl", "web-app");
+    await expect(cellOf(web, "Production")).toBeDisplayed();
+    await expect(cellOf(web, "Health")).toBeDisplayed();
+    await expect(cellOf(web, USAGE)).not.toBeDisplayed();
+    await expect($(".home").$("button=Promote")).not.toBeDisplayed();
+    expect(await pageOverflow()).toBeLessThanOrEqual(0);
+  });
+
+  it("replies from a box docked in place of the bar", async () => {
+    const replies = await browser.mock(api("/api/items/*/replies"), { method: "post" });
+    replies.respond({ error: "send-failed" }, { statusCode: 502, fetchResponse: false });
+    await openItem(ids().email);
+    await expect(bar()).not.toBeDisplayed();
+    await expect($("#reply-text")).toBeDisplayedInViewport();
+    await $("#reply-text").setValue("Yes, it does.");
+    await $("button=Send reply").click();
+    await expect($('[aria-label="Reply"] [role=alert]')).toHaveText(expect.stringContaining("Couldn't send the reply"));
+    await expect($("#reply-text")).toHaveValue("Yes, it does.");
+    await expect($("button=Send reply")).toBeDisplayedInViewport();
+  });
+
+  it("starts in the reply box from Home's Reply button", async () => {
+    await browser.url(`${CL_INBOX}/${ids().email}?reply`);
+    await expect($("#reply-text")).toBeFocused();
+  });
+
+  it("has no reply box, and the bar, when there's no address to reply to", async () => {
+    await openItem(ids().noEmail);
+    await expect($("#reply-text")).not.toBeDisplayed();
+    await expect(bar()).toBeDisplayed();
+  });
+
+  it("keeps Star beside a sheet of the other actions", async () => {
+    await openItem(ids().email);
+    await expect(toolbarButton("Star")).toBeDisplayed();
+    await expect(toolbarButton("Archive")).not.toBeDisplayed();
+    await toolbarButton("More actions").click();
+    const names = await sheet()
+      .$$(".sheet-list > *")
+      .map(control => control.getText());
+    expect(names).toEqual(["Create GitHub issue", "Archive", "Quote", "Delete"]);
+    await expect(sheet().$("button=Quote")).toBeDisabled();
+    await sheet().$("button=Delete").click();
+    await expect(sheet()).not.toBeExisting();
+    await expect($(".toolbar").$("button=Delete for good")).toBeDisplayed();
+    await $(".toolbar").$("button=Keep it").click();
+    await toolbarButton("More actions").click();
+    await sheet().$("button=Create GitHub issue").click();
+    await expect($("#draft-title")).toBeDisplayed();
+  });
+
+  it("docks Approve and Reject in place of the bar", async () => {
+    const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
+    await mock.respond({ error: "release-not-approved-in-coraxia" }, { statusCode: 409 });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect(decide().$("a=Approve in Coraxia")).toBeDisplayedInViewport();
+    await expect(decide().$("button=Reject")).toBeDisplayedInViewport();
+    await expect(bar()).not.toBeDisplayed();
+    await decide().$("button=Reject").click();
+    await expect(decide().$("button=Reject release")).toBeDisplayedInViewport();
+    await decide().$("button=Keep it waiting").click();
+    await expect(decide().$("button=Reject")).toBeDisplayedInViewport();
+  });
+
+  it("stacks tables, scrolls nothing sideways and keeps every control at least 44px", async () => {
+    for (const path of [
+      "/",
+      "/climbing-logbook",
+      CL_INBOX,
+      "/climbing-logbook/releases",
+      `/climbing-logbook/releases/${SHARED_RELEASE}`,
+      "/climbing-logbook/health",
+      "/climbing-logbook/usage",
+      "/climbing-logbook/climbs",
+      "/deaftly/testers",
+      "/core/repositories",
+      "/other-repositories",
+      `${CL_INBOX}/${ids().email}`,
+    ]) {
+      await browser.url(path);
+      await $("h1").waitForExist();
+      await browser.waitUntil(() => browser.execute(() => !/Loading|Confirming/.test(document.body.textContent)));
+      const found = await browser.execute(() => {
+        const shown = el => el.checkVisibility() && !el.closest(".visually-hidden, .skip");
+        return {
+          sideways: [...document.querySelectorAll("html, .cs-scroll")]
+            .filter(el => shown(el) && el.scrollWidth > el.clientWidth)
+            .map(el => el.className || el.tagName),
+          small: [
+            ...document.querySelectorAll("button, .cs-button, .cs-nav-item, .phone-tab, select, input[type=search]"),
+          ]
+            .filter(el => shown(el) && el.getBoundingClientRect().height < 44)
+            .map(el => el.textContent || el.id),
+        };
+      });
+      expect({ path, ...found }).toEqual({ path, sideways: [], small: [] });
+    }
+  });
+
+  it("brings the reason into view when a rejection fails", async () => {
+    const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/reject`), { method: "post" });
+    await mock.respond({ error: "callback-failed" }, { statusCode: 502 });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await decide().$("button=Reject").click();
+    await browser.execute(() => window.scrollTo(0, 0));
+    await decide().$("button=Reject release").click();
+    await expect($("main [role=alert]")).toBeDisplayedInViewport();
+  });
+
+  it("keeps repository names whole in a stacked table", async () => {
+    await browser.url("/climbing-logbook/releases");
+    const cell = $('[aria-labelledby="waiting-title"] td[data-label="Repository"]');
+    await cell.waitForExist();
+    const lines = await browser.execute(
+      el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+      },
+      await cell,
+    );
+    expect(lines).toBe(1);
   });
 });

@@ -163,6 +163,7 @@ main:focus,
 
 @media (max-width: 47.99rem) {
   .failing-checks .row-actions {
+    flex-wrap: wrap;
     grid-column: 2 / -1;
     justify-content: flex-start;
   }
@@ -200,6 +201,18 @@ main:focus,
 
 .hub {
   gap: var(--step-4);
+}
+
+.page-name {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  gap: var(--step-1);
+  min-width: 0;
+}
+
+.page-picker {
+  display: none;
 }
 
 .cs-title .product-icon {
@@ -471,12 +484,6 @@ button:disabled {
 
 .panel-actions p {
   margin: 0;
-}
-
-/* Email addresses break anywhere, so the table fits a phone. */
-.testers td {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .preview,
@@ -907,7 +914,7 @@ button:disabled {
   }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 47.99rem) {
   .cs-button.icon-button {
     width: 44px;
   }
@@ -1363,8 +1370,8 @@ div.cell-muted {
   color: var(--attention-text);
 }
 
-@media (pointer: coarse) {
-  .cell-primary {
+@media (pointer: coarse), (max-width: 47.99rem) {
+  .cell-primary:has(a, button) {
     min-height: 44px;
   }
 
@@ -1506,7 +1513,7 @@ div.cell-muted {
     border: 0;
     text-align: left;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .hub-needs td.cs-num:not([data-label]) {
@@ -1519,5 +1526,336 @@ div.cell-muted {
 
   .hub-needs .row-actions {
     flex-wrap: wrap;
+  }
+}
+
+.phone-bar,
+.home-table .phone-only {
+  display: none;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 32rem;
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--row-radius) var(--row-radius) 0 0;
+  color: var(--text);
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.sheet-body,
+.sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--step-2);
+}
+
+.sheet-body {
+  padding: var(--step-4);
+}
+
+.sheet .cs-button,
+.sheet .cs-nav-item {
+  height: 44px;
+}
+
+/* The phone layout: a bar of two at the bottom, or in its place whatever the page has docked there. */
+@media (max-width: 47.99rem) {
+  html {
+    scroll-padding-bottom: 5rem;
+  }
+
+  html:has(.dock:not([hidden])) {
+    scroll-padding-bottom: 11rem;
+  }
+
+  .home-table .phone-only {
+    display: block;
+  }
+
+  .wide-only,
+  .toolbar .in-sheet {
+    display: none;
+  }
+
+  .phone-bar {
+    display: flex;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin-top: auto;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+
+  .cs-app:has(.dock:not([hidden])) .phone-bar {
+    display: none;
+  }
+
+  .phone-tab {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: var(--step-2);
+    height: 56px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .phone-tab[aria-current="page"],
+  .phone-tab[aria-expanded="true"] {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  .phone-tab .cs-nav-count {
+    margin-left: 0;
+  }
+
+  .phone-tab:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .cs-body[data-nav-open] .cs-main,
+  .cs-nav > .cs-nav-item[href="/"] {
+    display: none;
+  }
+
+  .cs-body .cs-nav.cs-wide {
+    border-bottom: 0;
+  }
+
+  .cs-button,
+  .cs-button.cs-small,
+  .cs-input,
+  .cs-segmented button,
+  .cs-nav-item,
+  .cs-nav-toggle,
+  .cs-switcher-button {
+    height: 44px;
+  }
+
+  textarea.cs-input {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .cs-nav-branch {
+    --nav-toggle: 44px;
+  }
+
+  .page-picker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 44px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .page-picker::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  a.cs-topbar-status,
+  .cell-secondary a,
+  .inbox-counts a,
+  .named > a,
+  .passing a,
+  .stack a:not(.cs-button) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .inbox-counts a {
+    gap: var(--step-1);
+  }
+
+  .cs-main:has(.dock:not([hidden])) {
+    padding-bottom: 11rem;
+  }
+
+  .dock {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    padding: var(--step-2) var(--step-4);
+    background: var(--surface);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .buttons.dock > .cs-button {
+    flex: 1;
+  }
+
+  .composer.dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--step-2);
+    align-items: end;
+  }
+
+  .composer.dock .cs-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .composer.dock textarea {
+    height: 44px;
+    resize: none;
+  }
+
+  .composer.dock:focus-within textarea,
+  .composer.dock textarea:not(:placeholder-shown) {
+    height: 7rem;
+  }
+
+  .composer.dock > .muted,
+  .composer.dock > .status {
+    grid-column: 1 / -1;
+    order: -1;
+    margin: 0;
+  }
+
+  .composer.dock:not(:focus-within) > .muted,
+  .composer.dock > .status:empty {
+    display: none;
+  }
+
+  .stack,
+  .stack tbody {
+    display: block;
+  }
+
+  .stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stack tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--step-2) var(--step-3);
+    padding: var(--step-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stack tr:last-child {
+    border-bottom: 0;
+  }
+
+  .cs-table.stack tbody tr > * {
+    display: block;
+    flex: 1 1 40%;
+    height: auto;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .cs-table.stack tbody tr > :first-child,
+  .cs-table.stack tbody tr > .cs-actions,
+  .cs-table.stack tbody tr > [colspan] {
+    flex-basis: 100%;
+  }
+
+  .stack tbody th {
+    color: var(--text);
+    font-size: var(--text-table);
+  }
+
+  .stack [data-label]::before {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-small);
+    content: attr(data-label);
+  }
+
+  .cs-table.stack.testers tbody tr > td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .breakdown td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Home is an overview: one button for each thing that needs you, new messages, then what's live and how it is. */
+  .home .cs-panel-meta {
+    display: none;
+  }
+
+  .home .needs .row-actions:has(.cs-attention) > :not(.cs-attention),
+  .home .needs .row-actions:not(:has(.cs-attention)) > :not(:first-child),
+  .home .products .promote,
+  .home .products .no-pre-release,
+  .home .products .part-usage,
+  .home .inbox .nothing-new,
+  .home .inbox td:nth-child(n + 3) {
+    display: none;
+  }
+
+  .home .home-table.inbox tr:not([data-kind]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .home .inbox .cell {
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: var(--step-1);
+  }
+
+  .home .home-table.inbox .inbox-number {
+    text-align: right;
+  }
+
+  .home .products .part-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .home .products .part-health {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .home .products .part-health .cell::before {
+    display: none;
   }
 }
