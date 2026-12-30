@@ -50,6 +50,7 @@ class PageView(
         fun crashed()
     }
 
+    private val main = context.mainExecutor
     private val savers = Executors.newFixedThreadPool(SAVERS)
 
     init {
@@ -96,7 +97,7 @@ class PageView(
                     answer.put("status", result.status)
                 }
             }
-            post { reply.postMessage(answer.toString()) }
+            main.execute { reply.postMessage(answer.toString()) }
         }
     }
 
@@ -105,7 +106,7 @@ class PageView(
         try {
             ask()
         } catch (_: SignedOut) {
-            post(events::signedOut)
+            main.execute(events::signedOut)
             null
         } catch (_: IOException) {
             null
@@ -132,7 +133,7 @@ class PageView(
             if (path == null || !allowed) return refusal(FORBIDDEN, "forbidden")
             val reply = answering { session.send(path, accept = accept) }
             if (reply == null || reply.status in REDIRECT) {
-                if (request.isForMainFrame && session.isOpen) post(events::unreachable)
+                if (request.isForMainFrame && session.isOpen) main.execute(events::unreachable)
                 return refusal(UNAVAILABLE, "network")
             }
             return passedOn(reply)

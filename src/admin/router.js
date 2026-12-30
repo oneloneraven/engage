@@ -1,3 +1,4 @@
+import app from "../../android/version.json" with { type: "json" };
 import { readGuardian } from "../guardian/read.js";
 import * as v from "valibot";
 import { recordAudit } from "../audit.js";
@@ -426,7 +427,11 @@ async function messageHtmlRead({ env, params: [itemId, messageId] }) {
 }
 
 /** @type {{ pattern: RegExp, handlers: Record<string, (context: RouteContext) => Promise<Response>> }[]} */
+/** The newest Android app, so an older one can say there's a new version. */
+const appRead = async () => json({ version: app.version });
+
 const ROUTES = [
+  { pattern: /^\/api\/app$/, handlers: { GET: appRead } },
   { pattern: /^\/api\/items$/, handlers: { GET: itemsList } },
   { pattern: /^\/api\/items\/([^/]+)$/, handlers: { GET: itemRead, PATCH: itemPatch, DELETE: itemDelete } },
   { pattern: /^\/api\/items\/([^/]+)\/replies$/, handlers: { POST: replyCreate } },

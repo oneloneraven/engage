@@ -46,8 +46,10 @@ class MainActivity :
     private lateinit var session: Session
     private lateinit var root: LinearLayout
     private lateinit var notice: LinearLayout
+    private lateinit var noticeText: TextView
     private lateinit var frame: FrameLayout
     private lateinit var cover: Cover
+    private lateinit var curtain: View
     private var page: PageView? = null
 
     private val background = Executors.newSingleThreadExecutor()
@@ -87,6 +89,17 @@ class MainActivity :
         unlock()
     }
 
+    /** The app switcher shows the app as it is now, not only the blank picture it keeps for later. */
+    override fun onPause() {
+        super.onPause()
+        curtain.visibility = View.VISIBLE
+    }
+
+    override fun onResume() {
+        super.onResume()
+        curtain.visibility = View.GONE
+    }
+
     override fun onStop() {
         super.onStop()
         page?.onPause()
@@ -104,7 +117,7 @@ class MainActivity :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        colourBars()
+        colour()
     }
 
     /** Either Firefox coming back from signing in, or Coraxia sending the owner to a release. */
@@ -237,10 +250,11 @@ class MainActivity :
         reveal()
     }
 
+    /** Holding the focus itself stops Android from giving it to the page's first link when the cover goes. */
     private fun reveal() {
+        root.requestFocus()
         cover.visibility = View.GONE
         page?.visibility = View.VISIBLE
-        page?.requestFocus()
     }
 
     private fun cover(
@@ -328,11 +342,19 @@ class MainActivity :
 
     private fun buildScreen() {
         cover = Cover(this)
-        frame = FrameLayout(this).apply { addView(cover) }
+        curtain = View(this)
+        frame =
+            FrameLayout(this).apply {
+                addView(cover)
+                addView(curtain)
+            }
         notice = updateNotice()
         root =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                isFocusableInTouchMode = true
+                defaultFocusHighlightEnabled = false
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 addView(notice)
                 addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             }
@@ -343,7 +365,7 @@ class MainActivity :
             WindowInsets.CONSUMED
         }
         setContentView(root)
-        colourBars()
+        colour()
     }
 
     private fun updateNotice() =
@@ -352,18 +374,25 @@ class MainActivity :
             setPadding(padding, 0, padding, 0)
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            val text = TextView(context).apply { setText(R.string.update) }
-            addView(text, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            noticeText = TextView(context).apply { setText(R.string.update) }
+            addView(noticeText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             val download = Button(context).apply { setText(R.string.download) }
             download.setOnClickListener { openInFirefox(Uri.parse(LATEST)) }
             addView(download)
         }
 
-    private fun colourBars() {
-        val isNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        val both = light or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        val shown = if (isNight == Configuration.UI_MODE_NIGHT_YES) 0 else both
-        window.insetsController?.setSystemBarsAppearance(shown, both)
+    /** Called again when the phone turns dark or light, because starting again would lose a half-written reply. */
+    private fun colour() {
+        theme.rebase()
+        val background = getColor(R.color.background)
+        root.setBackgroundColor(background)
+        curtain.setBackgroundColor(background)
+        cover.colour(getColor(R.color.text), background)
+        noticeText.setTextColor(getColor(R.color.text))
+        val isNight = resources.configuration.isNightModeActive
+        val light =
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (isNight) 0 else light, light)
     }
 }

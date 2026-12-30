@@ -50,6 +50,7 @@
       "vars": {
         "APP_ENV": "production",
         "ADMIN_HOST": "engage.oneloneraven.com",
+        "APP_HOST": "engage-app.oneloneraven.com",
         "PUBLIC_HOST": "engage-api.oneloneraven.com",
         "ACCESS_TEAM_DOMAIN": "ravendarque.cloudflareaccess.com",
         "ACCESS_AUD": "134ee41e0518ae732aa3391a62c7cfa246ab4ea015c48c372c3add8f4d7f8657",
@@ -77,7 +78,8 @@
       },
       "routes": [
         { "pattern": "engage.oneloneraven.com/*", "zone_name": "oneloneraven.com" },
-        { "pattern": "engage-api.oneloneraven.com/*", "zone_name": "oneloneraven.com" }
+        { "pattern": "engage-api.oneloneraven.com/*", "zone_name": "oneloneraven.com" },
+        { "pattern": "engage-app.oneloneraven.com/*", "zone_name": "oneloneraven.com" }
       ],
       "triggers": { "crons": ["17 3 * * *", "7 * * * *", "*/5 * * * *", "*/15 * * * *"] }
     },

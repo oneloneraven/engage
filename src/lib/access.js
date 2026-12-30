@@ -112,6 +112,19 @@ export async function serviceIdentity(request, env, { aud, clientId }, options =
 }
 
 /**
+ * The verified Access identity behind a request from the Android app, or null. The app's host has no binding cookie, so
+ * it takes the app's own token only: a browser's session cookie there would be a weaker way in than the admin host.
+ * @param {Request} request
+ * @param {{ ACCESS_TEAM_DOMAIN?: string, ACCESS_APP_AUD?: string, OWNER_EMAIL?: string }} env
+ * @param {{ fetchImpl?: typeof fetch, nowS?: number }} [options]
+ * @returns {Promise<AccessIdentity | null>}
+ */
+export async function appIdentity(request, env, options = {}) {
+  if (/(^|;\s*)CF_Authorization/i.test(request.headers.get("Cookie") ?? "")) return null;
+  return ownerIdentity(request, env, env.ACCESS_APP_AUD, options);
+}
+
+/**
  * The verified Access identity behind a request to the admin host, or null.
  * @param {Request} request
  * @param {{ APP_ENV?: string, ADMIN_ACCESS_CHECK?: string, ACCESS_TEAM_DOMAIN?: string, ACCESS_AUD?: string, OWNER_EMAIL?: string }} env
@@ -122,14 +135,21 @@ export async function adminIdentity(request, env, options = {}) {
   if (env.ADMIN_ACCESS_CHECK === "off" && SKIPPABLE_ENVIRONMENTS.includes(env.APP_ENV ?? "")) {
     return { email: "dev@localhost" };
   }
+  return ownerIdentity(request, env, env.ACCESS_AUD, options);
+}
+
+/**
+ * @param {Request} request
+ * @param {{ ACCESS_TEAM_DOMAIN?: string, OWNER_EMAIL?: string }} env
+ * @param {string | undefined} aud
+ * @param {{ fetchImpl?: typeof fetch, nowS?: number }} options
+ * @returns {Promise<AccessIdentity | null>}
+ */
+async function ownerIdentity(request, env, aud, options) {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   const owner = env.OWNER_EMAIL?.trim().toLowerCase();
-  if (!token || !env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD || !owner) return null;
-  const identity = await verifyAccessJwt(token, {
-    teamDomain: env.ACCESS_TEAM_DOMAIN,
-    aud: env.ACCESS_AUD,
-    ...options,
-  });
+  if (!token || !env.ACCESS_TEAM_DOMAIN || !aud || !owner) return null;
+  const identity = await verifyAccessJwt(token, { teamDomain: env.ACCESS_TEAM_DOMAIN, aud, ...options });
   return identity?.email.toLowerCase() === owner ? identity : null;
 }
 

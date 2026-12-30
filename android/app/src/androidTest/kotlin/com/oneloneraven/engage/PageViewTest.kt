@@ -75,6 +75,8 @@ class PageViewTest {
             val session = Session(http, "https://server.example", { throw SignedOut() }, {})
             session.open(Tokens("secret-token", "secret-renewal"))
             view = PageView(test.targetContext, session, events)
+            // A scripted click isn't a tap, so it couldn't open a link that asks for a new tab.
+            view.settings.javaScriptCanOpenWindowsAutomatically = true
         }
 
     @After
