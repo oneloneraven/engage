@@ -1,5 +1,5 @@
 import { promotePart, promotePartToAlpha } from "./api.js";
-import { failure, guarded, h, link, replace } from "./dom.js";
+import { failure, guarded, h, link, loading, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
 import { alphaChanges, alphaText, productionChanges, untestedText } from "./promotions.js";
 
@@ -85,21 +85,34 @@ function choosePromotion({ slug, part, targets, opener }) {
     if (opener.isConnected) opener.focus();
   };
 
-  /** @param {Target} target @param {HTMLButtonElement} button @param {{ skipAlpha: boolean }} [options] */
+  /** @param {import("./dom.js").Child} message */
+  const say = message => {
+    if (!status.isConnected) body.append(status);
+    replace(status, message);
+    status.scrollIntoView({ block: "nearest" });
+  };
+
+  /**
+   * Says how it's going right after the buttons that were pressed, where a phone shows it.
+   * @param {Target} target
+   * @param {HTMLButtonElement} button
+   * @param {{ skipAlpha?: boolean }} [options]
+   */
   const release = async ({ name, tag, start }, button, options) => {
-    replace(status);
+    (button.closest(".buttons") ?? button).after(status);
+    say(loading(`Starting the release to ${name}…`));
     let result;
     try {
       result = await start(slug, part.id, options);
     } catch (error) {
-      replace(status, failure(/** @type {Error} */ (error).message));
+      say(failure(/** @type {Error} */ (error).message));
       return;
     }
     if (!result.started && !result.release) {
-      replace(status, h("p", { role: "status" }, `Release to ${name} already started for ${tag}. Waiting for GitHub.`));
+      say(h("p", { role: "status" }, `Release to ${name} already started for ${tag}. Waiting for GitHub.`));
       button.remove();
       cancel.textContent = "Close";
-      cancel.focus();
+      cancel.focus({ preventScroll: true });
       return;
     }
     close();
@@ -109,7 +122,6 @@ function choosePromotion({ slug, part, targets, opener }) {
   /** @param {Target} target */
   const confirmUntested = target => {
     const { tag, untested } = target;
-    replace(status);
     title.textContent = `Release ${tag} to Production without testing it in Alpha?`;
     const tick = /** @type {HTMLInputElement} */ (h("input", { type: "checkbox" }));
     const confirm = /** @type {HTMLButtonElement} */ (
@@ -165,7 +177,6 @@ function choosePromotion({ slug, part, targets, opener }) {
   };
 
   const choose = () => {
-    replace(status);
     title.textContent = `Promote ${targets[0].tag}`;
     replace(body, ...targets.map(choice));
   };
@@ -175,7 +186,6 @@ function choosePromotion({ slug, part, targets, opener }) {
     { class: "promote-dialog", "aria-labelledby": title.id },
     title,
     body,
-    status,
     h(
       "div",
       { class: "promote-foot" },

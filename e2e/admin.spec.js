@@ -2855,7 +2855,7 @@ describe("promoting a beta", () => {
     await dialog().$("button=Release to Production").click();
     await browser.waitUntil(async () => mock.calls.length === 1);
     await expect(dialog()).not.toBeExisting();
-    expect(mock.calls[0].postData ?? "").toBe("");
+    expect(mock.calls[0].postData).toBe("{}");
   });
 
   it("says the release already started, instead of closing, when a Promote for the tag was just requested", async () => {
@@ -2876,10 +2876,9 @@ describe("promoting a beta", () => {
     await browser.url("/");
     await betaCell().$("button=Promote").click();
     await dialog().$("button=Release to Production").click();
-    await expect(dialog().$('[role="alert"]')).toHaveText(
-      "Couldn't start the Promote: the Promote App isn't connected on this server yet.",
-    );
-    await expect(dialog()).toBeDisplayed();
+    const problem = dialog().$('[data-target="production"] [role="alert"]');
+    await expect(problem).toHaveText("Couldn't start the Promote: the Promote App isn't connected on this server yet.");
+    await expect(problem).toBeDisplayedInViewport();
     await dialog().$("button=Cancel").click();
   });
 
@@ -2951,6 +2950,47 @@ describe("promoting a beta", () => {
       await dialog().$("button=Release to Alpha").click();
       await browser.waitUntil(async () => mock.calls.length === 1);
       await expect(dialog()).not.toBeExisting();
+    });
+
+    it("sends a body, which Android needs, and says by the button that it's starting, in view on a phone", async () => {
+      const script = await browser.addInitScript(alpha => {
+        const read = window.fetch;
+        window.fetch = async (path, options) => {
+          if (options?.method === "POST") {
+            document.body.dataset.sent = `${path} ${options.body}`;
+            return new Promise(answer => {
+              window.answerWith = (body, status) => answer(Response.json(body, { status }));
+            });
+          }
+          const response = await read(path, options);
+          if (path !== "/api/counts") return response;
+          const counts = await response.json();
+          counts.byProduct.deaftly.signals.parts.find(part => part.id === "app").alpha = alpha;
+          return Response.json(counts);
+        };
+      }, alphaCounts().byProduct.deaftly.signals.parts[0].alpha);
+      await browser.setViewport({ width: 375, height: 500 });
+      try {
+        await browser.url("/deaftly");
+        await $("button=Promote").click();
+        await dialog().$("button=Release to Alpha").click();
+        const progress = dialog().$('[data-target="alpha"] [role="status"]');
+        await expect(progress).toHaveText("Starting the release to Alpha…");
+        await expect(progress).toBeDisplayedInViewport();
+        await expect($("body")).toHaveAttribute("data-sent", `${ALPHA} {}`);
+        await browser.execute(() => window.answerWith({ tag: "v1.17.0", started: false, release: null }, 200));
+        await expect(progress).toHaveText("Release to Alpha already started for v1.17.0. Waiting for GitHub.");
+        await expect(progress).toBeDisplayedInViewport();
+        await dialog().$("button=Close").click();
+        await $("button=Promote").click();
+        await dialog().$("button=Release to Alpha").click();
+        await dialog().$("button=Release to Production").click();
+        await browser.execute(() => window.answerWith({ error: "promote-failed" }, 502));
+        await expect(dialog().$('[role="alert"]')).toBeDisplayedInViewport();
+      } finally {
+        await script.remove();
+        await browser.setViewport({ width: 1280, height: 900 });
+      }
     });
 
     it("offers only Alpha, and names the version, when no beta is ahead of production", async () => {
