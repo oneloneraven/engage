@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 
 const PORT = 4180;
 const HERE = `http://localhost:${PORT}`;
+const SIGNED_IN = "com.oneloneraven.engage:/signed-in";
 const ENGAGE = process.env.ENGAGE_URL ?? "http://localhost:4173";
 const ACCESS_LASTS_MS = Number(process.env.ACCESS_LASTS_S ?? 60) * 1000;
 
@@ -57,10 +58,12 @@ createServer(async (request, response) => {
     case "/oauth/register":
       return json(response, 201, { client_id: "local" });
     case "/oauth/start": {
+      if (url.searchParams.get("redirect_uri") !== SIGNED_IN)
+        return json(response, 400, { error: "invalid_redirect_uri" });
       const code = random();
       codes.set(code, url.searchParams.get("code_challenge") ?? "");
-      const back = `${url.searchParams.get("redirect_uri")}?code=${code}&state=${url.searchParams.get("state")}`;
-      return response.writeHead(302, { Location: back }).end();
+      const answer = new URLSearchParams({ code, state: url.searchParams.get("state") ?? "" });
+      return response.writeHead(302, { Location: `${SIGNED_IN}?${answer}` }).end();
     }
     case "/oauth/token": {
       const form = new URLSearchParams(body.toString());
