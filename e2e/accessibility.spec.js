@@ -50,6 +50,12 @@ async function violations() {
   return result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(", ")}`);
 }
 
+/** Home's Promote on desktop. On a phone it's on the product's Overview. */
+async function openPromote(label) {
+  await browser.url(label === "phone" ? "/deaftly" : "/");
+  await $('button[data-promote="app"]').click();
+}
+
 const WIDTHS = [
   { label: "phone", width: 375, height: 812 },
   { label: "desktop", width: 1280, height: 900 },
@@ -89,8 +95,7 @@ for (const colorScheme of ["light", "dark"])
         });
 
       it("the confirmation to promote a beta has no WCAG 2.2 AA violations", async () => {
-        await browser.url("/");
-        await $('tr[data-part="app"]').$("button=Promote").click();
+        await openPromote(label);
         await $("dialog.promote-dialog").waitForDisplayed();
         expect(await violations()).toEqual([]);
         await browser.keys("Escape");
@@ -103,8 +108,7 @@ for (const colorScheme of ["light", "dark"])
         Object.assign(app.alpha, { status: "none", testers: "v1.16.3" });
         const mock = await browser.mock(api("/api/counts"));
         await mock.respond(counts);
-        await browser.url("/");
-        await $('tr[data-part="app"]').$("button=Promote").click();
+        await openPromote(label);
         const dialog = $("dialog.promote-dialog");
         await dialog.waitForDisplayed();
         expect(await violations()).toEqual([]);
@@ -439,9 +443,15 @@ for (const colorScheme of ["light", "dark"])
         const ids = idsFor(String(browser.capabilities.browserName));
         await browser.url(`/items/${ids.email}`);
         await $(".item-header .cs-title").waitForExist();
-        await $(".toolbar").$("button=Reply").click();
+        if (label === "phone") await $("#reply-text").click();
+        else await $(".toolbar").$("button=Reply").click();
         expect(await violations()).toEqual([]);
-        await $(".toolbar").$("button=Create GitHub issue").click();
+        if (label === "phone") {
+          await $(".toolbar").$("button=More actions").click();
+          await $("dialog.sheet").waitForDisplayed();
+          expect(await violations()).toEqual([]);
+          await $("dialog.sheet").$("button=Create GitHub issue").click();
+        } else await $(".toolbar").$("button=Create GitHub issue").click();
         await $("#draft-title").waitForExist();
         expect(await violations()).toEqual([]);
         await $("button=Show formatted").click();

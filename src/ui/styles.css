@@ -1791,6 +1791,10 @@ div.cell-muted {
     flex-basis: 100%;
   }
 
+  .cs-table.stack tbody tr > [data-label="Repository"] {
+    flex-basis: max-content;
+  }
+
   .stack tbody th {
     color: var(--text);
     font-size: var(--text-table);
