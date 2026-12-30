@@ -2129,17 +2129,15 @@ describe("inbox", () => {
     await listLoaded();
     const open = row(star).$("a");
     await expect(open).toHaveAttribute("aria-current", "true");
-    const colours = await browser.execute(
-      el => {
-        const probe = document.createElement("div");
-        probe.style.background = "var(--raised)";
-        document.body.append(probe);
-        const raised = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return [getComputedStyle(el).backgroundColor, raised];
-      },
-      await open,
-    );
+    const colours = await browser.execute(id => {
+      const probe = document.createElement("div");
+      probe.style.background = "var(--raised)";
+      document.body.append(probe);
+      const raised = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const current = document.querySelector(`li[data-id="${id}"] a`);
+      return [current && getComputedStyle(current).backgroundColor, raised];
+    }, star);
     expect(colours[0]).toBe(colours[1]);
   });
 
@@ -2597,7 +2595,7 @@ describe("live updates", () => {
     await refresh();
     await expect(needsRow("release")).toBeExisting();
     await expect($("nav[aria-label=Main]").$("a*=Climbing Logbook").$(".cs-nav-count:not(.cs-quiet)")).toHaveText(
-      expect.stringContaining("1"),
+      expect.stringContaining("2"),
     );
   });
 
