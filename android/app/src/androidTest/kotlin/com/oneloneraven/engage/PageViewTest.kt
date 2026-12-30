@@ -149,7 +149,7 @@ class PageViewTest {
             .then(async r => { window.seen = r.status + " " + r.ok + " " + (await r.json()).error })""",
         )
         waitFor("the answer") { run("window.seen ?? ''") == "409 false issue-exists" }
-        val save = asked.last()
+        val save = asked.single { it.method != "GET" }
         assertEquals("PATCH", save.method)
         assertEquals("""{"note":"café"}""", save.body)
     }
