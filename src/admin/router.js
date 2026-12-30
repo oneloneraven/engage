@@ -8,6 +8,8 @@ import { issueDraft } from "../github/issue-draft.js";
 import { json, notFound } from "../lib/http.js";
 import { log } from "../lib/log.js";
 import { codePointLength } from "../lib/text.js";
+import { addBrowser, listDevices, pushKey, removeDevice, testDevice } from "../notifications/devices.js";
+import { changeSetting, KINDS, readSettings } from "../notifications/settings.js";
 import { getProduct } from "../registry.js";
 import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
 import { startPromote } from "../releases/promote.js";
@@ -62,6 +64,10 @@ const CLIENT_ERRORS = {
   "repo-not-gated": 409,
   "send-failed": 502,
   "tester-email-failed": 502,
+  "browser-not-supported": 400,
+  "device-gone": 410,
+  "device-unreachable": 502,
+  "push-not-configured": 502,
 };
 
 const ATTACHMENT_FALLBACK_TYPE = "application/octet-stream";
@@ -86,6 +92,13 @@ const flagsSchema = v.strictObject({
   archived: v.optional(v.boolean()),
   junk: v.optional(v.boolean()),
   replyOwed: v.optional(v.literal(false)),
+});
+const settingSchema = v.strictObject({ on: v.boolean() });
+const browserSchema = v.strictObject({
+  name: trimmedText(1, 60),
+  endpoint: v.pipe(v.string(), v.maxLength(1000)),
+  p256dh: v.pipe(v.string(), v.maxLength(200)),
+  auth: v.pipe(v.string(), v.maxLength(100)),
 });
 const replySchema = v.strictObject({ text: trimmedText(1, 10_000) });
 const issueSchema = v.strictObject({
@@ -426,10 +439,42 @@ async function messageHtmlRead({ env, params: [itemId, messageId] }) {
   });
 }
 
-/** @type {{ pattern: RegExp, handlers: Record<string, (context: RouteContext) => Promise<Response>> }[]} */
 /** The newest Android app, so an older one can say there's a new version. */
 const appRead = async () => json({ version: app.version });
 
+/** @param {RouteContext} context */
+async function notificationsRead({ env }) {
+  const [settings, devices] = await Promise.all([readSettings(env), listDevices(env)]);
+  return json({ settings, devices, pushKey: pushKey(env) });
+}
+
+/** @param {RouteContext} context */
+async function notificationSettingChange({ env, actor, request, params: [kind] }) {
+  const { on } = await bodyOf(settingSchema, request);
+  const known = KINDS.find(candidate => candidate === kind);
+  if (!known) throw new Error("not-found");
+  await changeSetting(env, known, on, actor);
+  return json({ ok: true });
+}
+
+/** @param {RouteContext} context */
+async function deviceAdd({ env, actor, request }) {
+  return json({ id: await addBrowser(env, await bodyOf(browserSchema, request), actor) }, 201);
+}
+
+/** @param {RouteContext} context */
+async function deviceRemove({ env, actor, params: [id] }) {
+  if (!(await removeDevice(env, id, actor))) throw new Error("not-found");
+  return json({ ok: true });
+}
+
+/** @param {RouteContext} context */
+async function deviceTest({ env, params: [id] }) {
+  await testDevice(env, id);
+  return json({ ok: true });
+}
+
+/** @type {{ pattern: RegExp, handlers: Record<string, (context: RouteContext) => Promise<Response>> }[]} */
 const ROUTES = [
   { pattern: /^\/api\/app$/, handlers: { GET: appRead } },
   { pattern: /^\/api\/items$/, handlers: { GET: itemsList } },
@@ -460,6 +505,11 @@ const ROUTES = [
     pattern: /^\/api\/products\/([a-z0-9-]+)\/parts\/([a-z0-9-]+)\/promote-alpha$/,
     handlers: { POST: partPromote("alpha") },
   },
+  { pattern: /^\/api\/notifications$/, handlers: { GET: notificationsRead } },
+  { pattern: /^\/api\/notifications\/settings\/([a-z]+)$/, handlers: { PUT: notificationSettingChange } },
+  { pattern: /^\/api\/notifications\/devices$/, handlers: { POST: deviceAdd } },
+  { pattern: /^\/api\/notifications\/devices\/([^/]+)$/, handlers: { DELETE: deviceRemove } },
+  { pattern: /^\/api\/notifications\/devices\/([^/]+)\/test$/, handlers: { POST: deviceTest } },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },
   { pattern: /^\/api\/releases\/([^/]+)$/, handlers: { GET: releaseRead } },
   { pattern: /^\/api\/releases\/([^/]+)\/approve$/, handlers: { POST: releaseDecide("approved") } },

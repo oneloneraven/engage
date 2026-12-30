@@ -1,3 +1,14 @@
+complexity:
+  TooManyFunctions:
+    ignoreOverridden: true
+    thresholdInClasses: 15
+
+exceptions:
+  SwallowedException:
+    active: false
+
 style:
   ReturnCount:
     active: false
+  ThrowsCount:
+    max: 4

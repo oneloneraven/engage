@@ -177,7 +177,8 @@ class PageViewTest {
 
     @Test
     fun anEmailCouldNotReachTheAppEvenIfItRanScripts() {
-        answers["/"] = html("""<iframe sandbox="allow-scripts" src="$EMAIL_PATH"></iframe><script src="/app.js"></script>""")
+        answers["/"] =
+            html("""<iframe sandbox="allow-scripts" src="$EMAIL_PATH"></iframe><script src="/app.js"></script>""")
         answers["/app.js"] = script("addEventListener('message', e => { window.seen = e.data })")
         answers[EMAIL_PATH] =
             html(

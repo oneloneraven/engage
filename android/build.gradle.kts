@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
-val ktlintRules = mapOf("ktlint_code_style" to "ktlint_official")
+val ktlintRules = mapOf("ktlint_code_style" to "ktlint_official", "max_line_length" to "120")
 
 spotless {
     kotlin {

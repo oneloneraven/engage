@@ -10,6 +10,8 @@
     <string name="sign_in_failed">Couldn\'t sign in. Check your connection and try again.</string>
     <string name="no_screen_lock">Set a screen lock first</string>
     <string name="no_screen_lock_detail">Engage opens with this phone\'s own fingerprint, face or PIN, so it needs one. Set it in Android\'s settings, then come back.</string>
+    <string name="old_web_view">Update Android System WebView</string>
+    <string name="old_web_view_detail">Engage needs a newer version than this phone has. Update it, then come back.</string>
     <string name="unreachable">Couldn\'t reach Engage</string>
     <string name="unreachable_detail">Check your connection and try again.</string>
     <string name="try_again">Try again</string>

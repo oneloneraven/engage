@@ -14,7 +14,8 @@ const val SIGNED_IN = "com.oneloneraven.engage:/signed-in"
 private const val RANDOM_BYTES = 32
 private const val OK = 200
 private const val CREATED = 201
-private val REFUSED = 400..499
+private const val FIRST_REFUSAL = 400
+private const val LAST_REFUSAL = 499
 
 data class Tokens(
     val access: String,
@@ -45,7 +46,7 @@ class SignIn(
             .putString("verifier", verifier)
             .putString("state", state)
             .putString("tokens", secure(details.getString("token_endpoint")))
-            .commit()
+            .apply()
         val challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
         return Uri
             .parse(secure(details.getString("authorization_endpoint")))
@@ -69,7 +70,7 @@ class SignIn(
             .edit()
             .remove("state")
             .remove("verifier")
-            .commit()
+            .apply()
         val code = answer.getQueryParameter("code") ?: throw SignedOut()
         return exchange(
             mapOf(
@@ -99,7 +100,7 @@ class SignIn(
                     all.entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" },
                 ),
             )
-        if (reply.status in REFUSED) throw SignedOut()
+        if (reply.status in FIRST_REFUSAL..LAST_REFUSAL) throw SignedOut()
         if (reply.status != OK) throw IOException("The sign-in server answered ${reply.status}")
         val answer = JSONObject(reply.text())
         val refresh = answer.optString("refresh_token").ifEmpty { previous } ?: throw SignedOut()
@@ -147,5 +148,8 @@ class SignIn(
     private fun random() = encode(ByteArray(RANDOM_BYTES).also(SecureRandom()::nextBytes))
 
     private fun encode(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        Base64.encodeToString(
+            bytes,
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
+        )
 }

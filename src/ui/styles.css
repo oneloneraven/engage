@@ -100,7 +100,7 @@ main:focus,
   top: -4rem;
   padding: 0.5rem 0.75rem;
   background: var(--surface);
-  border-radius: var(--control-radius);
+  border-radius: var(--radius-control);
   z-index: 10;
 }
 
@@ -1529,6 +1529,54 @@ div.cell-muted {
   }
 }
 
+.bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+
+.bell:hover,
+.bell[aria-current="page"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.notifications .panel-body {
+  font-size: var(--text-body);
+}
+
+.settings {
+  display: grid;
+  gap: var(--step-4);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--step-1) var(--step-3);
+  align-items: center;
+}
+
+.setting input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.setting label {
+  font-weight: 600;
+}
+
+.setting p {
+  grid-column: 2;
+  margin: 0;
+}
+
 .phone-bar,
 .home-table .phone-only {
   display: none;
@@ -1620,6 +1668,17 @@ div.cell-muted {
   .phone-tab[aria-expanded="true"] {
     color: var(--text);
     font-weight: 700;
+  }
+
+  .bell {
+    width: 44px;
+    height: 44px;
+  }
+
+  .setting label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .phone-tab .cs-nav-count {

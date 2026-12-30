@@ -2,7 +2,6 @@ package com.oneloneraven.engage
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager.Authenticators
@@ -13,14 +12,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONException
@@ -31,10 +23,7 @@ import java.security.GeneralSecurityException
 import java.util.concurrent.Executors
 
 private const val LOCK_AFTER_MS = 60_000L
-private const val FIREFOX = "org.mozilla.firefox"
-private const val APPROVALS = "coraxia.oneloneraven.com"
 private const val LATEST = "https://github.com/oneloneraven/engage/releases/latest/download/engage.apk"
-private const val NOTICE_PADDING_DP = 12
 private const val OK = 200
 private val RELEASE = Regex("/releases/[A-Za-z0-9-]{1,64}")
 
@@ -44,12 +33,7 @@ class MainActivity :
     private lateinit var vault: Vault
     private lateinit var signIn: SignIn
     private lateinit var session: Session
-    private lateinit var root: LinearLayout
-    private lateinit var notice: LinearLayout
-    private lateinit var noticeText: TextView
-    private lateinit var frame: FrameLayout
-    private lateinit var cover: Cover
-    private lateinit var curtain: View
+    private lateinit var screen: Screen
     private var page: PageView? = null
 
     private val background = Executors.newSingleThreadExecutor()
@@ -67,7 +51,7 @@ class MainActivity :
         vault = Vault(File(noBackupFilesDir, "sign-in"))
         signIn = SignIn(PhoneHttp, getSharedPreferences("sign-in", MODE_PRIVATE), BuildConfig.SERVER)
         session = Session(PhoneHttp, BuildConfig.SERVER, signIn::renew, vault::save)
-        buildScreen()
+        screen = Screen(this) { openInFirefox(Uri.parse(LATEST)) }
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         take(intent)
     }
@@ -89,15 +73,14 @@ class MainActivity :
         unlock()
     }
 
-    /** The app switcher shows the app as it is now, not only the blank picture it keeps for later. */
     override fun onPause() {
         super.onPause()
-        curtain.visibility = View.VISIBLE
+        screen.draw(closed = true)
     }
 
     override fun onResume() {
         super.onResume()
-        curtain.visibility = View.GONE
+        screen.draw(closed = false)
     }
 
     override fun onStop() {
@@ -117,7 +100,7 @@ class MainActivity :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        colour()
+        screen.colour()
     }
 
     /** Either Firefox coming back from signing in, or Coraxia sending the owner to a release. */
@@ -125,7 +108,10 @@ class MainActivity :
         val address = intent.data ?: return
         intent.data = null
         when {
-            address.toString().startsWith("$SIGNED_IN?") -> finishSigningIn(address)
+            address.toString().startsWith("$SIGNED_IN?") -> {
+                finishSigningIn(address)
+            }
+
             RELEASE.matches(address.path.orEmpty()) -> {
                 next = address.path
                 if (session.isOpen && leftAt == null) showEngage()
@@ -136,16 +122,17 @@ class MainActivity :
     private fun unlock() {
         if (signingIn) return
         if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-            cover(R.string.no_screen_lock, R.string.no_screen_lock_detail)
+            screen.cover(R.string.no_screen_lock, R.string.no_screen_lock_detail)
             return
         }
+        if (!PageView.isSupported) return screen.cover(R.string.old_web_view, R.string.old_web_view_detail)
         if (!vault.hasSignIn) return askToSignIn()
         val cipher = vault.lockedCipher()
         if (cipher == null) {
             vault.clear()
             return askToSignIn()
         }
-        cover(R.string.locked, button = R.string.unlock, action = ::unlock)
+        screen.cover(R.string.locked, button = R.string.unlock, action = ::unlock)
         unlocking = true
         BiometricPrompt
             .Builder(this)
@@ -184,10 +171,10 @@ class MainActivity :
     }
 
     private fun askToSignIn() =
-        cover(R.string.signed_out, R.string.signed_out_detail, R.string.sign_in, ::startSigningIn)
+        screen.cover(R.string.signed_out, R.string.signed_out_detail, R.string.sign_in, ::startSigningIn)
 
     private fun startSigningIn() {
-        cover(R.string.working)
+        screen.cover(R.string.working)
         inBackground(signIn::begin) { address ->
             askToSignIn()
             openInFirefox(address)
@@ -196,7 +183,7 @@ class MainActivity :
 
     private fun finishSigningIn(answer: Uri) {
         signingIn = true
-        cover(R.string.working)
+        screen.cover(R.string.working)
         inBackground({ signIn.finish(answer)?.also(vault::save) }) { tokens ->
             signingIn = false
             if (tokens == null) return@inBackground unlock()
@@ -223,7 +210,7 @@ class MainActivity :
             if (isDestroyed) return@runOnUiThread
             result.onSuccess(then).onFailure {
                 signingIn = false
-                cover(R.string.signed_out, R.string.sign_in_failed, R.string.sign_in, ::startSigningIn)
+                screen.cover(R.string.signed_out, R.string.sign_in_failed, R.string.sign_in, ::startSigningIn)
             }
         }
     }
@@ -234,42 +221,24 @@ class MainActivity :
         next = null
         if (current == null) {
             val made = PageView(this, session, this)
-            made.visibility = View.INVISIBLE
             page = made
-            frame.addView(made, 0)
-            cover(R.string.working)
+            screen.add(made)
+            screen.cover(R.string.working)
             made.show(path ?: "/")
             return
         }
         if (path != null || failed) {
             failed = false
-            cover(R.string.working)
+            screen.cover(R.string.working)
             if (path != null) current.show(path) else current.reload()
             return
         }
-        reveal()
-    }
-
-    /** Holding the focus itself stops Android from giving it to the page's first link when the cover goes. */
-    private fun reveal() {
-        root.requestFocus()
-        cover.visibility = View.GONE
-        page?.visibility = View.VISIBLE
-    }
-
-    private fun cover(
-        title: Int,
-        detail: Int? = null,
-        button: Int? = null,
-        action: () -> Unit = {},
-    ) {
-        page?.visibility = View.INVISIBLE
-        cover.say(title, detail, button, action)
+        screen.reveal()
     }
 
     override fun loaded() {
         if (!session.isOpen || failed) return
-        reveal()
+        screen.reveal()
         checkForUpdate()
     }
 
@@ -279,15 +248,12 @@ class MainActivity :
 
     override fun unreachable() {
         failed = true
-        cover(R.string.unreachable, R.string.unreachable_detail, R.string.try_again, ::showEngage)
+        screen.cover(R.string.unreachable, R.string.unreachable_detail, R.string.try_again, ::showEngage)
     }
 
     override fun crashed() = recreate()
 
-    override fun openOutside(address: Uri) {
-        val approving = address.host == APPROVALS && address.path == "/approve"
-        openInFirefox(if (approving) address.buildUpon().appendQueryParameter("app", "1").build() else address)
-    }
+    override fun openOutside(address: Uri) = openInFirefox(address)
 
     override fun download(path: String) {
         background.execute {
@@ -300,21 +266,6 @@ class MainActivity :
                     getString(R.string.not_saved)
                 }
             runOnUiThread { Toast.makeText(this, said, Toast.LENGTH_LONG).show() }
-        }
-    }
-
-    /** The null session is what makes Firefox open the page over the app, so closing it comes back here. */
-    private fun openInFirefox(address: Uri) {
-        val view = Intent(Intent.ACTION_VIEW, address).addCategory(Intent.CATEGORY_BROWSABLE)
-        view.putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
-        try {
-            startActivity(Intent(view).setPackage(FIREFOX))
-        } catch (_: ActivityNotFoundException) {
-            try {
-                startActivity(view)
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, R.string.no_browser, Toast.LENGTH_LONG).show()
-            }
         }
     }
 
@@ -331,68 +282,12 @@ class MainActivity :
                 } catch (_: SignedOut) {
                     0
                 }
-            runOnUiThread { notice.visibility = if (newest > BuildConfig.VERSION_CODE) View.VISIBLE else View.GONE }
+            runOnUiThread { screen.offerUpdate(newest > BuildConfig.VERSION_CODE) }
         }
     }
 
     private fun goBack() {
         val current = page
         if (current?.visibility == View.VISIBLE && current.canGoBack()) current.goBack() else moveTaskToBack(true)
-    }
-
-    private fun buildScreen() {
-        cover = Cover(this)
-        curtain = View(this)
-        frame =
-            FrameLayout(this).apply {
-                addView(cover)
-                addView(curtain)
-            }
-        notice = updateNotice()
-        root =
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                isFocusableInTouchMode = true
-                defaultFocusHighlightEnabled = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                addView(notice)
-                addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            }
-        root.setOnApplyWindowInsetsListener { view, insets ->
-            val taken = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
-            val edges = insets.getInsets(taken)
-            view.setPadding(edges.left, edges.top, edges.right, edges.bottom)
-            WindowInsets.CONSUMED
-        }
-        setContentView(root)
-        colour()
-    }
-
-    private fun updateNotice() =
-        LinearLayout(this).apply {
-            val padding = (NOTICE_PADDING_DP * resources.displayMetrics.density).toInt()
-            setPadding(padding, 0, padding, 0)
-            gravity = Gravity.CENTER_VERTICAL
-            visibility = View.GONE
-            noticeText = TextView(context).apply { setText(R.string.update) }
-            addView(noticeText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val download = Button(context).apply { setText(R.string.download) }
-            download.setOnClickListener { openInFirefox(Uri.parse(LATEST)) }
-            addView(download)
-        }
-
-    /** Called again when the phone turns dark or light, because starting again would lose a half-written reply. */
-    private fun colour() {
-        theme.rebase()
-        val background = getColor(R.color.background)
-        root.setBackgroundColor(background)
-        curtain.setBackgroundColor(background)
-        cover.colour(getColor(R.color.text), background)
-        noticeText.setTextColor(getColor(R.color.text))
-        val isNight = resources.configuration.isNightModeActive
-        val light =
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (isNight) 0 else light, light)
     }
 }

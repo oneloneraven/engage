@@ -1,5 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { adminIdentity, clearAccessKeyCache, serviceIdentity, verifyAccessJwt } from "../../src/lib/access.js";
+import {
+  adminIdentity,
+  appIdentity,
+  clearAccessKeyCache,
+  serviceIdentity,
+  verifyAccessJwt,
+} from "../../src/lib/access.js";
 
 const TEAM = "example.cloudflareaccess.com";
 const AUD = "test-audience";
@@ -148,6 +154,41 @@ describe("adminIdentity", () => {
     expect(await adminIdentity(bare, { ...off, APP_ENV: "development" })).toEqual({ email: "dev@localhost" });
     expect(await adminIdentity(bare, { ...off, APP_ENV: "production" })).toBeNull();
     expect(await adminIdentity(bare, { ...off, APP_ENV: "preview" })).toBeNull();
+  });
+});
+
+describe("appIdentity", () => {
+  const env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_APP_AUD: AUD, OWNER_EMAIL: "owner@example.test" };
+  const identity = async (claims = {}, headers = {}, over = {}) =>
+    appIdentity(
+      new Request("https://app.example.test/", {
+        headers: { "Cf-Access-Jwt-Assertion": await sign(claims), ...headers },
+      }),
+      { ...env, ...over },
+      { fetchImpl: certs(), nowS: NOW },
+    );
+
+  it("accepts the owner's token for the app", async () => {
+    expect(await identity()).toEqual({ email: "owner@example.test" });
+    expect(await identity({}, { Cookie: "theme=dark" })).toEqual({ email: "owner@example.test" });
+  });
+
+  it("refuses anyone else, and a token for another application", async () => {
+    expect(await identity({ email: "someone@example.test" })).toBeNull();
+    expect(await identity({ aud: ["admin-audience"] })).toBeNull();
+  });
+
+  it.each(["CF_Authorization=x", "theme=dark; CF_Authorization=x", "cf_authorization=x", "CF_Authorization_abc=x"])(
+    "refuses a browser's Access session: %s",
+    async cookie => {
+      expect(await identity({}, { Cookie: cookie })).toBeNull();
+    },
+  );
+
+  it("refuses everything until its audience is configured, in every environment", async () => {
+    expect(await identity({}, {}, { ACCESS_APP_AUD: undefined })).toBeNull();
+    const off = { ADMIN_ACCESS_CHECK: "off", APP_ENV: "e2e", ACCESS_APP_AUD: undefined };
+    expect(await identity({}, {}, off)).toBeNull();
   });
 });
 

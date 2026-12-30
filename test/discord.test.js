@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { notifyNew } from "../src/discord.js";
+import { notifyNew } from "../src/notifications/notify.js";
 import { getProduct } from "../src/registry.js";
 import { DISCORD_URL, makeEnv, stubFetch } from "./helpers.js";
 import { env as baseEnv } from "cloudflare:test";

@@ -1,5 +1,5 @@
 import PostalMime from "postal-mime";
-import { notifyNew } from "../discord.js";
+import { notifyNew } from "../notifications/notify.js";
 import { newId } from "../lib/ids.js";
 import { log } from "../lib/log.js";
 import { namedSecret } from "../lib/secrets.js";

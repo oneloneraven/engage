@@ -12,6 +12,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -21,16 +22,17 @@ const val ENGAGE = "https://engage-app.oneloneraven.com"
 
 private val EMAIL = Regex("/api/items/[^/]+/messages/[^/]+/html")
 private val SAVES = setOf("POST", "PUT", "PATCH", "DELETE")
-private val REDIRECT = 300..399
+private const val FIRST_REDIRECT = 300
+private const val LAST_REDIRECT = 399
 private const val UNAVAILABLE = 503
 private const val FORBIDDEN = 403
 private const val SAVERS = 4
 
 /**
  * Shows Engage's own pages. The app makes every request for them, so the page never holds the sign-in, and nothing but
- * Engage ever loads.
+ * Engage ever loads. Check [isSupported] before making one.
  */
-@SuppressLint("ViewConstructor")
+@SuppressLint("ViewConstructor", "RequiresFeature")
 class PageView(
     context: Context,
     private val session: Session,
@@ -118,7 +120,11 @@ class PageView(
             request: WebResourceRequest,
         ): Boolean {
             if (pathOnEngage(request.url) != null) return false
-            if (request.isForMainFrame && request.url.scheme in setOf("https", "mailto")) events.openOutside(request.url)
+            if (request.isForMainFrame &&
+                request.url.scheme in setOf("https", "mailto")
+            ) {
+                events.openOutside(request.url)
+            }
             return true
         }
 
@@ -132,7 +138,7 @@ class PageView(
             val allowed = request.method == "GET" && (!isFrame || EMAIL.matches(request.url.path.orEmpty()))
             if (path == null || !allowed) return refusal(FORBIDDEN, "forbidden")
             val reply = answering { session.send(path, accept = accept) }
-            if (reply == null || reply.status in REDIRECT) {
+            if (reply == null || reply.status in FIRST_REDIRECT..LAST_REDIRECT) {
                 if (request.isForMainFrame && session.isOpen) main.execute(events::unreachable)
                 return refusal(UNAVAILABLE, "network")
             }
@@ -154,6 +160,12 @@ class PageView(
     }
 
     companion object {
+        /** Whether this phone's web view can hand a page's saves to the app. Any from the last few years can. */
+        val isSupported: Boolean
+            get() =
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
         /** The path and query of an address on Engage, or null for anywhere else. */
         fun pathOnEngage(address: Uri): String? {
             if (address.scheme != "https" || address.encodedAuthority != Uri.parse(ENGAGE).authority) return null
@@ -175,7 +187,12 @@ class PageView(
 
         /** Keeps the status and headers, so Engage's own policies still apply. */
         private fun passedOn(reply: Reply): WebResourceResponse {
-            val type = reply.header("Content-Type").orEmpty().split(";").map(String::trim)
+            val type =
+                reply
+                    .header("Content-Type")
+                    .orEmpty()
+                    .split(";")
+                    .map(String::trim)
             val charset = type.firstOrNull { it.startsWith("charset=", ignoreCase = true) }?.substringAfter("=")
             return WebResourceResponse(
                 type.first().ifEmpty { "application/octet-stream" },

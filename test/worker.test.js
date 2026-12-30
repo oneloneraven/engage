@@ -41,6 +41,14 @@ test("the admin host never serves public paths", async () => {
   expect(await (await worker.fetch(new Request("https://localhost/"), local)).text()).toBe("asset");
 });
 
+test("the app host refuses everything without the app's own token, and never serves public or service paths", async () => {
+  const app = { ...env, APP_HOST: "engage-app.oneloneraven.com", ADMIN_ACCESS_CHECK: "off", APP_ENV: "e2e" };
+  for (const path of ["/", "/api/items", "/v1/events", "/v1/releases/approved", "/v1/submissions"]) {
+    const response = await worker.fetch(new Request(`https://engage-app.oneloneraven.com${path}`), app);
+    expect(response.status, path).toBe(403);
+  }
+});
+
 test("any other host gets nothing", async () => {
   expect((await get("https://other.example/")).status).toBe(404);
 });

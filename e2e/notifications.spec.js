@@ -1,0 +1,154 @@
+import { $, $$, browser, expect } from "@wdio/globals";
+import { api } from "./fixtures.js";
+
+const isFirefox = () => String(browser.capabilities.browserName).toLowerCase() === "firefox";
+const ON = { releases: true, health: true, messages: true, testers: true };
+const LAPTOP = {
+  id: "laptop",
+  type: "browser",
+  name: "Firefox on Linux",
+  addedAt: "2026-12-20T10:00:00.000Z",
+  reachedAt: "2026-12-30T09:00:00.000Z",
+};
+const PUSH_KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
+
+const panel = id => $(`section[aria-labelledby="${id}-title"]`);
+const device = id => $(`tr[data-id="${id}"]`);
+
+async function mockPage(devices = []) {
+  const mock = await browser.mock(api("/api/notifications"));
+  await mock.respond({ settings: ON, devices, pushKey: PUSH_KEY });
+}
+
+/** Stands in for Firefox's permission prompt and Mozilla's push service, which tests never reach. */
+const standInForPush = permission =>
+  browser.execute(answer => {
+    let subscribed = false;
+    const made = {
+      toJSON: () => ({ endpoint: "https://updates.push.services.mozilla.com/x", keys: { p256dh: "p", auth: "a" } }),
+      unsubscribe: async () => {
+        subscribed = false;
+        return true;
+      },
+    };
+    Object.defineProperty(Notification, "permission", { configurable: true, get: () => answer });
+    Notification.requestPermission = async () => answer;
+    PushManager.prototype.getSubscription = async () => (subscribed ? made : null);
+    PushManager.prototype.subscribe = async () => {
+      subscribed = true;
+      return made;
+    };
+  }, permission);
+
+afterEach(async () => {
+  await browser.mockRestoreAll();
+  await browser.execute(() => localStorage.clear());
+});
+
+/** Both browsers share one database, so each turns off a kind of its own. */
+const ownKind = () => (isFirefox() ? "testers" : "messages");
+
+describe("notifications", () => {
+  it("opens from the bell in the top bar", async () => {
+    await browser.url("/");
+    await $(".cs-topbar").$("a[aria-label=Notifications]").click();
+    await expect($("h1")).toHaveText("Notifications");
+    await expect($(".bell")).toHaveAttribute("aria-current", "page");
+    await expect(panel("devices")).toHaveText(expect.stringContaining("No devices get notifications yet."));
+  });
+
+  it("keeps a kind turned off", async () => {
+    const kind = ownKind();
+    await browser.url("/notifications");
+    const box = $(`#kind-${kind}`);
+    await box.waitForExist();
+    await expect(box).toBeSelected();
+    await $(`label[for=kind-${kind}]`).click();
+    try {
+      await browser.waitUntil(() =>
+        browser.execute(async id => !(await (await fetch("/api/notifications")).json()).settings[id], kind),
+      );
+      await browser.url("/notifications");
+      await $(`#kind-${kind}`).waitForExist();
+      await expect($(`#kind-${kind}`)).not.toBeSelected();
+      await expect($("#kind-releases")).toBeSelected();
+    } finally {
+      await browser.execute(
+        id =>
+          fetch(`/api/notifications/settings/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: '{"on":true}',
+          }),
+        kind,
+      );
+    }
+  });
+
+  it("puts a kind back when it couldn't be changed", async () => {
+    const mock = await browser.mock(api("/api/notifications/settings/health"), { method: "put" });
+    await mock.respond({ error: "internal" }, { statusCode: 500, fetchResponse: false });
+    await browser.url("/notifications");
+    await $("#kind-health").click();
+    await expect($("main [role=alert]")).toBeDisplayed();
+    await expect($("#kind-health")).toBeSelected();
+  });
+
+  it("tests and removes a device", async () => {
+    await mockPage([LAPTOP]);
+    const tests = await browser.mock(api("/api/notifications/devices/laptop/test"), { method: "post" });
+    await tests.respond({ ok: true }, { fetchResponse: false });
+    const removals = await browser.mock(api("/api/notifications/devices/laptop"), { method: "delete" });
+    await removals.respond({ ok: true }, { fetchResponse: false });
+    await browser.url("/notifications");
+    await device("laptop").$("button*=Test").click();
+    await expect($("main [role=status]")).toHaveText("Sent a test to Firefox on Linux.");
+    await device("laptop").$("button*=Remove").click();
+    await expect($("main [role=status]")).toHaveText("Removed Firefox on Linux. It won't get any more notifications.");
+    expect(removals.calls).toHaveLength(1);
+  });
+
+  it("says when a test couldn't be sent", async () => {
+    await mockPage([LAPTOP]);
+    const mock = await browser.mock(api("/api/notifications/devices/laptop/test"), { method: "post" });
+    await mock.respond({ error: "device-unreachable" }, { statusCode: 502, fetchResponse: false });
+    await browser.url("/notifications");
+    await device("laptop").$("button*=Test").click();
+    await expect($("main [role=alert]")).toHaveText("Couldn't send the test: try again in a minute.");
+  });
+
+  it("turns on in Firefox and off again, and offers nothing in another browser", async () => {
+    await mockPage();
+    await browser.url("/notifications");
+    await panel("browser").waitForExist();
+    if (!isFirefox()) {
+      await expect(panel("browser")).toHaveText(expect.stringContaining("Open this page in Firefox"));
+      await expect(panel("browser").$("button")).not.toBeExisting();
+      return;
+    }
+    await standInForPush("granted");
+    const added = await browser.mock(api("/api/notifications/devices"), { method: "post" });
+    await added.respond({ id: "laptop" }, { statusCode: 201, fetchResponse: false });
+    await mockPage([LAPTOP]);
+    await panel("browser").$("button=Turn on").click();
+    await expect($("main [role=status]")).toHaveText("Notifications are on in this browser.");
+    await expect(device("laptop")).toHaveText(expect.stringContaining("(this browser)"));
+
+    const removed = await browser.mock(api("/api/notifications/devices/laptop"), { method: "delete" });
+    await removed.respond({ ok: true }, { fetchResponse: false });
+    await panel("browser").$("button=Turn off").click();
+    await expect($("main [role=status]")).toHaveText("Notifications are off in this browser.");
+    await expect(panel("browser").$("button=Turn on")).toBeDisplayed();
+  });
+
+  it("says how to allow them when Firefox is blocking them", async function () {
+    if (!isFirefox()) this.skip();
+    await mockPage();
+    await browser.url("/notifications");
+    await panel("browser").$("button=Turn on").waitForExist();
+    await standInForPush("denied");
+    await panel("browser").$("button=Turn on").click();
+    await expect($("main [role=alert]")).toHaveText(expect.stringContaining("Firefox is blocking"));
+    await expect($$("tr[data-id]")).toBeElementsArrayOfSize(0);
+  });
+});

@@ -3211,6 +3211,7 @@ describe("on a phone", () => {
       "/deaftly/testers",
       "/core/repositories",
       "/other-repositories",
+      "/notifications",
       `${CL_INBOX}/${ids().email}`,
     ]) {
       await browser.url(path);

@@ -1,5 +1,5 @@
 import { recordAudit } from "../audit.js";
-import { notifyAlphaRejected, notifyTestersNotTold } from "../discord.js";
+import { notifyAlphaRejected, notifyTestersNotTold } from "../notifications/notify.js";
 import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";
 import { alphaChanges } from "../releases/alpha-changes.js";
