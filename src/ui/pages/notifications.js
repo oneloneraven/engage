@@ -81,8 +81,8 @@ export function notificationsPage(container) {
           const phone = await turnOnPhone(id !== null);
           if (phone.isBlocked) throw new Error(PHONE_BLOCKED);
           return phone.isLimited
-            ? "Notifications are on, but only while this phone is awake."
-            : "Notifications are on on this phone.";
+            ? "This phone now gets notifications, but only while it's awake."
+            : "This phone now gets notifications.";
         }),
         "cs-primary",
       );
@@ -90,7 +90,7 @@ export function notificationsPage(container) {
       "Turn off",
       reporting(async () => {
         await turnOffPhone();
-        return "Notifications are off on this phone.";
+        return "This phone no longer gets notifications.";
       }),
       "",
     );
