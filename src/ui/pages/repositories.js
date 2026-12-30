@@ -1,17 +1,14 @@
 import { getCounts, getRepositories } from "../api.js";
-import { fact, panel } from "../components.js";
-import { failure, h, loading, replace } from "../dom.js";
+import { panel } from "../components.js";
+import { emptyState, failure, h, loading, replace } from "../dom.js";
 import { cellWord, checksFailing, formatTime } from "../format.js";
+import { guardianActions } from "../guardian-links.js";
+import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 
-const MARKS = { pass: "✓", fail: "✕", unknown: "?", skipped: "↷", "n/a": "–" };
-const STATE_CLASS = { fail: " cs-fail", unknown: " cs-unknown", "n/a": " cs-na", skipped: " cs-na" };
-const LEGEND = [
-  ["pass", "Pass"],
-  ["fail", "Fail"],
-  ["unknown", "Unknown"],
-  ["n/a", "Doesn't apply"],
-  ["skipped", "Skipped"],
-];
+/** @typedef {import("../api.js").Guardian} Guardian */
+/** @typedef {Guardian["repositories"][number]} Repository */
+
+const MARKS = { fail: "✕", unknown: "?" };
 const READ_ERRORS = {
   "not-configured": "Guardian isn't connected",
   unreachable: "Engage couldn't reach Guardian",
@@ -26,12 +23,6 @@ const READ_ERRORS = {
  */
 const withCode = text => text.split("`").map((part, n) => (n % 2 ? h("code", null, part) : part));
 
-/** @param {string} status */
-const stateClass = status => STATE_CLASS[/** @type {keyof typeof STATE_CLASS} */ (status)] ?? "";
-
-/** @param {string} status */
-const markOf = status => MARKS[/** @type {keyof typeof MARKS} */ (status)] ?? "?";
-
 /**
  * @param {string} error
  */
@@ -41,7 +32,7 @@ function readError(error) {
 }
 
 /**
- * @param {import("../api.js").Guardian} guardian
+ * @param {Guardian} guardian
  */
 function statusLine({ refreshedAt, standard, stale, lastError }) {
   const lines = [];
@@ -57,241 +48,167 @@ function statusLine({ refreshedAt, standard, stale, lastError }) {
 }
 
 /**
- * Every repository against Guardian's checks: a grid with the selected result beside it on wide screens, a card per repository on narrow ones.
- * @param {HTMLElement} container
- * @returns {import("../router.js").Page}
+ * A repository's checks with a status, in the order Guardian lists them.
+ * @param {Guardian["checks"]} checks
+ * @param {Repository} repository
+ * @param {"fail" | "unknown"} status
  */
-export function repositoriesPage(container) {
-  document.title = "Repositories – Engage";
-  const body = h("div", { class: "repositories-body" }, loading());
-  const context = h("span", { class: "cs-context" });
-  container.append(
-    h(
-      "div",
-      { class: "repositories" },
-      h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Repositories"), context),
-      h(
-        "p",
-        { class: "muted" },
-        "Each repository against the checks Guardian runs. Engage only shows them; Guardian watches.",
-      ),
-      body,
-    ),
-  );
-  let alive = true;
+const checksThat = (checks, repository, status) =>
+  checks.map(({ id, title }) => ({ id, title, ...repository.cells[id] })).filter(check => check.status === status);
 
-  Promise.all([getRepositories(), getCounts()])
-    .then(([guardian, counts]) => {
-      if (!alive) return;
-      const productName = (/** @type {string | null} */ slug) =>
-        slug === null ? "No product" : (counts.byProduct[slug]?.name ?? slug);
-      const productColour = (/** @type {string | null} */ slug) =>
-        slug === null ? null : counts.byProduct[slug]?.colour;
-      const { checks, repositories } = guardian;
-      const side = h(
-        "aside",
-        { class: "cs-side", "aria-label": "Selected result", "aria-live": "polite" },
-        h("p", { class: "muted" }, "Choose a result to see why it has that state."),
-      );
-      /** @type {HTMLButtonElement | null} */
-      let selected = null;
+/** @param {Repository} repository */
+const nameOf = ({ name, url }) =>
+  url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, name) : name;
 
-      /** @type {(string | null)[]} */
-      const groups = [];
-      for (const r of repositories) if (!groups.includes(r.product)) groups.push(r.product);
+/** @param {Repository} repository */
+const lastChecked = ({ stale, checkedAt }) =>
+  stale && h("span", { class: "muted" }, `Last checked ${formatTime(checkedAt)}`);
 
-      /**
-       * @param {import("../api.js").Guardian["repositories"][number]} repository
-       * @param {{ id: string, title: string }} check
-       */
-      function cellButton(repository, check) {
-        const cell = repository.cells[check.id] ?? { status: "unknown", reason: "Not checked yet", link: null };
-        const button = h(
-          "button",
-          {
-            type: "button",
-            class: `cs-check${stateClass(cell.status)}`,
-            "data-status": cell.status,
-            "aria-label": `${repository.name}, ${check.title}: ${cellWord(cell.status)}`,
-            "aria-pressed": "false",
-          },
-          markOf(cell.status),
-        );
-        button.addEventListener("click", () => {
-          selected?.setAttribute("aria-pressed", "false");
-          button.setAttribute("aria-pressed", "true");
-          selected = button;
-          replace(
-            side,
-            h("h2", { class: "cs-heading", tabindex: "-1" }, `${repository.name}: ${check.title}`),
-            cell.reason && h("p", null, withCode(cell.reason)),
+/**
+ * A repository's failing checks and then its unknown ones, each with its reason and where in Guardian to deal with it.
+ * @param {Guardian["checks"]} checks
+ * @param {Repository} repository
+ * @param {string | undefined} guardian
+ */
+function troubled(checks, repository, guardian) {
+  const listed = [...checksThat(checks, repository, "fail"), ...checksThat(checks, repository, "unknown")];
+  const id = `repository-${repository.name.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+  const counted = repository.failing > 0 ? checksFailing(repository.failing) : "Nothing failing, but not all known";
+  return h(
+    "div",
+    { id: repository.repo, class: "repository", "data-failing": String(repository.failing) },
+    panel(
+      id,
+      nameOf(repository),
+      [
+        repository.stale && h("p", { class: "repository-facts" }, lastChecked(repository)),
+        h(
+          "ul",
+          { class: "failing-checks" },
+          listed.map(check =>
             h(
-              "dl",
-              { class: "cs-kv" },
-              fact("State", `${markOf(cell.status)} ${cellWord(cell.status)}`),
-              fact("Checked", formatTime(repository.checkedAt)),
-            ),
-            cell.link &&
+              "li",
+              { "data-status": check.status, "data-check": check.id },
+              h(
+                "span",
+                { class: "mark", "aria-hidden": "true" },
+                MARKS[/** @type {keyof typeof MARKS} */ (check.status)],
+              ),
               h(
                 "div",
-                null,
-                h(
-                  "a",
-                  { class: "cs-button cs-small", href: cell.link, target: "_blank", rel: "noopener noreferrer" },
-                  "Where to fix it",
-                ),
+                { class: "failing-check" },
+                h("h3", { class: "cs-heading" }, `${check.title}: ${cellWord(check.status)}`),
+                check.reason && h("p", null, withCode(check.reason)),
               ),
-          );
-          /** @type {HTMLElement | null} */ (side.querySelector("h2"))?.focus();
-        });
-        return button;
-      }
-
-      if (!guardian.connected) {
-        replace(
-          body,
-          h("p", { class: "empty run-line" }, "Guardian isn't connected yet, so there are no results to show."),
-        );
-        return;
-      }
-      if (repositories.length === 0) {
-        replace(body, statusLine(guardian), h("p", { class: "empty" }, "Guardian hasn't reported any results yet."));
-        return;
-      }
-
-      const failing = repositories.filter(r => r.failing > 0).length;
-      context.textContent = `${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"} · ${failing} failing`;
-
-      const grid = h(
-        "table",
-        { class: "cs-table check-grid" },
-        h(
-          "thead",
-          null,
-          h(
-            "tr",
-            null,
-            h("th", { scope: "col" }, "Repository"),
-            checks.map(check => h("th", { scope: "col" }, check.title)),
-          ),
-        ),
-        groups.map(group =>
-          h(
-            "tbody",
-            null,
-            h(
-              "tr",
-              { class: "group" },
               h(
-                "th",
-                { scope: "colgroup", colspan: String(checks.length + 1) },
-                h(
-                  "span",
-                  { class: "product-cell" },
-                  h("span", { class: "cs-swatch", "data-colour": productColour(group) ?? "", "aria-hidden": "true" }),
-                  productName(group),
-                ),
+                "span",
+                { class: "row-actions" },
+                guardianActions(guardian, check, `${check.title} on ${repository.name}`),
               ),
             ),
-            repositories
-              .filter(r => r.product === group)
-              .map(repository =>
-                h(
-                  "tr",
-                  { id: repository.repo, "data-failing": String(repository.failing) },
-                  h(
-                    "th",
-                    { scope: "row", class: "cs-truncate", title: repository.name },
-                    repository.url
-                      ? h("a", { href: repository.url, target: "_blank", rel: "noopener noreferrer" }, repository.name)
-                      : repository.name,
-                    repository.failing > 0 && h("span", { class: "row-note" }, checksFailing(repository.failing)),
-                    repository.stale &&
-                      h("span", { class: "row-note" }, `Last checked ${formatTime(repository.checkedAt)}`),
-                  ),
-                  checks.map(check => h("td", null, cellButton(repository, check))),
-                ),
-              ),
           ),
         ),
-      );
+      ],
+      { meta: counted, scroll: false },
+    ),
+  );
+}
 
-      const legend = h(
-        "ul",
-        { class: "cs-legend", "aria-label": "Key" },
-        LEGEND.map(([status, word]) =>
-          h("li", { class: status === "fail" ? "cs-fail" : null }, `${markOf(status)} ${word}`),
-        ),
-      );
-
-      const cards = h(
-        "ul",
-        { class: "repo-cards", "aria-label": "Repositories" },
-        repositories.map(repository => {
-          const notable = checks.filter(check =>
-            ["fail", "unknown"].includes(repository.cells[check.id]?.status ?? ""),
-          );
-          return h(
-            "li",
-            { "data-repo": repository.repo },
-            h(
-              "h2",
-              { class: "cs-heading" },
-              repository.name,
-              h("span", { class: "muted" }, ` ${productName(repository.product)}`),
-            ),
-            repository.stale && h("p", { class: "muted" }, `Last checked ${formatTime(repository.checkedAt)}.`),
-            notable.length === 0
-              ? h("p", { class: "quiet" }, "Every check passes or doesn't apply.")
-              : h(
-                  "ul",
-                  { class: "repo-card-checks" },
-                  notable.map(check => {
-                    const cell = repository.cells[check.id];
-                    return h(
-                      "li",
-                      { "data-status": cell.status },
-                      h("span", { class: "mark", "aria-hidden": "true" }, markOf(cell.status)),
-                      h(
-                        "span",
-                        null,
-                        h("strong", null, `${check.title}: ${cellWord(cell.status)}.`),
-                        " ",
-                        withCode(cell.reason),
-                        cell.link && [
-                          " ",
-                          h("a", { href: cell.link, target: "_blank", rel: "noopener noreferrer" }, "Where to fix it"),
-                        ],
-                      ),
-                    );
-                  }),
-                ),
-          );
-        }),
-      );
-
-      replace(
-        body,
-        statusLine(guardian),
+/**
+ * The repositories of one product, or those with none: what's failing or unknown, then a line for each that passes.
+ * @param {Guardian} guardian
+ * @param {string | null} slug
+ * @param {string | undefined} link Guardian's address
+ */
+function content(guardian, slug, link) {
+  if (!guardian.connected) {
+    return [h("p", { class: "empty run-line" }, "Guardian isn't connected yet, so there are no results to show.")];
+  }
+  const { checks } = guardian;
+  const repositories = guardian.repositories.filter(repository => repository.product === slug);
+  if (repositories.length === 0) {
+    return [statusLine(guardian), emptyState("Guardian hasn't reported any results here yet.")];
+  }
+  const unknown = (/** @type {Repository} */ repository) => checksThat(checks, repository, "unknown").length > 0;
+  const failing = repositories.filter(repository => repository.failing > 0);
+  const unsure = repositories.filter(repository => repository.failing === 0 && unknown(repository));
+  const passing = repositories.filter(repository => repository.failing === 0 && !unknown(repository));
+  return [
+    statusLine(guardian),
+    ...[...failing, ...unsure].map(repository => troubled(checks, repository, link)),
+    passing.length > 0 &&
+      panel(
+        "passing-title",
+        "Passing every check",
         h(
-          "div",
-          { class: "cs-split" },
-          panel("checks-title", "Checks", [h("div", { class: "cs-scroll" }, grid), legend], { scroll: false }),
-          side,
+          "ul",
+          { class: "passing" },
+          passing.map(repository =>
+            h("li", { id: repository.repo }, h("span", null, nameOf(repository)), lastChecked(repository)),
+          ),
         ),
-        cards,
-      );
-      const target = decodeURIComponent(location.hash.slice(1));
-      if (target) document.getElementById(target)?.scrollIntoView({ block: "center" });
-    })
-    .catch(error => {
-      if (alive) replace(body, failure(error.message));
-    });
+        { meta: String(passing.length), scroll: false },
+      ),
+  ];
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {string | null} slug
+ * @returns {import("../router.js").Page}
+ */
+function mountRepositories(container, slug) {
+  const body = h("div", { class: "repositories" }, loading());
+  container.append(body);
+  let alive = true;
+  let shown = false;
+
+  async function load() {
+    const [guardian, { links }] = await Promise.all([getRepositories(), getCounts()]);
+    if (!alive) return;
+    const next = content(guardian, slug, links?.guardian);
+    if (shown) {
+      redraw(body, next);
+      return;
+    }
+    shown = true;
+    markUpdated();
+    replace(body, ...next);
+    const target = decodeURIComponent(location.hash.slice(1));
+    if (target) document.getElementById(target)?.scrollIntoView({ block: "center" });
+  }
+
+  load().catch(error => {
+    if (alive) replace(body, failure(error.message));
+  });
+  const stop = onRefresh(load);
 
   return {
     update() {},
     destroy() {
       alive = false;
+      stop();
     },
   };
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {{ product: { slug: string, name: string } }} options
+ */
+export function repositoriesPage(container, { product }) {
+  document.title = `Repositories – ${product.name} – Engage`;
+  return mountRepositories(container, product.slug);
+}
+
+/**
+ * The repositories no product owns, with Guardian's checks on the organisation, the Cloudflare account and Coraxia.
+ * @param {HTMLElement} container
+ */
+export function otherRepositoriesPage(container) {
+  document.title = "Other repositories – Engage";
+  const stamp = updatedStamp();
+  stamp.hidden = false;
+  container.append(h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Other repositories"), stamp));
+  return mountRepositories(container, null);
 }

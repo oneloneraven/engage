@@ -2,15 +2,15 @@ import "@oneloneraven/core-suite-ui/index.css";
 import "./styles.css";
 import { h } from "./dom.js";
 import { homePage } from "./pages/home.js";
+import { hubPage } from "./pages/hub.js";
 import {
-  hubPage,
+  homeRedirectPage,
   inboxRedirectPage,
   itemRedirectPage,
   releaseRedirectPage,
-  releasesRedirectPage,
-} from "./pages/hub.js";
-import { repositoriesPage } from "./pages/repositories.js";
-import { searchPage } from "./pages/search.js";
+  repositoriesRedirectPage,
+} from "./pages/redirects.js";
+import { otherRepositoriesPage } from "./pages/repositories.js";
 import { createRouter } from "./router.js";
 import { mountShell } from "./shell.js";
 
@@ -20,11 +20,11 @@ const router = createRouter({
   container: shell.main,
   routes: [
     { key: "home", pattern: /^\/$/, mount: homePage },
-    { key: "search", pattern: /^\/search$/, mount: searchPage },
-    { key: "repositories", pattern: /^\/repositories$/, mount: repositoriesPage },
+    { key: "other-repositories", pattern: /^\/other-repositories$/, mount: otherRepositoriesPage },
+    { key: "home-redirect", pattern: /^\/(?:search|releases)$/, mount: homeRedirectPage },
+    { key: "repositories-redirect", pattern: /^\/repositories$/, mount: repositoriesRedirectPage },
     { key: "item-redirect", pattern: /^\/items\/([^/]+)$/, mount: itemRedirectPage },
     { key: "inbox-redirect", pattern: /^\/inbox$/, mount: inboxRedirectPage },
-    { key: "releases-redirect", pattern: /^\/releases$/, mount: releasesRedirectPage },
     { key: "release-redirect", pattern: /^\/releases\/([^/]+)$/, mount: releaseRedirectPage },
     { key: "hub", pattern: /^\/([a-z0-9-]+)(?:\/([a-z0-9-]+)(?:\/([^/]+))?)?$/, mount: hubPage },
   ],

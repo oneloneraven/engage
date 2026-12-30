@@ -125,6 +125,9 @@ export function hubMocks(product = {}) {
           new: 2,
           open: 3,
           replyOwed: 1,
+          unread: 2,
+          hasInbox: true,
+          hasUsage: true,
           releasesWaiting: 1,
           latestRelease,
           signals: {

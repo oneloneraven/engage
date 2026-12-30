@@ -1,40 +1,66 @@
 import { expect, test } from "vitest";
-import { FOUNDATION, pagesFor } from "../src/ui/products/pages.js";
+import { pagesFor } from "../src/ui/products/pages.js";
 
+const ALL = { hasInbox: true, hasUsage: true, hasRepositories: true };
+const EVERY = ["Overview", "Inbox", "Releases", "Health", "Usage", "Repositories"];
 const mount = () => ({ update() {}, destroy() {} });
 const titles = (/** @type {{ title: string }[]} */ pages) => pages.map(page => page.title);
 
-test("a product with no pages of its own has only the foundation tabs", () => {
-  expect(pagesFor("deaftly", {})).toEqual(FOUNDATION);
-  expect(pagesFor("deaftly", { "climbing-logbook": [{ path: "climbs", title: "Climbs", mount }] })).toEqual(FOUNDATION);
+test("a product with no pages of its own has only the pages every product can have", () => {
+  expect(titles(pagesFor("deaftly", {}, ALL))).toEqual(EVERY);
+  expect(
+    titles(pagesFor("deaftly", { "climbing-logbook": [{ path: "climbs", title: "Climbs", mount }] }, ALL)),
+  ).toEqual(EVERY);
 });
 
-test("a product's own pages follow the foundation pages, in the order registered", () => {
-  const pages = pagesFor("climbing-logbook", {
+test("a product's own pages come before Repositories, in the order registered", () => {
+  const registry = {
     "climbing-logbook": [
       { path: "climbs", title: "Climbs", mount },
       { path: "places", title: "Places", mount },
     ],
-  });
-  expect(titles(pages)).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs", "Places"]);
-  expect(pages.at(-2)).toEqual({ id: "climbs", title: "Climbs", mount });
+  };
+  const pages = pagesFor("climbing-logbook", registry, ALL);
+  expect(titles(pages)).toEqual([
+    "Overview",
+    "Inbox",
+    "Releases",
+    "Health",
+    "Usage",
+    "Climbs",
+    "Places",
+    "Repositories",
+  ]);
+  expect(pages.at(-3)).toEqual({ id: "climbs", title: "Climbs", mount });
 });
 
-test("an own page can't shadow a foundation page, repeat another, or have a path that isn't a plain segment", () => {
-  const pages = pagesFor("climbing-logbook", {
+test("an own page can't take another page's place, repeat another, or have a path that isn't a plain segment", () => {
+  const registry = {
     "climbing-logbook": [
       { path: "inbox", title: "My inbox", mount },
       { path: "", title: "My overview", mount },
+      { path: "repositories", title: "My repositories", mount },
       { path: "climbs", title: "Climbs", mount },
       { path: "climbs", title: "Climbs again", mount },
       { path: "a/b", title: "Nested", mount },
       { path: "Upper", title: "Upper", mount },
     ],
-  });
-  expect(titles(pages)).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs"]);
+  };
+  const pages = pagesFor("climbing-logbook", registry, ALL);
+  expect(titles(pages)).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs", "Repositories"]);
   expect(pages.find(page => page.id === "inbox")?.mount).toBeUndefined();
 });
 
 test("a route that's an Object property name isn't a product", () => {
-  expect(pagesFor("constructor", {})).toEqual(FOUNDATION);
+  expect(titles(pagesFor("constructor", {}, ALL))).toEqual(EVERY);
+});
+
+test("a product has only the pages it can use", () => {
+  expect(titles(pagesFor("core", {}, {}))).toEqual(["Overview", "Releases", "Health"]);
+  expect(titles(pagesFor("core", {}, { hasRepositories: true }))).toEqual([
+    "Overview",
+    "Releases",
+    "Health",
+    "Repositories",
+  ]);
 });

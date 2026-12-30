@@ -19,6 +19,23 @@ const connected = () => makeEnv(config);
 
 const TITLES = { "deploy-keys": "Deploy keys", ruleset: "Default branch ruleset", "two-factor": "Two-factor" };
 
+/** @param {string} target @param {string} check @param {string} status */
+const linksOf = (target, check, status) =>
+  status === "fail"
+    ? {
+        fix: { kind: "accept-record", path: `/?open=record&target=${target}` },
+        exceptionPath: `/?open=exception&target=${target}&check=${check}`,
+      }
+    : { fix: null, exceptionPath: null };
+
+/** @param {string} target @param {string} check */
+const failed = (target, check) => ({
+  id: check,
+  title: TITLES[/** @type {keyof typeof TITLES} */ (check)],
+  reason: `${check} failed`,
+  ...linksOf(target, check, "fail"),
+});
+
 /** @param {string} target @param {string} check @param {string} status @param {string} [checkedAt] */
 const result = (target, check, status, checkedAt = FRESH) => ({
   target,
@@ -28,6 +45,7 @@ const result = (target, check, status, checkedAt = FRESH) => ({
   reason: status === "fail" ? `${check} failed` : "",
   link: status === "fail" ? "https://github.com/x" : null,
   checkedAt,
+  ...linksOf(target, check, status),
 });
 
 const GUARDIAN = [
@@ -146,7 +164,7 @@ test("not connected reads as not connected with no repositories, even over an ol
   expect(read).toMatchObject({ connected: false, repositories: [], checks: [], refreshedAt: null });
 });
 
-test("results are grouped by product in registry order, then those with no product, one column per check", async () => {
+test("results are grouped by product in registry order, then those with no product, each with every check", async () => {
   answer();
   await refreshGuardian(connected(), NOW);
   const read = await readGuardian(connected(), NOW);
@@ -165,9 +183,20 @@ test("results are grouped by product in registry order, then those with no produ
   const [, engage] = read.repositories;
   expect(engage.name).toBe("engage");
   expect(engage.url).toBe("https://github.com/oneloneraven/engage");
-  expect(engage.cells.ruleset).toEqual({ status: "fail", reason: "ruleset failed", link: "https://github.com/x" });
-  expect(engage.cells["two-factor"]).toEqual({ status: "n/a", reason: "Doesn't apply", link: null });
-  expect(read.repositories[3].url).toBeNull();
+  expect(engage.cells.ruleset).toEqual({
+    status: "fail",
+    reason: "ruleset failed",
+    link: "https://github.com/x",
+    ...linksOf("engage", "ruleset", "fail"),
+  });
+  expect(engage.cells["two-factor"]).toEqual({
+    status: "n/a",
+    reason: "Doesn't apply",
+    link: null,
+    fix: null,
+    exceptionPath: null,
+  });
+  expect(read.repositories[3]).toMatchObject({ name: "Organisation", url: null });
 });
 
 test("a repository maps to its product by name without regard to case", async () => {
@@ -183,15 +212,41 @@ test("counts put each failing repository once on its owner's card, and the rest 
   expect(result.guardianConnected).toBe(true);
   expect(result.repositoriesFailing).toBe(3);
   expect(result.byProduct.deaftly.repositoriesFailing).toEqual([
-    { repo: "oneloneraven/deaftly-website", name: "deaftly-website", failing: 1, stale: true },
+    {
+      repo: "oneloneraven/deaftly-website",
+      name: "deaftly-website",
+      failing: 1,
+      stale: true,
+      checks: [failed("deaftly-website", "ruleset")],
+    },
   ]);
   expect(result.byProduct.cl.repositoriesFailing).toEqual([]);
   expect(result.byProduct.core.repositoriesFailing).toEqual([
-    { repo: "oneloneraven/engage", name: "engage", failing: 2, stale: false },
+    {
+      repo: "oneloneraven/engage",
+      name: "engage",
+      failing: 2,
+      stale: false,
+      checks: [failed("engage", "ruleset"), failed("engage", "deploy-keys")],
+    },
   ]);
   expect(result.noProductRepositoriesFailing).toEqual([
-    { repo: "organisation", name: "organisation", failing: 1, stale: false },
+    {
+      repo: "organisation",
+      name: "Organisation",
+      failing: 1,
+      stale: false,
+      checks: [failed("organisation", "two-factor")],
+    },
   ]);
+});
+
+test("counts say which products have a repository Guardian checks", async () => {
+  answer([result("climbing-logbook", "ruleset", "pass"), result("organisation", "two-factor", "pass")]);
+  await refreshGuardian(connected(), NOW);
+  const { byProduct } = await counts(connected(), NOW);
+  expect(byProduct.cl.hasRepositories).toBe(true);
+  expect(byProduct.deaftly.hasRepositories).toBe(false);
 });
 
 test("counts say Guardian isn't connected, and count no failures, until it is", async () => {
@@ -240,7 +295,7 @@ const adminEnv = (/** @type {Record<string, unknown>} */ over = {}) =>
     ...over,
   });
 
-test("GET /api/repositories serves the grid", async () => {
+test("GET /api/repositories serves the results", async () => {
   answer();
   await refreshGuardian(connected(), NOW);
   const ctx = makeCtx();

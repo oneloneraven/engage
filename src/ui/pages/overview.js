@@ -114,13 +114,16 @@ function partPanel(entry, hub, part) {
 /**
  * A product's overview: what needs you here as a table, its inbox, then a section for each of its parts.
  * @param {Entry} entry
+ * @param {string | undefined} guardian Guardian's address
  */
-export function overview(entry) {
+export function overview(entry, guardian) {
   const { slug, product } = entry;
   const hub = `/${encodeURIComponent(product.route ?? slug)}`;
   const parts = product.signals?.parts ?? [];
   return [
-    panel("needs-title", "Needs you", needsTable(needRows([entry], []), "Nothing needs you here."), { rule: true }),
+    panel("needs-title", "Needs you", needsTable(needRows([entry], [], guardian), "Nothing needs you here."), {
+      rule: true,
+    }),
     panel("inbox-title", "Inbox", h("div", { class: "inbox-card" }, inboxCounts(`${hub}/inbox`, product)), {
       scroll: false,
     }),

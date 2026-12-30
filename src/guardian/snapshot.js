@@ -32,8 +32,21 @@ export async function refreshGuardian(env, now) {
     env.DB.prepare("DELETE FROM guardian_results"),
     ...answer.results.map(row =>
       env.DB.prepare(
-        "INSERT OR REPLACE INTO guardian_results (target, check_id, title, status, reason, link, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).bind(row.target, row.check, row.title, row.status, row.reason, row.link, row.checkedAt),
+        `INSERT OR REPLACE INTO guardian_results
+          (target, check_id, title, status, reason, link, checked_at, fix_kind, fix_path, exception_path)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        row.target,
+        row.check,
+        row.title,
+        row.status,
+        row.reason,
+        row.link,
+        row.checkedAt,
+        row.fix?.kind ?? null,
+        row.fix?.path ?? null,
+        row.exceptionPath,
+      ),
     ),
     env.DB.prepare(
       `INSERT INTO guardian_snapshot (id, standard_version, refreshed_at, attempted_at, error) VALUES (1, ?1, ?2, ?2, NULL)

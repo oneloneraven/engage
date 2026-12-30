@@ -244,7 +244,7 @@ export function homePage(container) {
 
   /** @param {Awaited<ReturnType<typeof loadHub>>} hub */
   function content({ counts, products }) {
-    const needs = needRows(products, counts.noProductRepositoriesFailing ?? []);
+    const needs = needRows(products, counts.noProductRepositoriesFailing ?? [], counts.links?.guardian);
     const section = (
       /** @type {string} */ id,
       /** @type {string} */ title,
@@ -253,7 +253,13 @@ export function homePage(container) {
       rule = false,
     ) => panel(`${id}-title`, title, content, { meta, rule, scroll: false });
     return [
-      section("needs", "Needs you", "Releases, repositories and health · most urgent first", needsList(needs), true),
+      section(
+        "needs",
+        "Needs you",
+        "Health, releases, replies and repositories · most urgent first",
+        needsList(needs),
+        true,
+      ),
       section("inbox", "Inbox", "Feedback and email, per product", inboxTable(products)),
       section("products", "Products", "What's live where, and how it's running", productsTable(products)),
     ];

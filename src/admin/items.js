@@ -400,7 +400,7 @@ function toolLinks(env) {
 /**
  * @param {ItemsEnv} env
  * @param {Date} [now]
- * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, guardianStale: boolean, oldestReplyOwedAt: string | null, repositoriesFailing: number, repositoriesChecked: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
+ * @returns {Promise<{ new: number, open: number, replyOwed: number, releasesWaiting: number, links: { guardian?: string, coraxia?: string }, healthFailing: number, guardianConnected: boolean, guardianStandard: string | null, guardianRefreshedAt: string | null, guardianStale: boolean, oldestReplyOwedAt: string | null, repositoriesFailing: number, repositoriesChecked: number, noProductRepositoriesFailing: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, hasUsage: boolean, hasRepositories: boolean, unread: number, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }> }>}
  */
 export async function counts(env, now = new Date()) {
   const [perProduct, owed, waiting, latest, signals, drift] = await Promise.all([
@@ -409,9 +409,11 @@ export async function counts(env, now = new Date()) {
         COALESCE(SUM(CASE WHEN ${NEW} THEN 1 ELSE 0 END), 0) AS new_count,
         COALESCE(SUM(CASE WHEN ${OPEN} THEN 1 ELSE 0 END), 0) AS open_count,
         COALESCE(SUM(CASE WHEN items.reply_owed_at IS NOT NULL AND items.junk = 0 THEN 1 ELSE 0 END), 0) AS owed_count,
+        COALESCE(SUM(CASE WHEN ${NEW} AND items.reply_owed_at IS NULL THEN 1 ELSE 0 END), 0) AS unread_count,
         MIN(CASE WHEN items.junk = 0 THEN items.reply_owed_at END) AS oldest_owed,
         products.icon AS icon,
         (products.email_domain NOT LIKE '%.invalid' OR products.domains <> '[]') AS has_inbox,
+        products.engagement <> '[]' AS has_usage,
         latest_in.at AS latest_message
       FROM products LEFT JOIN items ON items.product = products.slug
       LEFT JOIN (
@@ -436,7 +438,7 @@ export async function counts(env, now = new Date()) {
     readSignals(env, now),
     failingRepositories(env, now),
   ]);
-  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
+  /** @type {Record<string, { name: string, colour: string | null, route: string | null, new: number, open: number, replyOwed: number, icon: string | null, hasInbox: boolean, hasUsage: boolean, hasRepositories: boolean, unread: number, oldestReplyOwedAt: string | null, latestMessageAt: string | null, releasesWaiting: number, latestRelease: LatestRelease | null, repositoriesFailing: import("../guardian/read.js").FailingRepository[], signals: import("../signals/read.js").Signals | null }>} */
   const byProduct = {};
   let totalNew = 0;
   let totalOpen = 0;
@@ -457,6 +459,9 @@ export async function counts(env, now = new Date()) {
       replyOwed: Number(row.owed_count),
       icon: row.icon == null ? null : String(row.icon),
       hasInbox: row.has_inbox === 1,
+      hasUsage: row.has_usage === 1,
+      hasRepositories: drift.products.includes(String(row.slug)),
+      unread: Number(row.unread_count),
       oldestReplyOwedAt: row.oldest_owed == null ? null : String(row.oldest_owed),
       latestMessageAt: row.latest_message == null ? null : String(row.latest_message),
       releasesWaiting: Number(waiting.results.find(release => release.product === row.slug)?.n ?? 0),

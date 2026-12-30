@@ -582,6 +582,26 @@ test("a product has an inbox when it has a real email domain or a web domain", a
   }
 });
 
+test("unread leaves out a message owed a reply, so one is never counted as both", async () => {
+  const item = (/** @type {string} */ id, /** @type {string | null} */ owedAt, /** @type {string | null} */ readAt) =>
+    baseEnv.DB.prepare(
+      "INSERT INTO items (id, product, kind, source, reply_owed_at, read_at, created_at, last_activity_at) VALUES (?, 'cl', 'feedback', 'web', ?, ?, ?, ?)",
+    ).bind(id, owedAt, readAt, T(1), T(1));
+  await baseEnv.DB.batch([
+    item("n1", null, null),
+    item("n2", T(2), null),
+    item("n3", T(2), T(3)),
+    item("n4", null, T(3)),
+  ]);
+  expect((await counts(baseEnv)).byProduct.cl).toMatchObject({ new: 2, unread: 1, replyOwed: 2 });
+});
+
+test("a product has usage when a usage figure is configured for it", async () => {
+  const { byProduct } = await counts(baseEnv);
+  expect(byProduct.cl.hasUsage).toBe(true);
+  expect(byProduct.core.hasUsage).toBe(false);
+});
+
 test("each product's counts carry its icon", async () => {
   expect((await counts(baseEnv)).byProduct.cl.icon).toBe("/products/cl.svg");
 });
