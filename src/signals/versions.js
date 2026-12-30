@@ -113,6 +113,9 @@ export function partVersionsOf(releases, latest, betaAsset) {
   };
 }
 
+/** Where a release's app is signed. GitHub records that as a deployment, but it puts nothing live. */
+const SIGNING = "release";
+
 /**
  * Whether any deploy of a tag has succeeded. GitHub keeps a deploy's earlier statuses, so one replaced since counts.
  * @param {string} repo
@@ -120,12 +123,14 @@ export function partVersionsOf(releases, latest, betaAsset) {
  * @param {string} token
  */
 async function isDeployed(repo, tag, token) {
-  const deployments = /** @type {{ id: number }[]} */ (
+  const deployments = /** @type {{ id: number, environment?: unknown }[]} */ (
     await githubCall("GET", `/repos/${repo}/deployments?ref=${encodeURIComponent(tag)}&per_page=10`, token)
   );
   const statuses = /** @type {{ state?: unknown }[][]} */ (
     await Promise.all(
-      deployments.map(({ id }) => githubCall("GET", `/repos/${repo}/deployments/${id}/statuses?per_page=100`, token)),
+      deployments
+        .filter(({ environment }) => environment !== SIGNING)
+        .map(({ id }) => githubCall("GET", `/repos/${repo}/deployments/${id}/statuses?per_page=100`, token)),
     )
   );
   return statuses.flat().some(({ state }) => state === "success");

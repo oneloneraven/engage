@@ -312,11 +312,12 @@ const WEBSITE = "oneloneraven/deaftly-website";
 const CL = "oneloneraven/climbing-logbook";
 
 /**
- * One repository's releases, and how each tag's deploys ended: newest status first, as GitHub lists them.
+ * One repository's releases, and how each tag's deploys ended: newest status first, as GitHub lists them. `signed`
+ * names the tags whose app was also signed, which GitHub records as a deploy to `release`.
  * @param {string} repo
- * @param {{ releases?: unknown[], latest?: unknown, deploys?: Record<string, string[][]> | number }} answers
+ * @param {{ releases?: unknown[], latest?: unknown, deploys?: Record<string, string[][]> | number, signed?: string[] }} answers
  */
-function stubDeploys(repo, { releases = [], latest, deploys = {} }) {
+function stubDeploys(repo, { releases = [], latest, deploys = {}, signed = [] }) {
   /** @type {string[]} */
   const asked = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
@@ -331,8 +332,11 @@ function stubDeploys(repo, { releases = [], latest, deploys = {} }) {
       const tag = String(url.searchParams.get("ref"));
       asked.push(tag);
       if (typeof deploys === "number") return new Response("{}", { status: deploys });
-      return Response.json((deploys[tag] ?? []).map((_, n) => ({ id: `${tag}-${n}` })));
+      const made = (deploys[tag] ?? []).map((_, n) => ({ id: `${tag}-${n}`, environment: "production" }));
+      if (signed.includes(tag)) made.unshift({ id: `${tag}-signed`, environment: "release" });
+      return Response.json(made);
     }
+    if (url.pathname.endsWith("-signed/statuses")) return Response.json([{ state: "success" }]);
     const status = /^\/repos\/(.+)\/deployments\/(.+)-(\d+)\/statuses$/.exec(url.pathname);
     if (status?.[1] === repo && typeof deploys === "object")
       return Response.json(deploys[status[2]][Number(status[3])].map(state => ({ state })));
@@ -375,6 +379,17 @@ test.each([
   await websiteReleases("v1.1.0", deploys);
   expect(await websiteLive()).toBe("v1.0.0");
   expect(await liveEvents()).toEqual([]);
+});
+
+test("a version whose app has been signed isn't live until it's deployed", async () => {
+  await websiteReleases("v1.0.0", [["success"]]);
+  const answers = { latest: release("v1.1.0"), signed: ["v1.1.0"] };
+  stubDeploys(WEBSITE, { ...answers, deploys: { "v1.1.0": [["waiting"]] } });
+  await refreshVersions(appEnv(), NOW);
+  expect(await websiteLive()).toBe("v1.0.0");
+  stubDeploys(WEBSITE, { ...answers, deploys: { "v1.1.0": [["success", "waiting"]] } });
+  await refreshVersions(appEnv(), NOW);
+  expect(await websiteLive()).toBe("v1.1.0");
 });
 
 test("a version is live once any deploy of it has succeeded, even one replaced since", async () => {
