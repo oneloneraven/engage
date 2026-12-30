@@ -28,6 +28,7 @@ test("every environment, and PR previews, repeat every rate limiter with their o
     { name: "INTAKE_WEB_LIMITER", simple: { limit: 5, period: 60 } },
     { name: "INTAKE_APP_LIMITER", simple: { limit: 3, period: 60 } },
     { name: "ACCOUNT_LIMITER", simple: { limit: 60, period: 60 } },
+    { name: "DEVICE_LIMITER", simple: { limit: 30, period: 60 } },
   ];
   const configs = {
     default: wrangler,
@@ -44,6 +45,13 @@ test("every environment, and PR previews, repeat every rate limiter with their o
   }
   expect(new Set(namespaces).size).toBe(namespaces.length);
   for (const id of namespaces) expect(Number(id)).toBeGreaterThanOrEqual(3001);
+});
+
+test("every environment, and PR previews, bind the phones' connections", () => {
+  const expected = { bindings: [{ name: "PHONES", class_name: "PhoneConnections" }] };
+  for (const config of [wrangler, ...Object.values(wrangler.env), wrangler.env.preview.previews])
+    expect(config.durable_objects).toEqual(expected);
+  expect(wrangler.exports).toEqual({ PhoneConnections: { type: "durable-object", storage: "sqlite" } });
 });
 
 test("previews never bind outbound email, and e2e binds it only for local simulation, so neither sends", () => {

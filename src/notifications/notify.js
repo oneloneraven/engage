@@ -1,6 +1,6 @@
 import { sendDiscord } from "../discord.js";
 import { log } from "../lib/log.js";
-import { sendToBrowsers } from "./devices.js";
+import { sendToDevices } from "./devices.js";
 import { isOn } from "./settings.js";
 
 const KEEP_DAYS = 30;
@@ -34,7 +34,7 @@ async function notify(env, product, { kind, title, path, version }) {
     )
       .bind(new Date().toISOString(), kind, title, body, path)
       .first();
-    await sendToBrowsers(env, { id: Number(row?.id), title, body, path });
+    await sendToDevices(env, { id: Number(row?.id), title, body, path });
   };
   await Promise.all([
     record().catch(error => logFailure(env, product, error)),

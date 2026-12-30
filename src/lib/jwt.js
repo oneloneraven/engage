@@ -1,5 +1,5 @@
 /** @param {Uint8Array | string} value */
-function base64url(value) {
+export function base64url(value) {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
