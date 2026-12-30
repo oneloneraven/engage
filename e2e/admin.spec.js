@@ -2596,7 +2596,7 @@ describe("live updates", () => {
     await hub.arrive();
     await refresh();
     await expect(needsRow("release")).toBeExisting();
-    await expect($("nav[aria-label=Main]").$("a*=Climbing Logbook").$(".cs-nav-count")).toHaveText(
+    await expect($("nav[aria-label=Main]").$("a*=Climbing Logbook").$(".cs-nav-count:not(.cs-quiet)")).toHaveText(
       expect.stringContaining("1"),
     );
   });
