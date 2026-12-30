@@ -1,4 +1,4 @@
-import { notifyRelease } from "../discord.js";
+import { notifyRelease } from "../notifications/notify.js";
 import { githubCall, installationId, installationToken } from "../github/app.js";
 import { log } from "../lib/log.js";
 import { getProduct } from "../registry.js";

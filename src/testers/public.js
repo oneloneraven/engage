@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { notifyTester, notifyTesterLeft } from "../discord.js";
+import { notifyTester, notifyTesterLeft } from "../notifications/notify.js";
 import { json } from "../lib/http.js";
 import { clientIp, isLimited } from "../lib/rate-limit.js";
 import { verifyTurnstile } from "../lib/turnstile.js";

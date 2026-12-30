@@ -222,7 +222,7 @@ export function inboxPage(container, context, { product, base }) {
         emptyState(
           filters.state || filters.q || filters.kind
             ? "Nothing matches those filters."
-            : "Nothing in the inbox. New feedback lands here and pings Discord.",
+            : "Nothing in the inbox. New feedback lands here and sends a notification.",
         ),
     );
   }

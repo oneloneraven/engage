@@ -30,6 +30,7 @@ const PAGES = [
   { name: "Testers", path: () => "/deaftly/testers", ready: "#testers-title" },
   { name: "Repositories", path: () => "/climbing-logbook/repositories", ready: ".passing li" },
   { name: "Other repositories", path: () => "/other-repositories", ready: ".run-line" },
+  { name: "Notifications", path: () => "/notifications", ready: "#kinds-title" },
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 

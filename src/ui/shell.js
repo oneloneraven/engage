@@ -11,6 +11,7 @@ import { markIcon, renderSwitcher } from "./switcher.js";
 
 const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
 const PRODUCTS_ICON = ["M9 6h11", "M9 12h11", "M9 18h11", "M4 6h.01", "M4 12h.01", "M4 18h.01"];
+const BELL_ICON = ["M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5", "M10 20h4"];
 const OPEN_ICON = ["m9 6 6 6-6 6"];
 
 /**
@@ -106,11 +107,16 @@ export function renderShell(initial = EMPTY) {
     icon(...PRODUCTS_ICON),
     "Products",
   );
+  const bell = h(
+    "a",
+    { class: "bell", href: "/notifications", "data-link": "", "aria-label": "Notifications", title: "Notifications" },
+    icon(...BELL_ICON),
+  );
   const home = h("a", { class: "phone-tab", href: "/", "data-link": "" });
   const root = h(
     "div",
     { class: "cs-app" },
-    h("header", { class: "cs-topbar" }, switcher.root, h("div", { class: "cs-topbar-end" }, status)),
+    h("header", { class: "cs-topbar" }, switcher.root, h("div", { class: "cs-topbar-end" }, status, bell)),
     body,
     h("nav", { class: "phone-bar", "aria-label": "Home and products" }, home, products),
   );
@@ -264,6 +270,8 @@ export function renderShell(initial = EMPTY) {
         setOpen(false);
       }
       switcher.close();
+      if (path === "/notifications") bell.setAttribute("aria-current", "page");
+      else bell.removeAttribute("aria-current");
       draw();
     },
   };

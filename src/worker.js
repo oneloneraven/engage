@@ -5,6 +5,7 @@ import { handleGithubWebhook } from "./github/webhook.js";
 import { removeOldEvents, routeEvents } from "./api/events.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
 import { adminIdentity } from "./lib/access.js";
+import { removeOldNotifications } from "./notifications/notify.js";
 import { handleAccountDelete } from "./intake/accounts.js";
 import { handleInboundEmail } from "./email/inbound.js";
 import { handleSubmission } from "./intake/submissions.js";
@@ -45,6 +46,7 @@ import { removeUnconfirmed } from "./testers/store.js";
  *   PROMOTE_APP_CLIENT_ID?: string,
  *   PROMOTE_APP_PRIVATE_KEY?: string,
  *   GOOGLE_PLAY_READ_KEY?: string,
+ *   WEB_PUSH_KEY?: string,
  *   REPLY_ADDRESS_SECRET?: string,
  *   TURNSTILE_SECRET_KEY?: string,
  *   TURNSTILE_SITEKEY?: string,
@@ -81,7 +83,14 @@ const SERVICE_PATHS = ["/v1/releases/approved", "/v1/events"];
 
 /** @type {Record<string, ((env: Env, now: Date) => Promise<unknown>)[]>} */
 const CRON_JOBS = {
-  "17 3 * * *": [runRetention, removeUnconfirmed, removeOldEvents, snapshotMetrics, snapshotRequests],
+  "17 3 * * *": [
+    runRetention,
+    removeUnconfirmed,
+    removeOldEvents,
+    removeOldNotifications,
+    snapshotMetrics,
+    snapshotRequests,
+  ],
   "7 * * * *": [refreshToday, refreshPlanUsage],
   "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases],
   "*/15 * * * *": [refreshPlay],

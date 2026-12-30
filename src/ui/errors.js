@@ -29,6 +29,10 @@ const SENTENCES = {
   "product-unavailable": "Couldn't reach the product to read these figures: try again in a minute.",
   "bad-request": "That didn't look right: check what you entered and try again.",
   "bad-cursor": "That list is out of date: reload the page.",
+  "browser-not-supported": "Couldn't turn on notifications: Engage can only send them to Firefox.",
+  "push-not-configured": "Couldn't send: notifications aren't set up on this server yet.",
+  "device-gone": "That browser has stopped accepting notifications, so it's been removed. Turn them on there again.",
+  "device-unreachable": "Couldn't send the test: try again in a minute.",
   forbidden: "You're not signed in to Engage any more: reload the page to sign in again.",
   network: "Couldn't reach Engage: check your connection and try again.",
 };

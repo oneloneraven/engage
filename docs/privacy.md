@@ -51,9 +51,11 @@ loosen them.
 
 ## In Engage
 
-- **Notifications carry no content.** A Discord ping names the kind of item
-  and the product, and links to it. Nothing a person wrote, and nothing that
-  identifies them, goes in it (ADR-0005 (in the vault)).
+- **Notifications carry no content.** One says what happened, the product, a
+  version where there is one, and the page to open. Nothing a person wrote,
+  and nothing that identifies them, goes in it (ADR-0005 (in the vault)).
+  Each is encrypted so that only the browser it's for can read it, and
+  Engage's own record of it is deleted after 30 days.
 - **GitHub issues are written by hand.** A draft never pre-fills contact
   details, names or product-specific context, and the owner edits and
   redacts it before it's created, because product repositories are public.

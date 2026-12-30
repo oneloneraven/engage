@@ -4,7 +4,7 @@ import { OTHER_REPOSITORIES } from "../products/pages.js";
 import { navigate } from "../router.js";
 
 /**
- * `/items/<id>` from Discord pings and older links: sends you to the item in its product's inbox.
+ * `/items/<id>` from notifications and older links: sends you to the item in its product's inbox.
  * @param {HTMLElement} container
  * @param {import("../router.js").RouteContext} context
  * @returns {import("../router.js").Page}
@@ -63,7 +63,7 @@ export function inboxRedirectPage(container, context) {
 }
 
 /**
- * `/releases/<id>` from Discord pings and older links: sends you to the release in its product's hub.
+ * `/releases/<id>` from notifications and older links: sends you to the release in its product's hub.
  * @param {HTMLElement} container
  * @param {import("../router.js").RouteContext} context
  * @returns {import("../router.js").Page}

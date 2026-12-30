@@ -1,0 +1,132 @@
+import { recordAudit } from "../audit.js";
+import { newId } from "../lib/ids.js";
+import { log } from "../lib/log.js";
+import { areBrowserKeys, isPushAddress, publicKeyOf, sendPush } from "./web-push.js";
+
+const ENDED = "system:push";
+
+/**
+ * @typedef {{
+ *   DB: import("../lib/db.js").Database,
+ *   ADMIN_HOST?: string,
+ *   APP_ENV?: string,
+ *   RELEASE_VERSION?: string,
+ *   WEB_PUSH_KEY?: string,
+ * }} DevicesEnv
+ * @typedef {{ id: string, type: "browser" | "phone", name: string, addedAt: string, reachedAt: string | null }} Device
+ * @typedef {{ id: number, title: string, body: string, path: string }} Message
+ */
+
+/**
+ * What a browser needs to register, or null when Engage has no push key.
+ * @param {DevicesEnv} env
+ */
+export const pushKey = env => (env.WEB_PUSH_KEY ? publicKeyOf(env.WEB_PUSH_KEY) : null);
+
+/**
+ * @param {DevicesEnv} env
+ * @returns {Promise<Device[]>}
+ */
+export async function listDevices(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, type, name, added_at, reached_at FROM devices ORDER BY added_at, id",
+  ).all();
+  return results.map(row => ({
+    id: String(row.id),
+    type: /** @type {Device["type"]} */ (row.type),
+    name: String(row.name),
+    addedAt: String(row.added_at),
+    reachedAt: /** @type {string | null} */ (row.reached_at),
+  }));
+}
+
+/**
+ * Registers a browser. One that's already registered keeps its id and takes the new keys.
+ * @param {DevicesEnv} env
+ * @param {{ name: string, endpoint: string, p256dh: string, auth: string }} browser
+ * @param {string} actor
+ * @returns {Promise<string>} the device's id
+ */
+export async function addBrowser(env, { name, endpoint, p256dh, auth }, actor) {
+  if (!isPushAddress(endpoint) || !(await areBrowserKeys({ p256dh, auth }))) throw new Error("browser-not-supported");
+  const id = newId();
+  const row = await env.DB.prepare(
+    `INSERT INTO devices (id, type, name, added_at, endpoint, p256dh, auth) VALUES (?, 'browser', ?, ?, ?, ?, ?)
+     ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth RETURNING id`,
+  )
+    .bind(id, name, new Date().toISOString(), endpoint, p256dh, auth)
+    .first();
+  const saved = String(row?.id);
+  if (saved === id) await recordAudit(env, { actor, action: "device.added", targetType: "device", targetId: id });
+  return saved;
+}
+
+/**
+ * @param {DevicesEnv} env
+ * @param {string} id
+ * @param {string} actor
+ * @returns {Promise<boolean>} whether there was one to remove
+ */
+export async function removeDevice(env, id, actor) {
+  const { meta } = await env.DB.prepare("DELETE FROM devices WHERE id = ?").bind(id).run();
+  if (meta.changes === 0) return false;
+  await recordAudit(env, { actor, action: "device.removed", targetType: "device", targetId: id });
+  return true;
+}
+
+/**
+ * Sends to one browser, and forgets it when its registration has ended. Never throws.
+ * @param {DevicesEnv} env
+ * @param {Record<string, unknown>} row
+ * @param {Message} message
+ * @returns {Promise<import("./web-push.js").Outcome>}
+ */
+async function sendToBrowser(env, row, message) {
+  const id = String(row.id);
+  try {
+    const subscription = { endpoint: String(row.endpoint), p256dh: String(row.p256dh), auth: String(row.auth) };
+    const { outcome, status } = await sendPush(subscription, JSON.stringify(message), {
+      key: String(env.WEB_PUSH_KEY),
+      subject: `https://${env.ADMIN_HOST}`,
+    });
+    if (outcome === "sent")
+      await env.DB.prepare("UPDATE devices SET reached_at = ? WHERE id = ?").bind(new Date().toISOString(), id).run();
+    else log(env, "warn", `push.${outcome}`, { status });
+    if (outcome === "gone") await removeDevice(env, id, ENDED);
+    return outcome;
+  } catch (error) {
+    log(env, "warn", "push.failed", { errorName: error instanceof Error ? error.name : "unknown" });
+    return "failed";
+  }
+}
+
+/**
+ * @param {DevicesEnv} env
+ * @param {Message} message
+ * @returns {Promise<void>}
+ */
+export async function sendToBrowsers(env, message) {
+  const { results } = await env.DB.prepare("SELECT * FROM devices WHERE type = 'browser'").all();
+  if (results.length === 0) return;
+  if (!env.WEB_PUSH_KEY) {
+    log(env, "warn", "push.not-configured");
+    return;
+  }
+  await Promise.all(results.map(row => sendToBrowser(env, row, message)));
+}
+
+/**
+ * Sends a test to one device, without recording it.
+ * @param {DevicesEnv} env
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function testDevice(env, id) {
+  const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ? AND type = 'browser'").bind(id).first();
+  if (!row) throw new Error("not-found");
+  if (!env.WEB_PUSH_KEY) throw new Error("push-not-configured");
+  const message = { id: 0, title: "Test from Engage", body: "Notifications work here.", path: "/notifications" };
+  const outcome = await sendToBrowser(env, row, message);
+  if (outcome === "gone") throw new Error("device-gone");
+  if (outcome === "failed") throw new Error("device-unreachable");
+}
