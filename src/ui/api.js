@@ -227,19 +227,20 @@ export const sendTestEmails = route => request("POST", `${testers(route)}/test-e
 const partPath = (slug, part) => `/api/products/${encodeURIComponent(slug)}/parts/${encodeURIComponent(part)}`;
 
 /**
- * Starts Promote for a part's beta. Which tag is decided on the server.
+ * Starts Promote for a part's beta. Which tag is decided on the server. It always sends a body, because Android labels
+ * a request without one as a form.
  * @param {string} slug
  * @param {string} part
- * @param {{ skipAlpha: boolean }} [options] releases a version testers haven't had
+ * @param {{ skipAlpha?: boolean }} [options] releases a version testers haven't had
  * @returns {Promise<{ tag: string, started: boolean, release: Release | null }>}
  */
-export const promotePart = (slug, part, options) => request("POST", `${partPath(slug, part)}/promote`, options);
+export const promotePart = (slug, part, options = {}) => request("POST", `${partPath(slug, part)}/promote`, options);
 
 /**
  * Starts Promote to Alpha for a part's newest approved release. Which tag is decided on the server.
  * @type {typeof promotePart}
  */
-export const promotePartToAlpha = (slug, part) => request("POST", `${partPath(slug, part)}/promote-alpha`);
+export const promotePartToAlpha = (slug, part) => request("POST", `${partPath(slug, part)}/promote-alpha`, {});
 
 /**
  * @typedef {{
