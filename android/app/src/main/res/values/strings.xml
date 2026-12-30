@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Engage</string>
+    <string name="locked">Engage is locked</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_title">Unlock Engage</string>
+    <string name="signed_out">Sign in to Engage</string>
+    <string name="signed_out_detail">Firefox opens for your passkey, then brings you back here.</string>
+    <string name="sign_in">Sign in</string>
+    <string name="sign_in_failed">Couldn\'t sign in. Check your connection and try again.</string>
+    <string name="no_screen_lock">Set a screen lock first</string>
+    <string name="no_screen_lock_detail">Engage opens with this phone\'s own fingerprint, face or PIN, so it needs one. Set it in Android\'s settings, then come back.</string>
+    <string name="unreachable">Couldn\'t reach Engage</string>
+    <string name="unreachable_detail">Check your connection and try again.</string>
+    <string name="try_again">Try again</string>
+    <string name="working">One moment…</string>
+    <string name="update">A newer Engage app is ready.</string>
+    <string name="download">Download</string>
+    <string name="saved">Saved %1$s to Downloads.</string>
+    <string name="not_saved">Couldn\'t save the attachment. Try again.</string>
+    <string name="no_browser">No app on this phone can open that link.</string>
+</resources>
