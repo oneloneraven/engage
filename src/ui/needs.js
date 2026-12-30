@@ -1,8 +1,11 @@
-import { getCounts, listReleases } from "./api.js";
+import { getCounts, listItems, listReleases } from "./api.js";
 import { BLANK, action, emptyRow, table } from "./components.js";
 import { h, link } from "./dom.js";
-import { agoText, checksFailing, destination, waitedFor } from "./format.js";
+import { agoText, checksFailing, destination, itemTitle, waitedFor } from "./format.js";
+import { guardianActions, sharedFix } from "./guardian-links.js";
+import { OTHER_REPOSITORIES } from "./products/pages.js";
 
+const MOST_REPLIES = "200";
 export const UNHEALTHY = ["failing", "degraded"];
 
 /**
@@ -21,25 +24,26 @@ export function unhealthyOf(product) {
 /**
  * @typedef {import("./api.js").ProductCounts} ProductCounts
  * @typedef {import("./api.js").Release} Release
+ * @typedef {import("./api.js").ItemSummary} ItemSummary
  * @typedef {import("./dom.js").Child} Child
  */
 
 /**
  * Every product with what needs you, for the hub and each product's overview.
- * @returns {Promise<{ counts: import("./api.js").Counts, products: { slug: string, product: ProductCounts, needs: { releases: Release[] }, count: number }[] }>}
+ * @returns {Promise<{ counts: import("./api.js").Counts, products: { slug: string, product: ProductCounts, needs: { releases: Release[], replies: ItemSummary[] } }[] }>}
  */
 export async function loadHub() {
-  const [counts, waiting] = await Promise.all([getCounts(), listReleases({ state: "pending" })]);
+  const [counts, waiting, owed] = await Promise.all([
+    getCounts(),
+    listReleases({ state: "pending" }),
+    listItems({ state: "reply-owed", limit: MOST_REPLIES }),
+  ]);
   const products = Object.entries(counts.byProduct).map(([slug, product]) => {
     const needs = {
       releases: waiting.releases.filter(release => release.product === slug),
+      replies: owed.items.filter(item => item.product === slug),
     };
-    return {
-      slug,
-      product,
-      needs,
-      count: unhealthyOf(product).length + needs.releases.length + (product.repositoriesFailing?.length ?? 0),
-    };
+    return { slug, product, needs };
   });
   return { counts, products };
 }
@@ -81,16 +85,19 @@ export function needsTable(rows, empty) {
 }
 
 /**
- * What needs you, most urgent first: a part that is failing, a release waiting (oldest first, whichever its product),
- * then a repository Guardian reports failing. Mail has its own place: Home's Inbox and each product's Inbox panel.
+ * What needs you, most urgent first: a part that is failing, a release waiting, a message owed a reply (each oldest
+ * first, whichever its product), then a repository Guardian reports failing.
  * @param {Awaited<ReturnType<typeof loadHub>>["products"]} products
  * @param {import("./api.js").FailingRepository[]} unowned
+ * @param {string | undefined} guardian Guardian's address
  */
-export function needRows(products, unowned) {
+export function needRows(products, unowned, guardian) {
   /** @type {NeedRow[]} */
   const health = [];
   /** @type {NeedRow[]} */
   const releases = [];
+  /** @type {NeedRow[]} */
+  const replies = [];
   /** @type {NeedRow[]} */
   const repositories = [];
   const named = (/** @type {ProductCounts} */ product, /** @type {{ name: string } | null | undefined} */ part) =>
@@ -106,8 +113,14 @@ export function needRows(products, unowned) {
     /** @type {string} */ slug,
     /** @type {string} */ who,
     /** @type {NeedRow["product"]} */ product,
+    /** @type {string} */ page,
   ) => {
-    const href = `/repositories#${failing.repo}`;
+    const href = `${page}#${failing.repo}`;
+    const only = failing.checks.length === 1 ? failing.checks[0] : null;
+    const shared = sharedFix(failing.checks);
+    const why = only
+      ? `${only.title}: ${only.reason.replaceAll("`", "")}`
+      : failing.checks.map(check => check.title).join(", ");
     const what = link(href, `${failing.name} has ${checksFailing(failing.failing)}`);
     repositories.push({
       kind: "repository",
@@ -117,11 +130,10 @@ export function needRows(products, unowned) {
       since: "",
       what,
       alone: what,
-      detail: failing.stale
-        ? "Guardian reports it failing. Last checked over 36 hours ago."
-        : "Guardian reports it failing.",
+      detail: failing.stale ? `${why.replace(/\.$/, "")}. Last checked over 36 hours ago.` : why,
       waiting: null,
-      actions: [action(href, "Review", failing.name)],
+      actions:
+        guardian && shared ? guardianActions(guardian, shared, failing.name) : [action(href, "Review", failing.name)],
     });
   };
   for (const { slug, product } of products) {
@@ -147,7 +159,13 @@ export function needRows(products, unowned) {
         ],
       });
     for (const failing of product.repositoriesFailing ?? [])
-      repository(failing, slug, named(product, partOf(product, failing.repo)), look(product));
+      repository(
+        failing,
+        slug,
+        named(product, partOf(product, failing.repo)),
+        look(product),
+        `/${encodeURIComponent(product.route ?? slug)}/repositories`,
+      );
   }
   const waiting = products
     .flatMap(({ slug, product, needs }) => needs.releases.map(release => ({ slug, product, release })))
@@ -179,6 +197,28 @@ export function needRows(products, unowned) {
       ],
     });
   }
-  for (const failing of unowned) repository(failing, "repositories", "Repositories", { icon: null, colour: null });
-  return [...health, ...releases, ...repositories];
+  const owed = products
+    .flatMap(({ slug, product, needs }) => needs.replies.map(item => ({ slug, product, item })))
+    .sort((a, b) => (a.item.replyOwedAt ?? "").localeCompare(b.item.replyOwedAt ?? ""));
+  for (const { slug, product, item } of owed) {
+    const href = `/${encodeURIComponent(product.route ?? slug)}/inbox/${encodeURIComponent(item.id)}`;
+    const title = itemTitle(item);
+    const what = link(href, title);
+    const waited = item.replyOwedAt ? waitedFor(item.replyOwedAt) : null;
+    replies.push({
+      kind: "reply",
+      slug,
+      product: look(product),
+      who: product.name,
+      since: waited ? `Waiting ${waited}` : "",
+      what,
+      alone: what.cloneNode(true),
+      detail: item.preview ?? "Owed a reply",
+      waiting: waited,
+      actions: [action(`${href}?reply`, "Reply", `to ${title}`)],
+    });
+  }
+  for (const failing of unowned)
+    repository(failing, "repositories", "Other repositories", { icon: null, colour: null }, OTHER_REPOSITORIES);
+  return [...health, ...releases, ...replies, ...repositories];
 }

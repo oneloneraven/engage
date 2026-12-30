@@ -380,23 +380,13 @@ export function usagePage(container, context, { product }) {
   let drawn = 0;
 
   /** @param {import("../api.js").EngagementSignal[]} usage */
-  const figures = usage =>
-    usage.length === 0
-      ? [
-          setupState(
-            `How many people use ${product.name}, each figure with its last 90 days.`,
-            "No usage source yet.",
-            "engagement",
-            "health-and-engagement.md",
-          ),
-        ]
-      : [
-          h(
-            "div",
-            { class: "cs-stats usage" },
-            usage.map(metric => usageCard(hub, metric)),
-          ),
-        ];
+  const figures = usage => [
+    h(
+      "div",
+      { class: "cs-stats usage" },
+      usage.map(metric => usageCard(hub, metric)),
+    ),
+  ];
 
   function draw() {
     const mine = ++drawn;

@@ -1,9 +1,12 @@
 const TIMEOUT_MS = 10_000;
 const STATUSES = new Set(["pass", "fail", "unknown", "skipped"]);
+const PATH_START = "/?";
+const MAX_PATH = 2000;
 
 /**
  * @typedef {{ GUARDIAN_RESULTS_URL?: string, GUARDIAN_CLIENT_ID?: string, GUARDIAN_CLIENT_SECRET?: string }} GuardianEnv
- * @typedef {{ target: string, check: string, title: string, status: "pass" | "fail" | "unknown" | "skipped", reason: string, link: string | null, checkedAt: string }} GuardianResult
+ * @typedef {{ kind: string, path: string }} GuardianFix
+ * @typedef {{ target: string, check: string, title: string, status: "pass" | "fail" | "unknown" | "skipped", reason: string, link: string | null, checkedAt: string, fix: GuardianFix | null, exceptionPath: string | null }} GuardianResult
  */
 
 /** Guardian couldn't answer. The message is a reason class and never holds a secret. */
@@ -31,7 +34,7 @@ export function guardianConfigured(env) {
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = value => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** @param {unknown} value @returns {value is GuardianResult} */
+/** @param {unknown} value @returns {value is Omit<GuardianResult, "fix" | "exceptionPath"> & { fix?: unknown, exceptionPath?: unknown }} */
 function isResult(value) {
   if (!isObject(value)) return false;
   const { target, check, title, status, reason, link, checkedAt } = value;
@@ -45,6 +48,20 @@ function isResult(value) {
     (link === null || typeof link === "string") &&
     typeof checkedAt === "string"
   );
+}
+
+/**
+ * A path on Guardian's page, or null for anything that could lead elsewhere once Guardian's address is put before it.
+ * @param {unknown} value
+ */
+const pagePath = value =>
+  typeof value === "string" && value.startsWith(PATH_START) && value.length <= MAX_PATH ? value : null;
+
+/** @param {unknown} value @returns {GuardianFix | null} */
+function fixFrom(value) {
+  if (!isObject(value) || typeof value.kind !== "string") return null;
+  const path = pagePath(value.path);
+  return path === null ? null : { kind: value.kind, path };
 }
 
 /**
@@ -80,5 +97,12 @@ export async function guardianResults(env, fetchImpl = fetch) {
   const { standard } = body;
   if (standard !== null && !(isObject(standard) && typeof standard.version === "string"))
     throw new GuardianUnavailable("guardian-shape");
-  return { standard: standard === null ? null : String(standard.version), results: body.results };
+  return {
+    standard: standard === null ? null : String(standard.version),
+    results: body.results.map(result => ({
+      ...result,
+      fix: fixFrom(result.fix),
+      exceptionPath: pagePath(result.exceptionPath),
+    })),
+  };
 }

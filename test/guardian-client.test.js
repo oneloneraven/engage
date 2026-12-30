@@ -14,6 +14,8 @@ const result = (/** @type {Record<string, unknown>} */ over = {}) => ({
   reason: "A key",
   link: "https://github.com/oneloneraven/engage/settings/keys",
   checkedAt: "2026-11-28T10:00:00.000Z",
+  fix: { kind: "github", path: "/?open=result&target=engage&check=deploy-keys" },
+  exceptionPath: "/?open=exception&target=engage&check=deploy-keys",
   ...over,
 });
 const answer = (/** @type {Record<string, unknown>} */ over = {}) => ({
@@ -55,6 +57,33 @@ test("asks for the results with Engage's service token, refusing redirects, with
 test("no pinned standard gives a null version, and a result with no link keeps a null one", async () => {
   reply(answer({ standard: null, results: [result({ link: null, status: "skipped" })] }));
   expect(await guardianResults(env)).toEqual({ standard: null, results: [result({ link: null, status: "skipped" })] });
+});
+
+test("a Guardian that doesn't send links yet gives none", async () => {
+  const { fix, exceptionPath, ...older } = result();
+  reply(answer({ results: [older] }));
+  expect((await guardianResults(env)).results).toEqual([{ ...older, fix: null, exceptionPath: null }]);
+});
+
+test("a link that isn't a path on Guardian's page is dropped, and the result is kept", async () => {
+  for (const path of [
+    "https://elsewhere.example/?a",
+    "//elsewhere.example/?a",
+    "javascript:alert(1)",
+    "",
+    7,
+    null,
+    `/?${"a".repeat(2000)}`,
+  ]) {
+    reply(answer({ results: [result({ fix: { kind: "github", path }, exceptionPath: path })] }));
+    expect((await guardianResults(env)).results).toEqual([result({ fix: null, exceptionPath: null })]);
+    vi.restoreAllMocks();
+  }
+  for (const fix of ["github", [], { path: "/?open=result" }]) {
+    reply(answer({ results: [result({ fix })] }));
+    expect((await guardianResults(env)).results[0].fix).toBeNull();
+    vi.restoreAllMocks();
+  }
 });
 
 test("an empty list of results is an answer", async () => {

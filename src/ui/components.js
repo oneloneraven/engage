@@ -59,7 +59,7 @@ export const statTile = (label, value, note, attention = false) =>
 /**
  * A titled panel around a table or other content.
  * @param {string} id the heading's id, which names the panel
- * @param {string} title
+ * @param {Child} title
  * @param {Child | Child[]} body
  * @param {{ meta?: string | null, rule?: boolean, scroll?: boolean, focusable?: boolean }} [options] `scroll` lets a wide table scroll inside the panel, and `focusable` lets a script move focus to the heading
  */

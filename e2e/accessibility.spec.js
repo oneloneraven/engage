@@ -21,7 +21,6 @@ const PAGES = [
   { name: "Item", path: ids => `/items/${ids.hostile}`, ready: ".item-header .cs-title" },
   { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-header .cs-title" },
   { name: "Junk", path: () => "/climbing-logbook/inbox?state=junk", ready: "ul.rows li:first-child" },
-  { name: "Search", path: () => "/search?q=export", ready: ".search-results li:first-child" },
   { name: "Releases", path: () => "/climbing-logbook/releases", ready: "tr[data-id]" },
   { name: "Release", path: () => `/climbing-logbook/releases/${SHARED_RELEASE}`, ready: "#release-title" },
   { name: "Health", path: () => "/climbing-logbook/health", ready: ".monitors tbody tr" },
@@ -29,7 +28,8 @@ const PAGES = [
   { name: "Health not set up", path: () => "/deaftly/health", ready: ".setup-state" },
   { name: "Climbs not set up", path: () => "/climbing-logbook/climbs", ready: ".setup-state" },
   { name: "Testers", path: () => "/deaftly/testers", ready: "#testers-title" },
-  { name: "Repositories", path: () => "/repositories", ready: ".run-line" },
+  { name: "Repositories", path: () => "/climbing-logbook/repositories", ready: ".passing li" },
+  { name: "Other repositories", path: () => "/other-repositories", ready: ".run-line" },
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 
@@ -186,7 +186,9 @@ for (const colorScheme of ["light", "dark"])
           guardianRefreshedAt: new Date(now).toISOString(),
           oldestReplyOwedAt: new Date(now - 3_600_000).toISOString(),
           repositoriesFailing: 2,
-          noProductRepositoriesFailing: [{ repo: "oneloneraven/engage", name: "engage", failing: 2, stale: true }],
+          noProductRepositoriesFailing: [
+            { repo: "oneloneraven/engage", name: "engage", failing: 2, stale: true, checks: [] },
+          ],
           byProduct: {
             cl: {
               name: "Climbing Logbook",
@@ -198,10 +200,13 @@ for (const colorScheme of ["light", "dark"])
               releasesWaiting: 1,
               icon: "/products/cl.svg",
               hasInbox: true,
+              hasUsage: true,
+              hasRepositories: true,
+              unread: 1,
               oldestReplyOwedAt: new Date(now - 3_600_000).toISOString(),
               latestMessageAt: null,
               signals,
-              repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: false }],
+              repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: false, checks: [] }],
             },
           },
         });
@@ -244,7 +249,7 @@ for (const colorScheme of ["light", "dark"])
       it("a product overview with every kind of row waiting has no WCAG 2.2 AA violations", async () => {
         const { counts, items, releases } = hubMocks({
           replyOwed: 4,
-          repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: true }],
+          repositoriesFailing: [{ repo: "oneloneraven/cl", name: "cl", failing: 1, stale: true, checks: [] }],
           signals: {
             health: { status: "failing", reason: "The app is down", link: "https://uptime.example/1", checkedAt: null },
             engagement: [
@@ -288,7 +293,7 @@ for (const colorScheme of ["light", "dark"])
       });
 
       it("a usage breakdown has no WCAG 2.2 AA violations", async () => {
-        await browser.mock(api("/api/products/deaftly/usage/site-downloads")).then(mock =>
+        await browser.mock(api("/api/products/climbing-logbook/usage/site-downloads")).then(mock =>
           mock.respond(
             {
               metric: "site-downloads",
@@ -308,7 +313,7 @@ for (const colorScheme of ["light", "dark"])
             { statusCode: 200 },
           ),
         );
-        await browser.url("/deaftly/usage/site-downloads");
+        await browser.url("/climbing-logbook/usage/site-downloads");
         await $('[aria-labelledby="breakdown-0"] tbody tr:first-child').waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
