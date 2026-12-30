@@ -27,6 +27,7 @@ android {
         versionName = appVersion.toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SERVER", "\"https://engage-app.oneloneraven.com\"")
+        buildConfigField("String", "PHONES", "\"https://engage-api.oneloneraven.com\"")
     }
 
     signingConfigs {
@@ -44,6 +45,7 @@ android {
         debug {
             val server = providers.gradleProperty("server").orElse("http://localhost:4180").get()
             buildConfigField("String", "SERVER", "\"$server\"")
+            buildConfigField("String", "PHONES", "\"http://127.0.0.1:4173\"")
         }
         release {
             isMinifyEnabled = true
@@ -97,6 +99,7 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.webkit)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)

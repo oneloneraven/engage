@@ -3,6 +3,7 @@ package com.oneloneraven.engage
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +43,14 @@ class PageViewTest {
             override fun unreachable() = note("unreachable")
 
             override fun crashed() = note("crashed")
+
+            override fun phone(
+                ask: String,
+                answer: (JSONObject) -> Unit,
+            ) {
+                note("phone $ask")
+                answer(JSONObject().put("id", "phone-1"))
+            }
 
             override fun loaded() = loaded.countDown()
         }
@@ -162,6 +171,15 @@ class PageViewTest {
         waitFor("the failure") { run("window.seen ?? ''") == "TypeError" }
         run("fetch('https://elsewhere.example/', { method: 'POST' }).catch(e => { window.seen = 'other ' + e.name })")
         waitFor("the refusal") { run("window.seen") == "other TypeError" }
+    }
+
+    @Test
+    fun letsThePageAskAboutThePhone() {
+        answers["/"] = html("<p>Engage</p>")
+        show()
+        run("engagePhone.turnOn().then(phone => { window.seen = phone.id })")
+        waitFor("the phone") { run("window.seen ?? ''") == "phone-1" }
+        assertTrue("phone on" in told)
     }
 
     @Test

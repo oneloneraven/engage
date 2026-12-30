@@ -53,13 +53,19 @@ const paths = got => got.map(({ path }) => path);
 const settle = () => new Promise(done => setTimeout(done, 50));
 
 describe("a phone's connection", () => {
-  test("gets each notification as it happens, with no more than its title, product and page", async () => {
+  test("gets each notification as it happens, with no more than its time, title, product and page", async () => {
     const { key, after } = await addPhone();
     const { got } = await phone(key, after);
     await release("R1");
     await vi.waitFor(() => expect(got).toHaveLength(1));
     expect(got).toEqual([
-      { id: expect.any(Number), title: "Release waiting", body: "Climbing Logbook", path: "/releases/R1" },
+      {
+        id: expect.any(Number),
+        at: expect.any(String),
+        title: "Release waiting",
+        body: "Climbing Logbook",
+        path: "/releases/R1",
+      },
     ]);
   });
 

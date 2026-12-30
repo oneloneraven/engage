@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 private const val LOCK_AFTER_MS = 60_000L
 private const val LATEST = "https://github.com/oneloneraven/engage/releases/latest/download/engage.apk"
 private const val OK = 200
-private val RELEASE = Regex("/releases/[A-Za-z0-9-]{1,64}")
+private val PAGE = Regex("/(?!api(/|$))([a-z0-9-]+(/[A-Za-z0-9-]{1,64}){0,2})?")
 
 class MainActivity :
     Activity(),
@@ -34,6 +34,8 @@ class MainActivity :
     private lateinit var signIn: SignIn
     private lateinit var session: Session
     private lateinit var screen: Screen
+    private lateinit var device: Device
+    private lateinit var phone: PhoneNotifications
     private var page: PageView? = null
 
     private val background = Executors.newSingleThreadExecutor()
@@ -52,6 +54,8 @@ class MainActivity :
         signIn = SignIn(PhoneHttp, getSharedPreferences("sign-in", MODE_PRIVATE), BuildConfig.SERVER)
         session = Session(PhoneHttp, BuildConfig.SERVER, signIn::renew, vault::save)
         screen = Screen(this) { openInFirefox(Uri.parse(LATEST)) }
+        device = Device(this)
+        phone = PhoneNotifications(this, session, device, background)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
         take(intent)
     }
@@ -63,6 +67,7 @@ class MainActivity :
 
     override fun onStart() {
         super.onStart()
+        if (device.id != null) ConnectionService.start(this)
         clock.removeCallbacks(forget)
         page?.onResume()
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
@@ -106,7 +111,7 @@ class MainActivity :
         screen.colour()
     }
 
-    /** Either Firefox coming back from signing in, or Coraxia sending the owner to a release. */
+    /** Firefox coming back from signing in, Coraxia sending the owner to a release, or a notification. */
     private fun take(intent: Intent) {
         val address = intent.data ?: return
         intent.data = null
@@ -115,8 +120,8 @@ class MainActivity :
                 finishSigningIn(address)
             }
 
-            RELEASE.matches(address.path.orEmpty()) -> {
-                next = address.path
+            PAGE.matches(address.schemeSpecificPart) -> {
+                next = address.schemeSpecificPart
                 if (session.isOpen && leftAt == null) showEngage()
             }
         }
@@ -191,8 +196,16 @@ class MainActivity :
             signingIn = false
             if (tokens == null) return@inBackground unlock()
             session.open(tokens)
+            offerNotifications()
             showEngage()
         }
+    }
+
+    /** Once, after the first sign-in, unless something else is waiting to be shown. */
+    private fun offerNotifications() {
+        if (device.wasOffered || next != null) return
+        device.wasOffered = true
+        next = "/notifications"
     }
 
     private fun <T> inBackground(
@@ -258,6 +271,24 @@ class MainActivity :
     override fun crashed() = recreate()
 
     override fun openOutside(address: Uri) = openInFirefox(address)
+
+    override fun phone(
+        ask: String,
+        answer: (JSONObject) -> Unit,
+    ) = phone.ask(ask, answer)
+
+    override fun onRequestPermissionsResult(
+        code: Int,
+        permissions: Array<out String>,
+        results: IntArray,
+    ) = phone.answered()
+
+    @Deprecated("Android's own replacement needs AndroidX")
+    override fun onActivityResult(
+        code: Int,
+        result: Int,
+        data: Intent?,
+    ) = phone.answered()
 
     override fun download(path: String) {
         background.execute {

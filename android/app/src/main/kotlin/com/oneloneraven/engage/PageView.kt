@@ -50,6 +50,12 @@ class PageView(
 
         fun loaded()
 
+        /** The page asking about this phone's notifications, or to turn them "on" or "off". */
+        fun phone(
+            ask: String,
+            answer: (JSONObject) -> Unit,
+        )
+
         fun crashed()
     }
 
@@ -88,6 +94,10 @@ class PageView(
     ) {
         val asked = JSONObject(message.data.orEmpty())
         val answer = JSONObject().put("id", asked.getInt("id"))
+        if (asked.has("phone")) {
+            events.phone(asked.getString("phone")) { reply.postMessage(answer.put("phone", it).toString()) }
+            return
+        }
         savers.execute {
             val method = asked.getString("method")
             val path = asked.getString("path")

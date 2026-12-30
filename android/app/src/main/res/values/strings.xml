@@ -21,4 +21,13 @@
     <string name="saved">Saved %1$s to Downloads.</string>
     <string name="not_saved">Couldn\'t save the attachment. Try again.</string>
     <string name="no_browser">No app on this phone can open that link.</string>
+    <string name="channel_news">Notifications</string>
+    <string name="channel_connection">Connection</string>
+    <string name="channel_connection_detail">Android needs this one while Engage listens for notifications. You can hide it.</string>
+    <string name="connected">Listening for notifications</string>
+    <string name="not_connected">Not connected. Notifications arrive once it is.</string>
+    <string name="missed">You missed %1$d notifications</string>
+    <string name="missed_detail">Open Engage to see what needs you.</string>
+    <string name="removed">This phone no longer gets notifications</string>
+    <string name="removed_detail">It was removed in Engage. Open Notifications there to turn them on again.</string>
 </resources>

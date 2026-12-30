@@ -159,7 +159,7 @@ export class PhoneConnections extends DurableObject {
   /** @param {number} after @returns {Promise<any[]>} the notifications since that one, or how many when there are too many */
   async #after(after) {
     const { results } = await this.env.DB.prepare(
-      "SELECT id, title, body, path FROM notifications WHERE id > ? ORDER BY id LIMIT ?",
+      "SELECT id, at, title, body, path FROM notifications WHERE id > ? ORDER BY id LIMIT ?",
     )
       .bind(after, MOST_AT_ONCE + 1)
       .all();
