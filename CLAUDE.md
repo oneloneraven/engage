@@ -37,4 +37,5 @@ Read a doc when the work touches it, not up front.
 
 - JavaScript with pnpm, Biome, `tsc` over JSDoc and Vitest: [coding standards](docs/coding-standards.md#javascript-toolchain). Run `pnpm lint && pnpm typecheck && pnpm test` before pushing.
 - A browser app built with Vite and tested end to end with WebdriverIO in Chromium and Firefox, with axe-core checking WCAG 2.2 AA: [coding standards](docs/coding-standards.md#web-app).
+- An Android app in `android/`, in Kotlin with Gradle: [the Android app](docs/android.md). Run `./gradlew check` there before pushing a change to it.
 - Cloudflare Workers, deployed by wrangler from release tags; infrastructure in OpenTofu: [coding standards](docs/coding-standards.md#cloudflare-and-opentofu), infra (in the vault). Merging `infra/` is a production change.

@@ -4,7 +4,7 @@ import { reconcileReleases } from "./releases/reconcile.js";
 import { handleGithubWebhook } from "./github/webhook.js";
 import { removeOldEvents, routeEvents } from "./api/events.js";
 import { routeApprovedRelease } from "./api/releases-approved.js";
-import { adminIdentity } from "./lib/access.js";
+import { adminIdentity, appIdentity } from "./lib/access.js";
 import { removeOldNotifications } from "./notifications/notify.js";
 import { handleAccountDelete } from "./intake/accounts.js";
 import { handleInboundEmail } from "./email/inbound.js";
@@ -30,10 +30,12 @@ import { removeUnconfirmed } from "./testers/store.js";
  *   APP_ENV: string,
  *   RELEASE_VERSION?: string,
  *   ADMIN_HOST?: string,
+ *   APP_HOST?: string,
  *   PUBLIC_HOST?: string,
  *   ADMIN_ACCESS_CHECK?: string,
  *   ACCESS_TEAM_DOMAIN?: string,
  *   ACCESS_AUD?: string,
+ *   ACCESS_APP_AUD?: string,
  *   OWNER_EMAIL?: string,
  *   ATTACHMENTS: {
  *     put: (key: string, value: ArrayBuffer | Uint8Array, options: { httpMetadata: { contentType: string } }) => Promise<unknown>,
@@ -151,6 +153,7 @@ function routeOf({ hostname, pathname }, env) {
   if (env.ADMIN_HOST && hostname === env.ADMIN_HOST) {
     return SERVICE_PATHS.includes(pathname) ? pathname : adminRouteTemplate(pathname);
   }
+  if (env.APP_HOST && hostname === env.APP_HOST) return adminRouteTemplate(pathname);
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) {
     if (pathname === "/v1/github/webhook" || pathname === "/v1/submissions") return pathname;
     if (Object.hasOwn(TESTER_FORMS, pathname)) return pathname;
@@ -175,6 +178,10 @@ async function handle(request, env, ctx) {
     if (pathname === "/v1/releases/approved") return routeApprovedRelease(request, env);
     if (pathname === "/v1/events") return routeEvents(request, env);
     const identity = await adminIdentity(request, env);
+    return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
+  }
+  if (env.APP_HOST && hostname === env.APP_HOST) {
+    const identity = await appIdentity(request, env);
     return identity ? routeAdmin(request, env, ctx, identity) : forbidden();
   }
   if (env.PUBLIC_HOST && hostname === env.PUBLIC_HOST) return routePublic(request, env, ctx);

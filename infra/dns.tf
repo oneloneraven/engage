@@ -1,6 +1,6 @@
-# Engage answers on two hosts (engage. for the admin app, engage-api. for the public API) and never the apex, which carries the Proton mail records.
+# Engage answers on three hosts (engage. for the admin app, engage-api. for the public API, engage-app. for the Android app) and never the apex, which carries the Proton mail records.
 resource "cloudflare_dns_record" "app_hosts" {
-  for_each = toset(["engage", "engage-api"])
+  for_each = toset(["engage", "engage-api", "engage-app"])
   zone_id  = data.cloudflare_zone.app.id
   name     = "${each.key}.${var.app_zone_name}"
   type     = "A"
