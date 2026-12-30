@@ -1,6 +1,7 @@
 package com.oneloneraven.engage
 
 import android.os.Handler
+import android.util.Log
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -133,6 +134,7 @@ class Link(
         ) = on(webSocket) {
             isOpen = true
             failures = 0
+            Log.i("Engage", "Connected")
             events.connected(true)
         }
 
@@ -145,7 +147,10 @@ class Link(
             webSocket: WebSocket,
             code: Int,
             reason: String,
-        ) = on(webSocket) { lost(isRemoved = code == REMOVED) }
+        ) = on(webSocket) {
+            Log.i("Engage", "The connection was closed: $code")
+            lost(isRemoved = code == REMOVED)
+        }
 
         override fun onFailure(
             webSocket: WebSocket,
@@ -153,7 +158,10 @@ class Link(
             response: Response?,
         ) {
             val isRemoved = response?.code == UNAUTHORISED
-            on(webSocket) { lost(isRemoved) }
+            on(webSocket) {
+                Log.i("Engage", "The connection was lost: ${response?.code ?: t}")
+                lost(isRemoved)
+            }
         }
 
         /** Leaves out whatever a connection that's been replaced still has to say. */

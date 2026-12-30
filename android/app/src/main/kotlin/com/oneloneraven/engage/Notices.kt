@@ -53,7 +53,8 @@ class Notices(
         val isSummary = news.missed > 0
         val title = if (isSummary) context.getString(R.string.missed, news.missed) else news.title
         val body = if (isSummary) context.getString(R.string.missed_detail) else news.body
-        val notice = notice(title, body, news.path).setWhen(timeOf(news.at)).setShowWhen(true)
+        val notice =
+            notice(title, body, news.path).setWhen(timeOf(news.at)).setShowWhen(true).setOnlyAlertOnce(news.id != 0L)
         manager.notify(NEWS, news.id.toInt(), notice.build())
     }
 
@@ -76,7 +77,6 @@ class Notices(
         .setContentText(body)
         .setContentIntent(opens(path))
         .setAutoCancel(true)
-        .setOnlyAlertOnce(true)
 
     private fun opens(path: String): PendingIntent {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("com.oneloneraven.engage:$path"))

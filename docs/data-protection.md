@@ -22,6 +22,9 @@ encrypted so that only that browser can read it, and it holds no personal
 data. Mozilla keeps one that can't be delivered for up to 24 hours. It learns
 nothing about anyone but the owner.
 
+Notifications to the owner's phone go over its own connection to Engage, so no
+push service is involved.
+
 Engage reads Better Stack (monitor status and open incidents), Cloudflare Web
 Analytics (daily visits), Workers
 Analytics Engine (daily counts a product's own Worker records, such as
@@ -57,7 +60,7 @@ keeps only climb counts by status and discipline, storing nothing.
 | Audit log: the owner's email, the action, the target's id and time | Accountability for every change | Legitimate interests | Kept indefinitely; never holds item content, and a deleted item leaves only its id | The owner |
 | Product signals: daily totals per product (active users, downloads, website visits) and each monitor's up or down state | Showing how each product is doing | Legitimate interests | Kept indefinitely; totals and states only, with no personal data | The owner |
 | Guardian's results: repository and service names, check results, reasons (which can name a GitHub account) and links | Showing which repositories fail Guardian's checks | Legitimate interests | Only the latest copy; each refresh replaces it, and it is never kept as history | The owner |
-| Devices: a name such as "Firefox on Linux", when each was added and last reached, and the address and keys its browser gave Engage | Sending the owner's notifications to the browsers they chose | Legitimate interests | Until the owner removes the device, or its browser ends the registration | The owner |
+| Devices: a name such as "Firefox on Linux" or the phone's model, when each was added and last reached, and either the address and keys its browser gave Engage or a hash of the phone's key | Sending the owner's notifications to the browsers and phones they chose | Legitimate interests | Until the owner removes the device, or its browser ends the registration | The owner |
 | Notifications: what happened, the product, a version and the page to open | Telling the owner that something needs them | Legitimate interests | 30 days; holds no personal data | The owner |
 | Releases: the repository, environment, commit, run, the decision, the owner's email as the decider and an optional note | Gating deploys on the owner's approval | Legitimate interests | Kept indefinitely, like the audit log; holds no personal data about anyone but the owner | The owner |
 

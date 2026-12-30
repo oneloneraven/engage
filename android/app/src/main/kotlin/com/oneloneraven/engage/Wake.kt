@@ -10,6 +10,8 @@ import android.os.SystemClock
 
 private const val CHECK_EVERY_MS = 5 * 60_000L
 private const val CHECK_TAKES_MS = 30_000L
+private const val CHECK = "com.oneloneraven.engage.CHECK"
+private val WAKES = setOf(CHECK, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
 
 /**
  * Starts the connection when the phone does, and wakes it to check it. Android stretches the time between checks to
@@ -20,7 +22,7 @@ class Wake : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
-        if (Device(context).id == null) return
+        if (intent.action !in WAKES || Device(context).id == null) return
         hold(context, CHECK_TAKES_MS)
         again(context)
         ConnectionService.start(context)
@@ -47,6 +49,11 @@ class Wake : BroadcastReceiver() {
             .acquire(forMs)
 
         private fun alarm(context: Context) =
-            PendingIntent.getBroadcast(context, 0, Intent(context, Wake::class.java), PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                Intent(CHECK).setClass(context, Wake::class.java),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
     }
 }

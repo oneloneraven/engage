@@ -82,7 +82,7 @@ export function notificationsPage(container) {
           if (phone.isBlocked) throw new Error(PHONE_BLOCKED);
           return phone.isLimited
             ? "Notifications are on, but only while this phone is awake."
-            : "Notifications are on in this phone.";
+            : "Notifications are on on this phone.";
         }),
         "cs-primary",
       );
@@ -90,7 +90,7 @@ export function notificationsPage(container) {
       "Turn off",
       reporting(async () => {
         await turnOffPhone();
-        return "Notifications are off in this phone.";
+        return "Notifications are off on this phone.";
       }),
       "",
     );

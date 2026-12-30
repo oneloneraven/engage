@@ -4,7 +4,6 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
@@ -72,8 +71,7 @@ class ConnectionService :
 
     private fun stayOpen(): Boolean =
         try {
-            val notice = notices.connection(link.isOpen)
-            startForeground(CONNECTION_NOTICE, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(CONNECTION_NOTICE, notices.connection(link.isOpen))
             true
         } catch (error: ForegroundServiceStartNotAllowedException) {
             Log.w("Engage", "Android wouldn't let the connection start", error)

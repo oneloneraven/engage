@@ -166,10 +166,10 @@ describe("notifications", () => {
       await expect(panel("browser")).not.toBeExisting();
       await mockPage([PHONE]);
       await panel("phone").$("button=Turn on").click();
-      await expect($("main [role=status]")).toHaveText("Notifications are on in this phone.");
+      await expect($("main [role=status]")).toHaveText("Notifications are on on this phone.");
       await expect(device("phone")).toHaveText(expect.stringContaining("(this phone)"));
       await panel("phone").$("button=Turn off").click();
-      await expect($("main [role=status]")).toHaveText("Notifications are off in this phone.");
+      await expect($("main [role=status]")).toHaveText("Notifications are off on this phone.");
     });
 
     it("says when Android stops them while the phone sleeps", async () => {
