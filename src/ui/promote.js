@@ -87,6 +87,7 @@ function choosePromotion({ slug, part, targets, opener }) {
 
   /** @param {import("./dom.js").Child} message */
   const say = message => {
+    if (!status.isConnected) body.append(status);
     replace(status, message);
     status.scrollIntoView({ block: "nearest" });
   };
@@ -111,7 +112,7 @@ function choosePromotion({ slug, part, targets, opener }) {
       say(h("p", { role: "status" }, `Release to ${name} already started for ${tag}. Waiting for GitHub.`));
       button.remove();
       cancel.textContent = "Close";
-      cancel.focus();
+      cancel.focus({ preventScroll: true });
       return;
     }
     close();

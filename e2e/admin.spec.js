@@ -2958,7 +2958,9 @@ describe("promoting a beta", () => {
         window.fetch = async (path, options) => {
           if (options?.method === "POST") {
             document.body.dataset.sent = `${path} ${options.body}`;
-            return new Promise(() => {});
+            return new Promise(answer => {
+              window.answerWith = (body, status) => answer(Response.json(body, { status }));
+            });
           }
           const response = await read(path, options);
           if (path !== "/api/counts") return response;
@@ -2976,6 +2978,15 @@ describe("promoting a beta", () => {
         await expect(progress).toHaveText("Starting the release to Alpha…");
         await expect(progress).toBeDisplayedInViewport();
         await expect($("body")).toHaveAttribute("data-sent", `${ALPHA} {}`);
+        await browser.execute(() => window.answerWith({ tag: "v1.17.0", started: false, release: null }, 200));
+        await expect(progress).toHaveText("Release to Alpha already started for v1.17.0. Waiting for GitHub.");
+        await expect(progress).toBeDisplayedInViewport();
+        await dialog().$("button=Close").click();
+        await $("button=Promote").click();
+        await dialog().$("button=Release to Alpha").click();
+        await dialog().$("button=Release to Production").click();
+        await browser.execute(() => window.answerWith({ error: "promote-failed" }, 502));
+        await expect(dialog().$('[role="alert"]')).toBeDisplayedInViewport();
       } finally {
         await script.remove();
         await browser.setViewport({ width: 1280, height: 900 });
