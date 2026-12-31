@@ -255,16 +255,9 @@ export function homePage(container) {
       /** @type {string} */ title,
       /** @type {string} */ meta,
       /** @type {HTMLElement} */ content,
-      rule = false,
-    ) => panel(`${id}-title`, title, content, { meta, rule, scroll: false });
+    ) => panel(`${id}-title`, title, content, { meta, scroll: false });
     return [
-      section(
-        "needs",
-        "Needs you",
-        "Health, releases, replies and repositories · most urgent first",
-        needsList(needs),
-        true,
-      ),
+      section("needs", "Needs you", "Health, releases, replies and repositories · most urgent first", needsList(needs)),
       section("inbox", "Inbox", "Feedback and email, per product", inboxTable(products)),
       section("products", "Products", "What's live where, and how it's running", productsTable(products)),
     ];
