@@ -102,6 +102,32 @@ describe("core suite styles", () => {
   });
 });
 
+describe("a page whose script didn't load", () => {
+  const breakScript = () => browser.mock(api("/assets/index-*.js"));
+
+  it("loads itself again, and opens", async () => {
+    const mock = await breakScript();
+    await mock.respond("", { statusCode: 404 });
+    await browser.url("/");
+    await expect($("#app")).toHaveText("Loading Engage…");
+    await mock.restore();
+    await $("nav[aria-label=Main]").waitForExist();
+    await expect(await browser.execute(() => sessionStorage.getItem("engage.reloads"))).toBe("0");
+  });
+
+  it("stops after five tries, and offers another", async () => {
+    await browser.url("/");
+    await browser.execute(() => sessionStorage.setItem("engage.reloads", "5"));
+    const mock = await breakScript();
+    await mock.respond("", { statusCode: 404 });
+    await browser.url("/");
+    await expect($("#app")).toHaveText(expect.stringContaining("Engage didn't load."));
+    await mock.restore();
+    await $("button=Try again").click();
+    await $("nav[aria-label=Main]").waitForExist();
+  });
+});
+
 describe("shell", () => {
   const navItem = name => $("nav[aria-label=Main]").$(`a*=${name}`);
   const navLink = href => $(`nav[aria-label=Main] a[href="${href}"]`);

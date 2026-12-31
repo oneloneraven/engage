@@ -1,6 +1,8 @@
 package com.oneloneraven.engage
 
 private const val UNAUTHORISED = 401
+private const val FIRST_REDIRECT = 300
+private const val LAST_REDIRECT = 399
 
 /** The open sign-in. It's held in memory only while the app is unlocked, and adds itself to Engage's own requests. */
 class Session(
@@ -35,7 +37,8 @@ class Session(
         require(path.startsWith("/") && !path.startsWith("//")) { "Not a path on Engage" }
         val used = tokens ?: throw SignedOut()
         val first = http.send(request(path, method, body, accept, used))
-        if (first.status != UNAUTHORISED) return first
+        // Access sends a page to its sign-in, and answers everything else with a 401.
+        if (first.status != UNAUTHORISED && first.status !in FIRST_REDIRECT..LAST_REDIRECT) return first
         first.body.close()
         val second = http.send(request(path, method, body, accept, renewed(used)))
         if (second.status == UNAUTHORISED) throw SignedOut()

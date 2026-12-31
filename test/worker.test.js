@@ -53,6 +53,15 @@ test("any other host gets nothing", async () => {
   expect((await get("https://other.example/")).status).toBe(404);
 });
 
+test("a missing script is missing, while any other address opens Engage", async () => {
+  const page = { fetch: async () => new Response("page", { headers: { "Content-Type": "text/html; charset=utf-8" } }) };
+  const local = { ...env, APP_ENV: "e2e", ADMIN_HOST: "localhost", ADMIN_ACCESS_CHECK: "off", ASSETS: page };
+  const missing = await worker.fetch(new Request("https://localhost/assets/index-old.js"), local);
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get("Cache-Control")).toBe("no-store");
+  expect(await (await worker.fetch(new Request("https://localhost/releases/a"), local)).text()).toBe("page");
+});
+
 test("admin pages carry a policy that runs only Engage's own code and frames only its own documents", async () => {
   const local = { ...env, APP_ENV: "e2e", ADMIN_HOST: "localhost", ADMIN_ACCESS_CHECK: "off" };
   const response = await worker.fetch(new Request("https://localhost/items/a"), local);

@@ -536,6 +536,19 @@ function withPagePolicy(asset) {
   return response;
 }
 
+/**
+ * One of Engage's pages or their files. A script or style it doesn't have is missing, not the home page: a page caught
+ * by a release going out asks for the other version's.
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string} pathname
+ */
+async function pageOrFile(request, env, pathname) {
+  const asset = await env.ASSETS.fetch(request);
+  if (pathname.startsWith("/assets/") && asset.headers.get("Content-Type")?.startsWith("text/html")) return notFound();
+  return withPagePolicy(asset);
+}
+
 /** @param {unknown} error */
 function errorResponse(error, env) {
   if (error instanceof CoraxiaUnavailable) return json({ error: "coraxia-unavailable" }, 502);
@@ -577,7 +590,7 @@ export async function routeAdmin(request, env, _ctx, identity) {
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname.startsWith("/v1/")) return notFound();
-  if (!pathname.startsWith("/api/")) return withPagePolicy(await env.ASSETS.fetch(request));
+  if (!pathname.startsWith("/api/")) return pageOrFile(request, env, pathname);
 
   for (const { pattern, handlers } of ROUTES) {
     const match = pattern.exec(pathname);

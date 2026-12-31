@@ -452,6 +452,10 @@ main:focus,
   order: -1;
 }
 
+.not-loaded {
+  padding: var(--step-5);
+}
+
 [hidden] {
   display: none !important;
 }

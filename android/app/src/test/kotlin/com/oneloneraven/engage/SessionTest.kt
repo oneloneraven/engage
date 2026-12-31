@@ -40,6 +40,20 @@ class SessionTest {
     }
 
     @Test
+    fun `renews a sign-in when a page is sent to sign in instead`() {
+        val byPage =
+            Http { if (it.headers["Authorization"] == "Bearer new") reply(200, "page") else reply(302) }
+        assertEquals("page", session(byPage).send("/", accept = "text/html").text())
+        assertEquals(listOf(Tokens("new", "r+")), saved)
+    }
+
+    @Test
+    fun `keeps the sign-in when Engage itself redirects`() {
+        assertEquals(302, session { reply(302) }.send("/").status)
+        assertEquals(1, renewals.get())
+    }
+
+    @Test
     fun `renews once for requests made together`() {
         val everyoneIn = CountDownLatch(8)
         val session =
