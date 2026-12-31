@@ -107,9 +107,10 @@ describe("a page whose script didn't load", () => {
 
   it("loads itself again, and opens", async () => {
     const mock = await breakScript();
-    await mock.respondOnce("", { statusCode: 404 });
+    await mock.respond("", { statusCode: 404 });
     await browser.url("/");
     await expect($("#app")).toHaveText("Loading Engage…");
+    await mock.restore();
     await $("nav[aria-label=Main]").waitForExist();
     await expect(await browser.execute(() => sessionStorage.getItem("engage.reloads"))).toBe("0");
   });
