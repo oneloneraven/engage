@@ -77,6 +77,8 @@ createServer(async (request, response) => {
   }
   const token = request.headers.authorization?.replace("Bearer ", "") ?? "";
   if ((access.get(token) ?? 0) < Date.now()) {
+    if (request.headers.accept?.startsWith("text/html"))
+      return response.writeHead(302, { Location: `${HERE}/oauth/login` }).end();
     response.setHeader("WWW-Authenticate", `Bearer resource_metadata="${HERE}/.well-known/resource"`);
     return json(response, 401, { error: "unauthorised" });
   }
