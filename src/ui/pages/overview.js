@@ -121,9 +121,7 @@ export function overview(entry, guardian) {
   const hub = `/${encodeURIComponent(product.route ?? slug)}`;
   const parts = product.signals?.parts ?? [];
   return [
-    panel("needs-title", "Needs you", needsTable(needRows([entry], [], guardian), "Nothing needs you here."), {
-      rule: true,
-    }),
+    panel("needs-title", "Needs you", needsTable(needRows([entry], [], guardian), "Nothing needs you here.")),
     panel("inbox-title", "Inbox", h("div", { class: "inbox-card" }, inboxCounts(`${hub}/inbox`, product)), {
       scroll: false,
     }),

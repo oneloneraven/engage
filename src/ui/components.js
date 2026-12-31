@@ -61,16 +61,15 @@ export const statTile = (label, value, note, attention = false) =>
  * @param {string} id the heading's id, which names the panel
  * @param {Child} title
  * @param {Child | Child[]} body
- * @param {{ meta?: string | null, rule?: boolean, scroll?: boolean, focusable?: boolean }} [options] `scroll` lets a wide table scroll inside the panel, and `focusable` lets a script move focus to the heading
+ * @param {{ meta?: string | null, scroll?: boolean, focusable?: boolean }} [options] `scroll` lets a wide table scroll inside the panel, and `focusable` lets a script move focus to the heading
  */
-export const panel = (id, title, body, { meta = null, rule = false, scroll = true, focusable = false } = {}) =>
+export const panel = (id, title, body, { meta = null, scroll = true, focusable = false } = {}) =>
   h(
     "section",
     { class: "cs-panel", "aria-labelledby": id },
     h(
       "div",
       { class: "cs-panel-header" },
-      rule && h("span", { class: "cs-fire-rule", "aria-hidden": "true" }),
       h("h2", { class: "cs-heading", id, tabindex: focusable ? "-1" : null }, title),
       meta && h("span", { class: "cs-panel-meta" }, meta),
     ),
