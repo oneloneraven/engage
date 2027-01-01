@@ -2158,7 +2158,7 @@ describe("inbox", () => {
     await browser.setViewport({ width: 1280, height: 900 });
     await browser.url(CL_INBOX);
     await row("long").waitForExist();
-    await expect(row("long").$(".row-who")).toHaveText("Unread: Sam Lee");
+    await expect(row("long").$(".row-who")).toHaveText(expect.stringMatching(/^Unread:\s+Sam Lee$/));
     await expect(row("long").$(".unread-mark")).toBeDisplayed();
     await expect(row("long").$(".row-title")).toHaveText(LONG_SUBJECT);
     await expect(row("long").$(".row-time")).toHaveText(expect.stringMatching(/^Starred,\s+\d\d:\d\d$/));
@@ -2211,7 +2211,11 @@ describe("inbox", () => {
   });
 
   it("scrolls the list and the message by themselves, with the reply box always in view", async () => {
-    await mockList(Array.from({ length: 30 }, (_, n) => longItem({ id: `m${n}` })));
+    const list = await browser.mock(api("/api/items?*"));
+    await list.respond({
+      items: Array.from({ length: 30 }, (_, n) => longItem({ id: `m${n}` })),
+      next: null,
+    });
     await browser.url(`${DEAFTLY_INBOX}/${ids().email}`);
     await $("#reply-text").waitForExist();
     await row("m0").waitForExist();
@@ -2254,7 +2258,8 @@ describe("inbox", () => {
     await browser.url(`${CL_INBOX}/${star}`);
     await listLoaded();
     await expect(row(star).$("a")).toHaveAttribute("aria-current", "true");
-    const background = id => browser.execute(el => getComputedStyle(el).backgroundColor, $(`li[data-id="${id}"] a`));
+    const background = async id =>
+      browser.execute(el => getComputedStyle(el).backgroundColor, await $(`li[data-id="${id}"] a`));
     expect(await background(star)).not.toBe(await background(archive));
   });
 
