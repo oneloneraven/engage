@@ -1894,9 +1894,14 @@ div.cell-muted {
   font-weight: 700;
 }
 
+/* A square looks the same after a quarter turn, so each one carries on from the last. */
 @keyframes tumble {
   50% {
-    transform: rotate(90deg) scale(0.7);
+    scale: 0.7;
+  }
+
+  to {
+    rotate: 90deg;
   }
 }
 
