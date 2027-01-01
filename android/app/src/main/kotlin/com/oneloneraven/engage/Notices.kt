@@ -41,7 +41,7 @@ class Notices(
             .Builder(context, CONNECTION)
             .setSmallIcon(R.drawable.ic_notice)
             .setContentTitle(context.getString(if (isConnected) R.string.connected else R.string.not_connected))
-            .setContentIntent(opens("/notifications"))
+            .setContentIntent(opens("/settings"))
             .setShowWhen(false)
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
@@ -62,7 +62,7 @@ class Notices(
         val title = context.getString(R.string.removed)
         manager.notify(
             REMOVED_NOTICE,
-            notice(title, context.getString(R.string.removed_detail), "/notifications").build(),
+            notice(title, context.getString(R.string.removed_detail), "/settings").build(),
         )
     }
 

@@ -205,7 +205,7 @@ class MainActivity :
     private fun offerNotifications() {
         if (device.wasOffered || next != null) return
         device.wasOffered = true
-        next = "/notifications"
+        next = "/settings"
     }
 
     private fun <T> inBackground(
