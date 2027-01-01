@@ -14,7 +14,8 @@ import { getProduct } from "../registry.js";
 import { approvalLink, CoraxiaUnavailable } from "../releases/coraxia.js";
 import { startPromote } from "../releases/promote.js";
 import { releaseContext, reviewRelease } from "../releases/review.js";
-import { getRelease, listReleases } from "../releases/store.js";
+import { releaseProgress } from "../releases/outcome.js";
+import { dismissRelease, getRelease, listActiveReleases, listReleases } from "../releases/store.js";
 import { productReader } from "../products/pages.js";
 import { readBreakdown } from "../signals/breakdown.js";
 import { readProduct } from "../signals/read.js";
@@ -40,6 +41,7 @@ import { counts, getItem, listItems, setFlags } from "./items.js";
 const CLIENT_ERRORS = {
   "not-found": 404,
   "release-not-pending": 409,
+  "release-not-failed": 409,
   "release-expired": 409,
   "release-not-approved-in-coraxia": 409,
   "release-approval-mismatch": 409,
@@ -272,16 +274,29 @@ async function blocklistAdd({ env, actor, request }) {
 const RELEASE_STATES = ["pending", "approved", "rejected", "expired"];
 const decisionSchema = v.strictObject({ note: v.optional(trimmedText(1, 1000)) });
 
+/**
+ * A release with the addresses the page links to.
+ * @param {Env} env
+ * @param {import("../releases/store.js").Release} release
+ */
+const withLinks = (env, release) => ({
+  ...release,
+  approveUrl: approvalLink(env, release),
+  runUrl: `https://github.com/${release.repo}/actions/runs/${release.runId}`,
+});
+
 /** @param {RouteContext} context */
 async function releasesList({ env, url }) {
   const state = url.searchParams.get("state") || undefined;
   const product = url.searchParams.get("product") || undefined;
+  if (state === "active")
+    return json({ releases: (await listActiveReleases(env)).map(release => withLinks(env, release)) });
   if (state && !RELEASE_STATES.includes(state)) throw new Error("bad-request");
   const releases = await listReleases(env, {
     state: /** @type {import("../releases/store.js").ReleaseState | undefined} */ (state),
     product,
   });
-  return json({ releases: releases.map(release => ({ ...release, approveUrl: approvalLink(env, release) })) });
+  return json({ releases: releases.map(release => withLinks(env, release)) });
 }
 
 /** @param {RouteContext} context */
@@ -361,7 +376,23 @@ async function breakdownRead({ env, params: [route, metric] }) {
 async function releaseRead({ env, params: [id] }) {
   const release = await getRelease(env, id);
   if (!release) throw new Error("not-found");
-  return json({ release, approveUrl: approvalLink(env, release), ...(await releaseContext(env, release)) });
+  return json({
+    release: withLinks(env, release),
+    approveUrl: approvalLink(env, release),
+    ...(await releaseContext(env, release)),
+  });
+}
+
+/** @param {RouteContext} context */
+async function releaseProgressRead({ env, params: [id] }) {
+  const { release, step } = await releaseProgress(env, id);
+  return json({ release: withLinks(env, release), step });
+}
+
+/** @param {RouteContext} context */
+async function releaseDismiss({ env, actor, params: [id] }) {
+  await dismissRelease(env, id, actor);
+  return json({ ok: true });
 }
 
 /** @param {"approved" | "rejected"} decision */
@@ -370,7 +401,8 @@ const releaseDecide =
   /** @param {RouteContext} context */
   async ({ env, actor, request, params: [id] }) => {
     const { note } = await bodyOf(decisionSchema, request);
-    return json({ release: await reviewRelease(env, id, decision, actor, decision === "rejected" ? note : undefined) });
+    const release = await reviewRelease(env, id, decision, actor, decision === "rejected" ? note : undefined);
+    return json({ release: withLinks(env, release) });
   };
 
 const promoteSchema = v.strictObject({ skipAlpha: v.optional(v.boolean()) });
@@ -520,6 +552,8 @@ const ROUTES = [
   { pattern: /^\/api\/notifications\/devices\/([^/]+)\/test$/, handlers: { POST: deviceTest } },
   { pattern: /^\/api\/releases$/, handlers: { GET: releasesList } },
   { pattern: /^\/api\/releases\/([^/]+)$/, handlers: { GET: releaseRead } },
+  { pattern: /^\/api\/releases\/([^/]+)\/progress$/, handlers: { GET: releaseProgressRead } },
+  { pattern: /^\/api\/releases\/([^/]+)\/dismiss$/, handlers: { POST: releaseDismiss } },
   { pattern: /^\/api\/releases\/([^/]+)\/approve$/, handlers: { POST: releaseDecide("approved") } },
   { pattern: /^\/api\/releases\/([^/]+)\/reject$/, handlers: { POST: releaseDecide("rejected") } },
 ];

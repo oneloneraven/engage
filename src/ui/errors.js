@@ -9,6 +9,7 @@ const SENTENCES = {
   "no-consent": "Couldn't save the quote: this person didn't agree to be quoted.",
   "not-faithful": "That text isn't in the message exactly as written: select it again.",
   "not-found": "That item no longer exists.",
+  "release-not-failed": "This release doesn't need dismissing any more: reload the page.",
   "release-not-pending": "This release has already been decided: reload the page.",
   "release-expired": "GitHub no longer waits on this run: start it again.",
   "release-not-approved-in-coraxia": "Coraxia hasn't approved this release yet.",

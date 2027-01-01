@@ -10,7 +10,7 @@ import { sentenceFor } from "./errors.js";
  * @typedef {import("../signals/read.js").PartSignal} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts?: PartSignal[] }} Signals
  * @typedef {{ id: string, ref: string | null, sha: string, environment: string, at: string }} LatestRelease
- * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, icon?: string | null, hasInbox?: boolean, hasUsage?: boolean, hasRepositories?: boolean, unread?: number, oldestReplyOwedAt?: string | null, latestMessageAt?: string | null, releasesWaiting?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
+ * @typedef {{ name: string, colour: string | null, route?: string | null, new: number, open: number, replyOwed: number, icon?: string | null, hasInbox?: boolean, hasUsage?: boolean, hasRepositories?: boolean, unread?: number, oldestReplyOwedAt?: string | null, latestMessageAt?: string | null, releasesWaiting?: number, releasesFailed?: number, latestRelease?: LatestRelease | null, repositoriesFailing?: import("../guardian/read.js").FailingRepository[], signals?: Signals | null }} ProductCounts
  * @typedef {{ new: number, open: number, replyOwed: number, releasesWaiting: number, links?: { guardian?: string, coraxia?: string }, healthFailing?: number, guardianConnected?: boolean, guardianStandard?: string | null, guardianRefreshedAt?: string | null, guardianStale?: boolean, oldestReplyOwedAt?: string | null, repositoriesFailing?: number, repositoriesChecked?: number, noProductRepositoriesFailing?: import("../guardian/read.js").FailingRepository[], byProduct: Record<string, ProductCounts> }} Counts
  */
 
@@ -131,7 +131,8 @@ export const approveTestimonial = testimonialId =>
 export const withdrawTestimonial = testimonialId =>
   request("POST", `/api/testimonials/${encodeURIComponent(testimonialId)}/withdraw`);
 
-/** @typedef {import("../releases/store.js").Release & { approveUrl?: string | null }} Release */
+/** @typedef {import("../releases/store.js").Release & { approveUrl?: string | null, runUrl?: string }} Release */
+/** @typedef {import("../releases/outcome.js").Step} Step */
 /** @typedef {{ release: Release, approveUrl: string | null, pulls: { number: number, title: string, url: string }[], checks: { conclusion: "success" | "failure" | "pending" | "unknown", url: string | null }, redeploy: boolean, reason: string | null }} ReleaseDetail */
 
 /**
@@ -169,6 +170,16 @@ export const getBreakdown = (route, metric) =>
  * @returns {Promise<ReleaseDetail>}
  */
 export const getRelease = id => request("GET", `/api/releases/${encodeURIComponent(id)}`);
+
+/**
+ * How far an approved release has got, read from GitHub now.
+ * @param {string} id
+ * @returns {Promise<{ release: Release, step: Step | null }>}
+ */
+export const getReleaseProgress = id => request("GET", `/api/releases/${encodeURIComponent(id)}/progress`);
+
+/** @param {string} id */
+export const dismissRelease = id => request("POST", `/api/releases/${encodeURIComponent(id)}/dismiss`);
 
 /**
  * @param {string} id

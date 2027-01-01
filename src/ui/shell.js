@@ -6,6 +6,7 @@ import { markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
 import { openProducts } from "./nav-open.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
+import { progressAnnouncer } from "./release-progress.js";
 import { renderSwitcher } from "./switcher.js";
 
 const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
@@ -250,7 +251,12 @@ export function renderShell(initial = EMPTY) {
 export function mountShell() {
   const app = /** @type {HTMLElement} */ (document.getElementById("app"));
   const shell = renderShell();
-  app.append(h("a", { class: "skip", href: "#main" }, "Skip to content"), markSprite(), shell.root);
+  app.append(
+    h("a", { class: "skip", href: "#main" }, "Skip to content"),
+    markSprite(),
+    shell.root,
+    progressAnnouncer(),
+  );
   const load = () => getCounts().then(counts => shell.update(stateFrom(counts)));
   load().catch(() => {});
   onRefresh(load);

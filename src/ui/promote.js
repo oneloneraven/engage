@@ -1,6 +1,7 @@
 import { promotePart, promotePartToAlpha } from "./api.js";
 import { failure, guarded, h, link, loading, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
+import { approveLink, latest } from "./release-progress.js";
 import { alphaChanges, alphaText, productionChanges, untestedText } from "./promotions.js";
 
 /**
@@ -25,7 +26,9 @@ import { alphaChanges, alphaText, productionChanges, untestedText } from "./prom
 const waitingFor = (releases, field, repo, tag) =>
   releases.find(
     release =>
-      release.state === "pending" && release[field] === tag && release.repo.toLowerCase() === repo.toLowerCase(),
+      latest(release).state === "pending" &&
+      release[field] === tag &&
+      release.repo.toLowerCase() === repo.toLowerCase(),
   );
 
 /**
@@ -216,14 +219,13 @@ export function promoteControl({ slug, hub, part, releases }) {
   const going = targets.find(target => target.waiting);
   if (going?.waiting) {
     const { waiting, name, tag } = going;
-    const about = () => h("span", { class: "visually-hidden" }, ` ${tag} to ${name} for ${part.name}`);
     return {
       action:
         waiting.approveUrl &&
         h(
           "span",
           { class: "promote" },
-          h("a", { class: "cs-button cs-small cs-attention", href: waiting.approveUrl }, "Approve in Coraxia", about()),
+          approveLink(waiting, "Approve in Coraxia", { about: `${tag} to ${name} for ${part.name}` }),
         ),
       note: link(
         `${hub}/releases/${encodeURIComponent(waiting.id)}`,
