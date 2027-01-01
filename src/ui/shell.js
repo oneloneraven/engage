@@ -228,8 +228,13 @@ export function renderShell(initial = EMPTY) {
       const moved = routeOf(next) !== routeOf(path);
       path = next;
       if (moved) openCurrent(false);
+      const wasHidden = !main.checkVisibility();
       body.toggleAttribute("data-nav-open", path === "/");
       if (path === "/" && !main.checkVisibility()) nav.focus();
+      else if (wasHidden) {
+        window.scrollTo(0, 0);
+        if (!main.contains(document.activeElement)) main.focus();
+      }
       switcher.close();
       mark(home, path === "/");
       mark(settings, path === "/settings");
