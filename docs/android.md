@@ -15,12 +15,12 @@ It talks to its own address, `APP_HOST`, where the Worker accepts only the app's
 
 ## Its notifications
 
-Turning them on, on the Notifications page, registers the phone and gives it a key of its own. The key can only receive, so it needs no unlock, and Engage keeps only its hash. Removing the phone in Engage ends its connection and its key.
+Turning them on, on the Settings page, registers the phone and gives it a key of its own. The key can only receive, so it needs no unlock, and Engage keeps only its hash. Removing the phone in Engage ends its connection and its key.
 
 - A foreground service holds a WebSocket to the public host's `/v1/devices/connect`. Android requires a permanent notification for that, on its own channel, so it can be hidden.
 - Every five minutes, or about nine while the phone sleeps, an alarm asks the connection to answer, and replaces one that doesn't.
 - The phone says which notification it showed last when it connects, so nothing is lost or repeated. After more than 20 missed, one summary replaces them.
-- Android must allow Engage to run in the background, or it closes the connection when the phone sleeps. The Notifications page says so when it isn't allowed.
+- Android must allow Engage to run in the background, or it closes the connection when the phone sleeps. The Settings page says so when it isn't allowed.
 - After the phone restarts, nothing arrives until its first unlock.
 
 To see why a connection ended, read the `Engage` tag in `adb logcat`.

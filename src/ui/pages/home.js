@@ -1,6 +1,6 @@
 import { betaVersion, cell, emptyRow, figureLink, panel, productIcon } from "../components.js";
 import { failure, h, link, loading, replace } from "../dom.js";
-import { agoText, formatToday, leadText, todayText, usageChange, usageText, waitedFor } from "../format.js";
+import { agoText, leadText, todayText, usageChange, usageText, waitedFor } from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub, needRows } from "../needs.js";
 import { healthDetail, healthMark, setUpReleases, setUpUsage } from "../part-status.js";
@@ -96,7 +96,7 @@ function inboxTable(entries) {
       const latest = product.latestMessageAt;
       return h(
         "tr",
-        { "data-product": slug, class: product.new === 0 ? "nothing-new" : null },
+        { "data-product": slug },
         h(
           "th",
           { scope: "row" },
@@ -112,12 +112,7 @@ function inboxTable(entries) {
   return homeTable(
     "inbox",
     ["Product", "New", "Open", "Reply owed", "Oldest reply owed", "Latest message"],
-    [
-      h("tbody", null, rows.length ? rows : emptyRow(6, "No product takes feedback or email yet.")),
-      rows.length > 0 &&
-        rows.every(row => row.classList.contains("nothing-new")) &&
-        h("tbody", { class: "phone-only" }, emptyRow(6, "No new messages")),
-    ],
+    [h("tbody", null, rows.length ? rows : emptyRow(6, "No product takes feedback or email yet."))],
   );
 }
 
@@ -209,9 +204,9 @@ function productRows(entry) {
               h("div", { class: "cell", title: part.name }, h("span", { class: "cell-text" }, part.name)),
             ),
             h("td", null, productionCell(part)),
-            h("td", { class: part.beta ? null : "no-pre-release" }, betaCell(entry, part)),
-            h("td", { class: "part-health" }, healthCell(part)),
-            h("td", { class: "part-usage" }, usageCell(hub, part)),
+            h("td", null, betaCell(entry, part)),
+            h("td", null, healthCell(part)),
+            h("td", null, usageCell(hub, part)),
           ),
         )
       : h(
@@ -242,8 +237,8 @@ export function homePage(container) {
   container.append(root);
   let alive = true;
 
-  const today = h("span", { class: "cs-context" }, formatToday(new Date()));
-  const header = h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Home"), today);
+  updatedStamp().hidden = false;
+  const header = h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Home"));
   const body = h("div", { class: "home-body" });
   let shown = false;
 
@@ -266,14 +261,10 @@ export function homePage(container) {
   async function load() {
     const hub = await loadHub();
     if (!alive) return;
-    today.textContent = formatToday(new Date());
     redraw(body, content(hub));
     if (!shown) {
       shown = true;
       markUpdated();
-      const stamp = updatedStamp();
-      stamp.hidden = false;
-      header.append(stamp);
       replace(root, header, body);
     }
   }

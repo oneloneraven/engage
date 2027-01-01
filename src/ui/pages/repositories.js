@@ -207,8 +207,7 @@ export function repositoriesPage(container, { product }) {
  */
 export function otherRepositoriesPage(container) {
   document.title = "Other repositories – Engage";
-  const stamp = updatedStamp();
-  stamp.hidden = false;
-  container.append(h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Other repositories"), stamp));
+  updatedStamp().hidden = false;
+  container.append(h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Other repositories")));
   return mountRepositories(container, null);
 }

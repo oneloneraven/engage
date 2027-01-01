@@ -179,7 +179,7 @@ async function sendToBrowsers(env, message) {
 export async function testDevice(env, id) {
   const row = await env.DB.prepare("SELECT * FROM devices WHERE id = ?").bind(id).first();
   if (!row) throw new Error("not-found");
-  const message = { id: 0, title: "Test from Engage", body: "Notifications work here.", path: "/notifications" };
+  const message = { id: 0, title: "Test from Engage", body: "Notifications work here.", path: "/settings" };
   if (isPhone(row)) {
     if (!(await connections(env).sendTo(id, message))) throw new Error("phone-not-connected");
     return;

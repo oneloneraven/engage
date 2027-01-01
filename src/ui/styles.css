@@ -75,6 +75,7 @@ a {
 }
 
 main:focus,
+.cs-nav:focus,
 .cs-title[tabindex="-1"]:focus,
 .cs-heading[tabindex="-1"]:focus {
   outline: none;
@@ -968,9 +969,10 @@ button:disabled {
   font-size: 22px;
 }
 
-.cs-page-header .updated {
-  margin-inline-start: auto;
+.updated {
   font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hub-health {
@@ -1103,52 +1105,26 @@ button:disabled {
   margin: 0;
 }
 
-.product-icon {
-  flex: none;
+.cs-swatch.product-icon {
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 24%;
 }
 
 .product-icon-16 {
-  width: 16px;
-  height: 16px;
+  --icon: 16px;
 }
 
 .product-icon-20 {
-  width: 20px;
-  height: 20px;
+  --icon: 20px;
 }
 
 .product-icon-24 {
-  width: 24px;
-  height: 24px;
+  --icon: 24px;
 }
 
 .cs-topbar {
   position: relative;
-}
-
-.status-slot {
-  display: contents;
-}
-
-/* The status has to be said in words and in full, so the narrowest phones give up the tool's name for it. */
-@media (width < 400px) {
-  .switcher-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-a.cs-topbar-status {
-  min-height: var(--control-small);
-  color: var(--muted);
-  text-decoration: none;
-}
-
-a.cs-topbar-status:hover {
-  color: var(--text);
 }
 
 .home .cs-panel-meta {
@@ -1533,7 +1509,7 @@ div.cell-muted {
   }
 }
 
-.bell {
+.settings-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1543,8 +1519,8 @@ div.cell-muted {
   color: var(--muted);
 }
 
-.bell:hover,
-.bell[aria-current="page"] {
+.settings-link:hover,
+.settings-link[aria-current="page"] {
   background: var(--raised);
   color: var(--text);
 }
@@ -1581,8 +1557,7 @@ div.cell-muted {
   margin: 0;
 }
 
-.phone-bar,
-.home-table .phone-only {
+.nav-loading {
   display: none;
 }
 
@@ -1619,18 +1594,10 @@ div.cell-muted {
   height: 44px;
 }
 
-/* The phone layout: a bar of two at the bottom, or in its place whatever the page has docked there. */
+/* The phone layout: Home is the list of products, and a page may dock its actions at the bottom. */
 @media (max-width: 47.99rem) {
-  html {
-    scroll-padding-bottom: 5rem;
-  }
-
   html:has(.dock:not([hidden])) {
     scroll-padding-bottom: 11rem;
-  }
-
-  .home-table .phone-only {
-    display: block;
   }
 
   .wide-only,
@@ -1638,43 +1605,7 @@ div.cell-muted {
     display: none;
   }
 
-  .phone-bar {
-    display: flex;
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    margin-top: auto;
-    background: var(--surface);
-    border-top: 1px solid var(--line);
-  }
-
-  .cs-app:has(.dock:not([hidden])) .phone-bar {
-    display: none;
-  }
-
-  .phone-tab {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    gap: var(--step-2);
-    height: 56px;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    color: var(--muted);
-    font: inherit;
-    text-decoration: none;
-    cursor: pointer;
-  }
-
-  .phone-tab[aria-current="page"],
-  .phone-tab[aria-expanded="true"] {
-    color: var(--text);
-    font-weight: 700;
-  }
-
-  .bell {
+  .settings-link {
     width: 44px;
     height: 44px;
   }
@@ -1685,21 +1616,71 @@ div.cell-muted {
     min-height: 44px;
   }
 
-  .phone-tab .cs-nav-count {
-    margin-left: 0;
-  }
-
-  .phone-tab:focus-visible {
-    outline-offset: -4px;
-  }
-
-  .cs-body[data-nav-open] .cs-main,
+  .cs-body[data-nav-open] .cs-main:not(:has([role="alert"])),
+  .skip:has(~ .cs-app .cs-body[data-nav-open]),
   .cs-nav > .cs-nav-item[href="/"] {
     display: none;
   }
 
   .cs-body .cs-nav.cs-wide {
+    flex: 1;
+    gap: 0;
+    padding: 0;
+    background: var(--surface);
     border-bottom: 0;
+  }
+
+  .cs-body:has([role="alert"]) .cs-nav.cs-wide {
+    flex: none;
+  }
+
+  .cs-body[data-nav-open]:not(:has([role="alert"])) .nav-loading {
+    display: block;
+    margin: 0;
+    padding: var(--step-4);
+  }
+
+  .cs-nav-branch {
+    gap: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .cs-nav-row {
+    padding-right: var(--step-2);
+  }
+
+  .cs-nav-row .cs-nav-item,
+  .cs-nav > .cs-nav-item {
+    gap: 14px;
+    height: 62px;
+    padding: 0 var(--step-2) 0 var(--step-4);
+    border-radius: 0;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .cs-nav > .cs-nav-item {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .cs-nav .product-icon {
+    --icon: 40px;
+  }
+
+  .cs-nav-toggle svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .cs-nav-children {
+    padding-bottom: var(--step-2);
+  }
+
+  .cs-nav-children .cs-nav-item {
+    padding: 0 var(--step-5) 0 70px;
+    border-radius: 0;
+    font-size: 15px;
   }
 
   .cs-button,
@@ -1708,8 +1689,13 @@ div.cell-muted {
   .cs-segmented button,
   .cs-nav-item,
   .cs-nav-toggle,
+  .cs-home,
   .cs-switcher-button {
     height: 44px;
+  }
+
+  .cs-home {
+    width: 44px;
   }
 
   textarea.cs-input {
@@ -1740,7 +1726,6 @@ div.cell-muted {
     content: "";
   }
 
-  a.cs-topbar-status,
   .cell-secondary a,
   .inbox-counts a,
   .named > a,
@@ -1879,50 +1864,5 @@ div.cell-muted {
   .breakdown td:first-child {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  /* Home is an overview: one button for each thing that needs you, new messages, then what's live and how it is. */
-  .home .cs-panel-meta {
-    display: none;
-  }
-
-  .home .needs .row-actions:has(.cs-attention) > :not(.cs-attention),
-  .home .needs .row-actions:not(:has(.cs-attention)) > :not(:first-child),
-  .home .products .promote,
-  .home .products .no-pre-release,
-  .home .products .part-usage,
-  .home .inbox .nothing-new,
-  .home .inbox td:nth-child(n + 3) {
-    display: none;
-  }
-
-  .home .home-table.inbox tr:not([data-kind]) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .home .inbox .cell {
-    flex-direction: row-reverse;
-    align-items: center;
-    gap: var(--step-1);
-  }
-
-  .home .home-table.inbox .inbox-number {
-    text-align: right;
-  }
-
-  .home .products .part-name {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .home .products .part-health {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .home .products .part-health .cell::before {
-    display: none;
   }
 }

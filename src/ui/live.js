@@ -67,7 +67,7 @@ export function onRefresh(listener) {
 /** Refreshes everything on screen now, for after a change Engage made itself. */
 export const refreshNow = () => tick();
 
-/** "Updated 14:32", for a page's header. There's one, and it moves to whichever page is showing. */
+/** "Updated 14:32", for the top bar. A page that doesn't refresh itself hides it, and one that does shows it. */
 export const updatedStamp = () => stamp;
 
 /** Sets "Updated" to now, for a page's first load. */

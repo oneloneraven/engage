@@ -48,18 +48,21 @@ afterEach(async () => {
 /** Both browsers share one database, so each turns off a kind of its own. */
 const ownKind = () => (isFirefox() ? "testers" : "messages");
 
-describe("notifications", () => {
-  it("opens from the bell in the top bar", async () => {
+describe("settings", () => {
+  it("opens from the top bar, and from the old Notifications address", async () => {
     await browser.url("/");
-    await $(".cs-topbar").$("a[aria-label=Notifications]").click();
-    await expect($("h1")).toHaveText("Notifications");
-    await expect($(".bell")).toHaveAttribute("aria-current", "page");
+    await $(".cs-topbar").$("a[aria-label=Settings]").click();
+    await expect($("h1")).toHaveText("Settings");
+    await expect($(".settings-link")).toHaveAttribute("aria-current", "page");
+    await browser.url("/notifications");
+    await expect($("h1")).toHaveText("Settings");
+    expect(new URL(await browser.getUrl()).pathname).toBe("/settings");
     await expect(panel("devices")).toHaveText(expect.stringContaining("No devices get notifications yet."));
   });
 
   it("keeps a kind turned off", async () => {
     const kind = ownKind();
-    await browser.url("/notifications");
+    await browser.url("/settings");
     const box = $(`#kind-${kind}`);
     await box.waitForExist();
     await expect(box).toBeSelected();
@@ -68,7 +71,7 @@ describe("notifications", () => {
       await browser.waitUntil(() =>
         browser.execute(async id => !(await (await fetch("/api/notifications")).json()).settings[id], kind),
       );
-      await browser.url("/notifications");
+      await browser.url("/settings");
       await $(`#kind-${kind}`).waitForExist();
       await expect($(`#kind-${kind}`)).not.toBeSelected();
       await expect($("#kind-releases")).toBeSelected();
@@ -88,7 +91,7 @@ describe("notifications", () => {
   it("puts a kind back when it couldn't be changed", async () => {
     const mock = await browser.mock(api("/api/notifications/settings/health"), { method: "put" });
     await mock.respond({ error: "internal" }, { statusCode: 500, fetchResponse: false });
-    await browser.url("/notifications");
+    await browser.url("/settings");
     await $("#kind-health").click();
     await expect($("main [role=alert]")).toBeDisplayed();
     await expect($("#kind-health")).toBeSelected();
@@ -100,7 +103,7 @@ describe("notifications", () => {
     await tests.respond({ ok: true }, { fetchResponse: false });
     const removals = await browser.mock(api("/api/notifications/devices/laptop"), { method: "delete" });
     await removals.respond({ ok: true }, { fetchResponse: false });
-    await browser.url("/notifications");
+    await browser.url("/settings");
     await device("laptop").$("button*=Test").click();
     await expect($("main [role=status]")).toHaveText("Sent a test to Firefox on Linux.");
     await device("laptop").$("button*=Remove").click();
@@ -112,14 +115,14 @@ describe("notifications", () => {
     await mockPage([LAPTOP]);
     const mock = await browser.mock(api("/api/notifications/devices/laptop/test"), { method: "post" });
     await mock.respond({ error: "device-unreachable" }, { statusCode: 502, fetchResponse: false });
-    await browser.url("/notifications");
+    await browser.url("/settings");
     await device("laptop").$("button*=Test").click();
     await expect($("main [role=alert]")).toHaveText("Couldn't send the test: try again in a minute.");
   });
 
   it("turns on in Firefox and off again, and offers nothing in another browser", async () => {
     await mockPage();
-    await browser.url("/notifications");
+    await browser.url("/settings");
     await panel("browser").waitForExist();
     if (!isFirefox()) {
       await expect(panel("browser")).toHaveText(expect.stringContaining("Open this page in Firefox"));
@@ -161,7 +164,7 @@ describe("notifications", () => {
     it("turns this phone on and off", async () => {
       await inApp({ id: null, isBlocked: false, isLimited: true, error: null });
       await mockPage();
-      await browser.url("/notifications");
+      await browser.url("/settings");
       await panel("phone").$("button=Turn on").waitForExist();
       await expect(panel("browser")).not.toBeExisting();
       await mockPage([PHONE]);
@@ -175,7 +178,7 @@ describe("notifications", () => {
     it("says when Android stops them while the phone sleeps", async () => {
       await inApp({ id: "phone", isBlocked: false, isLimited: true, error: null });
       await mockPage([PHONE]);
-      await browser.url("/notifications");
+      await browser.url("/settings");
       await expect(panel("phone")).toHaveText(expect.stringContaining("when it sleeps"));
       await panel("phone").$("button=Let it run").click();
       await expect(panel("phone")).toHaveText(expect.stringContaining("even while Engage is closed"));
@@ -185,7 +188,7 @@ describe("notifications", () => {
   it("says how to allow them when Firefox is blocking them", async function () {
     if (!isFirefox()) this.skip();
     await mockPage();
-    await browser.url("/notifications");
+    await browser.url("/settings");
     await panel("browser").$("button=Turn on").waitForExist();
     await standInForPush("denied");
     await panel("browser").$("button=Turn on").click();

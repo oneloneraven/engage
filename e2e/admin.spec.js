@@ -192,7 +192,7 @@ describe("shell", () => {
 
   it("opens the switcher on Engage and Guardian, and Escape returns focus to its button", async () => {
     await browser.url("/");
-    await $(".cs-topbar-status").waitForExist();
+    await navItem("Deaftly").waitForExist();
     for (const key of ["Enter", " ", "ArrowDown"]) {
       await browser.execute(el => el.focus(), await switcher());
       await browser.keys(key);
@@ -238,65 +238,25 @@ describe("shell", () => {
     await withCounts(() => ({ links: {} }));
     await switcher().click();
     await expect($$('.cs-switcher [role="menuitem"]')).toBeElementsArrayOfSize(1);
-    await expect($("a.cs-topbar-status")).not.toBeExisting();
   });
 
-  for (const [change, text] of [
-    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All 3 repositories passing"],
-    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 2 }, "2 repositories failing"],
-    [
-      { guardianConnected: true, guardianStale: true, repositoriesChecked: 3, repositoriesFailing: 0 },
-      "Guardian results out of date",
-    ],
-    [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Guardian not connected"],
-  ])
-    it(`says "${text}" in the top bar, linking to Guardian`, async () => {
-      await withCounts(() => change);
-      const status = $("a.cs-topbar-status");
-      await expect(status.$(".cs-topbar-status-text")).toHaveText(text);
-      await expect(status.$(".cs-topbar-status-short")).not.toBeDisplayed();
-      await expect(status).toHaveAttribute("href", "http://127.0.0.1:4177");
-    });
-
-  it("at 375px shows the status in short, without scrolling sideways", async () => {
-    await browser.setViewport({ width: 375, height: 812 });
-    try {
-      await withCounts(() => ({ guardianConnected: false, repositoriesFailing: 0 }));
-      await expect($(".cs-topbar-status-short")).toHaveText("Not connected");
-      expect(await pageOverflow()).toBeLessThanOrEqual(0);
-    } finally {
-      await browser.setViewport({ width: 1280, height: 900 });
-    }
+  it("says when it updated and links to Settings at the far end, with no state of Guardian's", async () => {
+    await browser.url("/");
+    await expect($(".cs-topbar time.updated")).toHaveText(expect.stringMatching(/^Updated \d\d:\d\d$/));
+    await expect($(".cs-topbar")).not.toHaveText(expect.stringContaining("repositories"));
+    await $(".cs-topbar").$("a[aria-label=Settings]").click();
+    await expect($("h1")).toHaveText("Settings");
+    await expect($(".cs-topbar time.updated")).not.toBeDisplayed();
+    await expect($(".cs-topbar").$("a[aria-label=Home]")).not.toBeDisplayed();
   });
 
-  for (const [change, short] of [
-    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "All passing"],
-    [{ guardianConnected: true, repositoriesChecked: 3, repositoriesFailing: 3 }, "3 failing"],
-    [{ guardianConnected: true, guardianStale: true, repositoriesChecked: 3, repositoriesFailing: 0 }, "Out of date"],
-    [{ guardianConnected: false, repositoriesChecked: 0, repositoriesFailing: 0 }, "Not connected"],
-  ])
-    it(`at 360px shows "${short}" whole, keeping the switcher's name for screen readers`, async () => {
-      await browser.setViewport({ width: 360, height: 800 });
-      try {
-        await withCounts(() => change);
-        const label = $(".cs-topbar-status-short");
-        await expect(label).toHaveText(short);
-        expect(await isClipped(label)).toBe(false);
-        expect(await pageOverflow()).toBeLessThanOrEqual(0);
-        await expect(switcher()).toHaveComputedLabel("Engage");
-        expect((await sizeOf($(".switcher-name"))).width).toBeLessThanOrEqual(1);
-        await expect(switcher().$(".cs-mark")).toBeDisplayed();
-      } finally {
-        await browser.setViewport({ width: 1280, height: 900 });
-      }
-    });
-
-  it("keeps the switcher's name in view from 400px", async () => {
-    await browser.setViewport({ width: 400, height: 800 });
+  it("keeps the switcher's name and the updated time whole at 360px", async () => {
+    await browser.setViewport({ width: 360, height: 800 });
     try {
       await browser.url("/");
-      await switcher().waitForExist();
+      await expect($(".cs-topbar time.updated")).toHaveText(expect.stringMatching(/^Updated/));
       expect((await sizeOf($(".switcher-name"))).width).toBeGreaterThan(20);
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
     }
@@ -767,12 +727,11 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("shows every section when Guardian isn't connected, and says so in the top bar", async () => {
+  it("shows every section when Guardian isn't connected", async () => {
     await mockHome({
       counts: homeCounts({ guardianConnected: false, repositoriesFailing: 0, noProductRepositoriesFailing: [] }),
     });
     await browser.url("/");
-    await expect($(".cs-topbar-status-text")).toHaveText("Guardian not connected");
     await expect($$(".home section.cs-panel")).toBeElementsArrayOfSize(3);
     await expect(needsRow("repository")).not.toBeExisting();
     await browser.mockRestoreAll();
@@ -1843,7 +1802,6 @@ describe("repositories", () => {
     await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
     await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
-    await expect($(".cs-topbar-status-text")).toHaveText("2 repositories failing");
     const owned = $('tr[data-kind="repository"][data-product="cl"]');
     const page = "/climbing-logbook/repositories#oneloneraven/climbing-logbook";
     await expect(owned.$(".what a")).toHaveText("climbing-logbook has 1 check failing");
@@ -1869,13 +1827,13 @@ describe("repositories", () => {
     await expect($("h1.cs-title")).toHaveText("Other repositories");
   });
 
-  it("says every repository passes when none is failing", async () => {
+  it("lists no repository when none is failing", async () => {
     await browser.url("/");
-    await expect($(".cs-topbar-status-text")).toHaveText(expect.stringContaining("passing"));
+    await productRow("cl").waitForExist();
     await expect($('tr[data-kind="repository"]')).not.toBeExisting();
   });
 
-  it("says Guardian isn't connected, on the page and in the top bar, rather than showing an error", async () => {
+  it("says Guardian isn't connected rather than showing an error", async () => {
     await browser.mock(api("/api/repositories")).then(mock =>
       mock.respond({
         connected: false,
@@ -1901,8 +1859,6 @@ describe("repositories", () => {
     );
     await browser.url("/other-repositories");
     await expect($(".run-line")).toHaveText("Guardian isn't connected yet, so there are no results to show.");
-    await browser.url("/");
-    await expect($(".cs-topbar-status-text")).toHaveText("Guardian not connected");
     await browser.mockRestoreAll();
   });
 
@@ -2527,11 +2483,11 @@ describe("live updates", () => {
   beforeEach(async () => {
     // Chrome never releases a request that was in flight when a mock was set, so start from a page that's done loading.
     await browser.url("/");
-    await $(".cs-page-header time.updated").waitForExist();
+    await $(".cs-topbar time.updated").waitForExist();
   });
 
   const refresh = () => browser.execute(() => document.dispatchEvent(new Event("visibilitychange")));
-  const stamp = () => $(".cs-page-header time.updated");
+  const stamp = () => $(".cs-topbar time.updated");
   const focusedHref = () => browser.execute(() => document.activeElement?.getAttribute("href") ?? null);
 
   /** Home with nothing waiting, and the mocks to make a release arrive. */
@@ -3123,44 +3079,72 @@ describe("promoting a beta", () => {
 });
 
 describe("on a phone", () => {
-  const bar = () => $("nav.phone-bar");
-  const products = () => bar().$("button=Products");
+  const list = () => $("nav[aria-label=Main]");
   const sheet = () => $("dialog.sheet");
 
   before(() => browser.setViewport({ width: 360, height: 800 }));
   after(() => browser.setViewport({ width: 1280, height: 900 }));
 
-  it("has Home and Products at the bottom, and no menu button", async () => {
+  it("has the list of products as Home, and a home icon that comes back to it", async () => {
     await browser.url("/");
+    await expect(list().$('a[href="/deaftly"]')).toBeDisplayed();
+    await expect($("main")).not.toBeDisplayed();
+    await expect($("nav.phone-bar")).not.toBeExisting();
     await expect($("button[aria-label=Menu]")).not.toBeExisting();
-    await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
-    await expect(bar().$("a*=Home")).toHaveAttribute("aria-current", "page");
-    await expect(bar().$("a*=Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("need you"));
-    const bottom = await browser.execute(el => el.getBoundingClientRect().bottom - window.innerHeight, await bar());
-    expect(Math.abs(bottom)).toBeLessThanOrEqual(1);
+    await expect($(".cs-home")).toHaveAttribute("aria-current", "page");
+    const links = await list()
+      .$$(".cs-nav-row > a, :scope > a[href='/other-repositories']")
+      .map(a => a.getAttribute("href"));
+    expect(links.at(-1)).toBe("/other-repositories");
+    await list().$('a[href="/deaftly"]').click();
+    await expect($("h1")).toHaveText("Deaftly");
+    await expect(list()).not.toBeDisplayed();
+    await expect($(".cs-home")).not.toHaveAttribute("aria-current");
+    await $(".cs-home").click();
+    await expect(list()).toBeDisplayed();
+    await expect(list()).toBeFocused();
+    expect(new URL(await browser.getUrl()).pathname).toBe("/");
   });
 
-  it("opens the list of products in place of the page, and closes it on a choice", async () => {
+  it("shows a product's pages from its chevron without leaving Home, keeping the focus", async () => {
     await browser.url("/");
-    await products().click();
-    await expect(products()).toHaveAttribute("aria-expanded", "true");
-    await expect($("main")).not.toBeDisplayed();
-    await $("#nav-toggle-deaftly").click();
+    await browser.execute(() => localStorage.clear());
+    await browser.url("/");
+    const toggle = $("#nav-toggle-deaftly");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
     await expect($('nav[aria-label=Main] a[href="/deaftly/testers"]')).toBeDisplayed();
+    expect(new URL(await browser.getUrl()).pathname).toBe("/");
     expect(await pageOverflow()).toBeLessThanOrEqual(0);
+    await toggle.click();
+    await expect($("#nav-pages-deaftly")).not.toBeDisplayed();
+    await toggle.click();
     await $('nav[aria-label=Main] a[href="/deaftly/testers"]').click();
     await expect($("h1")).toHaveText("Testers");
-    await expect(products()).toHaveAttribute("aria-expanded", "false");
-    await expect($("nav[aria-label=Main]")).not.toBeDisplayed();
+    await browser.execute(() => localStorage.clear());
   });
 
-  it("puts the page back where it was when the list of products is closed without a choice", async () => {
+  it("swaps the list for the dashboard when the window widens, without a reload", async () => {
     await browser.url("/");
-    await productRow("cl").waitForExist();
-    await browser.execute(() => window.scrollTo(0, 200));
-    await products().click();
-    await products().click();
-    expect(await browser.execute(() => Math.round(window.scrollY))).toBe(200);
+    await browser.execute(() => {
+      window.sameLoad = true;
+    });
+    await browser.setViewport({ width: 800, height: 800 });
+    await expect(productRow("cl")).toBeDisplayed();
+    await expect(list()).toBeDisplayed();
+    await browser.setViewport({ width: 360, height: 800 });
+    await expect($("main")).not.toBeDisplayed();
+    expect(await browser.execute(() => window.sameLoad)).toBe(true);
+  });
+
+  it("says what went wrong when Home can't load", async () => {
+    const mock = await browser.mock(api("/api/counts"));
+    await mock.respond({ error: "internal" }, { statusCode: 500 });
+    await browser.url("/");
+    await expect($("main [role=alert]")).toBeDisplayed();
+    await expect($(".nav-loading")).not.toBeDisplayed();
+    await mock.restore();
   });
 
   it("opens the product's other pages from the page's title", async () => {
@@ -3189,30 +3173,10 @@ describe("on a phone", () => {
     await expect($("button.page-picker")).toBeFocused();
   });
 
-  it("shows Home as an overview: one button each, new messages, then versions and health", async () => {
-    await mockHome({
-      counts: homeCounts({ new: 4 }),
-      releases: { releases: [waitingRelease("r1")] },
-    });
-    await browser.url("/");
-    const actions = needsRow("release").$(".row-actions");
-    await expect(actions.$("a*=Approve release")).toBeDisplayed();
-    await expect(actions.$("a*=Review")).not.toBeDisplayed();
-    await expect(cellOf(inboxRow("cl"), "New")).toBeDisplayed();
-    await expect(cellOf(inboxRow("cl"), "Open")).not.toBeDisplayed();
-    const web = partRow("cl", "web-app");
-    await expect(cellOf(web, "Production")).toBeDisplayed();
-    await expect(cellOf(web, "Health")).toBeDisplayed();
-    await expect(cellOf(web, USAGE)).not.toBeDisplayed();
-    await expect($(".home").$("button=Promote")).not.toBeDisplayed();
-    expect(await pageOverflow()).toBeLessThanOrEqual(0);
-  });
-
-  it("replies from a box docked in place of the bar", async () => {
+  it("replies from a box docked at the bottom", async () => {
     const replies = await browser.mock(api("/api/items/*/replies"), { method: "post" });
     replies.respond({ error: "send-failed" }, { statusCode: 502, fetchResponse: false });
     await openItem(ids().email);
-    await expect(bar()).not.toBeDisplayed();
     await expect($("#reply-text")).toBeDisplayedInViewport();
     await $("#reply-text").setValue("Yes, it does.");
     await $("button=Send reply").click();
@@ -3226,10 +3190,9 @@ describe("on a phone", () => {
     await expect($("#reply-text")).toBeFocused();
   });
 
-  it("has no reply box, and the bar, when there's no address to reply to", async () => {
+  it("has no reply box when there's no address to reply to", async () => {
     await openItem(ids().noEmail);
     await expect($("#reply-text")).not.toBeDisplayed();
-    await expect(bar()).toBeDisplayed();
   });
 
   it("keeps Star beside a sheet of the other actions", async () => {
@@ -3251,13 +3214,12 @@ describe("on a phone", () => {
     await expect($("#draft-title")).toBeDisplayed();
   });
 
-  it("docks Approve and Reject in place of the bar", async () => {
+  it("docks Approve and Reject at the bottom", async () => {
     const mock = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/approve`), { method: "post" });
     await mock.respond({ error: "release-not-approved-in-coraxia" }, { statusCode: 409 });
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await expect(decide().$("a=Approve in Coraxia")).toBeDisplayedInViewport();
     await expect(decide().$("button=Reject")).toBeDisplayedInViewport();
-    await expect(bar()).not.toBeDisplayed();
     await decide().$("button=Reject").click();
     await expect(decide().$("button=Reject release")).toBeDisplayedInViewport();
     await decide().$("button=Keep it waiting").click();
@@ -3277,11 +3239,11 @@ describe("on a phone", () => {
       "/deaftly/testers",
       "/core/repositories",
       "/other-repositories",
-      "/notifications",
+      "/settings",
       `${CL_INBOX}/${ids().email}`,
     ]) {
       await browser.url(path);
-      await $("h1").waitForExist();
+      await $(path === "/" ? "#nav-toggle-cl" : "h1").waitForExist();
       await browser.waitUntil(
         () =>
           browser.execute(() => ![...document.querySelectorAll("main [role=status]")].some(el => el.checkVisibility())),
@@ -3294,7 +3256,9 @@ describe("on a phone", () => {
             .filter(el => shown(el) && el.scrollWidth > el.clientWidth)
             .map(el => el.className || el.tagName),
           small: [
-            ...document.querySelectorAll("button, .cs-button, .cs-nav-item, .phone-tab, select, input[type=search]"),
+            ...document.querySelectorAll(
+              "button, .cs-button, .cs-nav-item, .cs-home, .settings-link, select, input[type=search]",
+            ),
           ]
             .filter(el => shown(el) && el.getBoundingClientRect().height < 44)
             .map(el => el.textContent || el.id),
