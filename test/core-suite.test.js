@@ -7,7 +7,7 @@ import { handleGithubWebhook } from "../src/github/webhook.js";
 import { hmacHex } from "../src/lib/hmac.js";
 import { gatedRepo } from "../src/releases/registry.js";
 import { productForEmailDomain } from "../src/registry.js";
-import { makeCtx, makeEnv, resetItems, stubFetch } from "./helpers.js";
+import { makeCtx, makeEnv, notifications, resetItems, stubFetch } from "./helpers.js";
 
 const MOVING = {
   "oneloneraven/climbing-logbook": "cl",
@@ -32,7 +32,7 @@ test("the brand website is gated on production and infra under its own product, 
     environments: ["production", "infra"],
   });
   const brand = await env.DB.prepare(
-    "SELECT name, route, colour, domains, issue_repo, discord_secret, testimonials_enabled FROM products WHERE slug = 'brand'",
+    "SELECT name, route, colour, domains, issue_repo, testimonials_enabled FROM products WHERE slug = 'brand'",
   ).first();
   expect(brand).toEqual({
     name: "One Lone Raven",
@@ -40,7 +40,6 @@ test("the brand website is gated on production and infra under its own product, 
     colour: null,
     domains: "[]",
     issue_repo: "oneloneraven/oneloneraven-website",
-    discord_secret: "DISCORD_WEBHOOK_BRAND",
     testimonials_enabled: 0,
   });
 });
@@ -55,7 +54,7 @@ test("the zone stack is gated on infra only, as part of the Core Suite", async (
 
 test("the two new products are named, routed and coloured without feedback or testimonials", async () => {
   const { results } = await env.DB.prepare(
-    "SELECT slug, name, route, colour, domains, issue_repo, discord_secret, testimonials_enabled FROM products WHERE slug IN ('core', 'beyond-borders') ORDER BY slug",
+    "SELECT slug, name, route, colour, domains, issue_repo, testimonials_enabled FROM products WHERE slug IN ('core', 'beyond-borders') ORDER BY slug",
   ).all();
   expect(results).toEqual([
     {
@@ -65,7 +64,6 @@ test("the two new products are named, routed and coloured without feedback or te
       colour: "amber",
       domains: "[]",
       issue_repo: "oneloneraven/beyond-borders",
-      discord_secret: "DISCORD_WEBHOOK_BEYOND_BORDERS",
       testimonials_enabled: 0,
     },
     {
@@ -75,7 +73,6 @@ test("the two new products are named, routed and coloured without feedback or te
       colour: "ember",
       domains: "[]",
       issue_repo: "oneloneraven/engage",
-      discord_secret: "DISCORD_WEBHOOK_CORE",
       testimonials_enabled: 0,
     },
   ]);
@@ -195,16 +192,15 @@ async function deliver(repo, environment, overrides = {}) {
   );
 }
 
-test("a release for a Core Suite repository pings without failing when its webhook isn't set", async () => {
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const discord = [];
+test("a release for a Core Suite repository is recorded and notified under its product", async () => {
+  const other = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
     if (url.endsWith("/app/installations/42/access_tokens"))
       return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
     if (url.includes("/actions/runs/4242")) return Response.json({ run_attempt: 1 });
-    discord.push(url);
+    other.push(url);
     return new Response(null, { status: 204 });
   });
   for (const [repo, environment] of [
@@ -213,35 +209,19 @@ test("a release for a Core Suite repository pings without failing when its webho
     ["oneloneraven/beyond-borders", "production"],
   ]) {
     await env.DB.exec("DELETE FROM releases");
+    await env.DB.exec("DELETE FROM notifications");
     clearInstallationTokens();
     const response = await deliver(repo, environment);
     expect(response.status, repo).toBe(204);
     const [release] = (
-      await env.DB.prepare("SELECT repo, product, environment, state, run_attempt FROM releases").all()
+      await env.DB.prepare("SELECT id, repo, product, environment, state, run_attempt FROM releases").all()
     ).results;
     expect(release).toMatchObject({ repo, environment, state: "pending", run_attempt: 1 });
     expect(release.product).toBe(MOVING[repo]);
+    const body = release.product === "core" ? "Core Suite" : "Beyond Borders";
+    expect(await notifications()).toEqual([
+      { kind: "releases", title: "Release waiting", body, path: `/releases/${release.id}` },
+    ]);
   }
-  expect(discord).toEqual([]);
-  expect(warn.mock.calls.map(call => String(call[0])).join("\n")).toContain("discord.skipped");
-});
-
-test("a release for a Core Suite repository pings the product's webhook when it is set", async () => {
-  const posts = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const url = String(input instanceof Request ? input.url : input);
-    if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
-    if (url.endsWith("/app/installations/42/access_tokens"))
-      return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
-    if (url.includes("/actions/runs/4242")) return Response.json({ run_attempt: 1 });
-    posts.push({ url, body: JSON.parse(String(init?.body)) });
-    return new Response(null, { status: 204 });
-  });
-  expect(
-    (await deliver("oneloneraven/coraxia", "production", { DISCORD_WEBHOOK_CORE: "https://discord.example/core" }))
-      .status,
-  ).toBe(204);
-  expect(posts).toHaveLength(1);
-  expect(posts[0].url).toBe("https://discord.example/core");
-  expect(posts[0].body.content).toContain("**Release waiting** · Core Suite");
+  expect(other).toEqual([]);
 });

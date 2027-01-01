@@ -2,7 +2,6 @@ import { env } from "cloudflare:test";
 import { vi } from "vitest";
 
 export const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-export const DISCORD_URL = "https://discord.example/api/webhooks/1/token";
 
 export function makeLimiter(success = true) {
   /** @type {string[]} */
@@ -34,8 +33,6 @@ export function makeEnv(overrides = {}) {
     ADMIN_HOST: "engage.oneloneraven.com",
     TURNSTILE_SECRET_KEY: "turnstile-secret",
     TURNSTILE_SITEKEY: "turnstile-sitekey",
-    DISCORD_WEBHOOK_CL: DISCORD_URL,
-    DISCORD_WEBHOOK_DEAFTLY: DISCORD_URL,
     ACCOUNT_SECRET_CL: "cl-account-secret",
     INTAKE_WEB_LIMITER: makeLimiter(),
     INTAKE_APP_LIMITER: makeLimiter(),
@@ -45,10 +42,10 @@ export function makeEnv(overrides = {}) {
 }
 
 /**
- * Stubs fetch for Turnstile (a token of "bad" fails; a `turnstileHostname` of null leaves the hostname out) and Discord, recording every call.
- * @param {{ discordStatus?: number, turnstileHostname?: string | null }} [options]
+ * Stubs fetch for Turnstile (a token of "bad" fails; a `turnstileHostname` of null leaves the hostname out), recording every call.
+ * @param {{ turnstileHostname?: string | null }} [options]
  */
-export function stubFetch({ discordStatus = 204, turnstileHostname = "climbinglogbook.com" } = {}) {
+export function stubFetch({ turnstileHostname = "climbinglogbook.com" } = {}) {
   /** @type {{ url: string, body: any }[]} */
   const calls = [];
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -57,15 +54,16 @@ export function stubFetch({ discordStatus = 204, turnstileHostname = "climbinglo
     calls.push({ url, body });
     if (url === TURNSTILE_URL)
       return Response.json({ success: body.response !== "bad", hostname: turnstileHostname ?? undefined });
-    if (url === DISCORD_URL) return new Response(null, { status: discordStatus });
     return new Response("unexpected", { status: 599 });
   });
   return {
     spy,
     turnstile: () => calls.filter(call => call.url === TURNSTILE_URL),
-    discord: () => calls.filter(call => call.url === DISCORD_URL),
   };
 }
+
+export const notifications = async () =>
+  (await env.DB.prepare("SELECT kind, title, body, path FROM notifications ORDER BY id").all()).results;
 
 export async function resetItems() {
   await env.DB.exec("DELETE FROM attachments");

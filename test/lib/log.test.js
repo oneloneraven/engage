@@ -98,9 +98,9 @@ test("the handler receives the Worker's execution context", async () => {
 test("Engage's own fields pass, and log() works outside a request", async () => {
   const { log } = await import("../../src/lib/log.js");
   const spy = capture("warn");
-  log(env, "warn", "discord.failed", { product: "engage", errorName: "TypeError", email: "person@example.test" });
+  log(env, "warn", "notification.failed", { product: "engage", errorName: "TypeError", email: "person@example.test" });
   expect(lines(spy)[0]).toEqual({
-    event: "discord.failed",
+    event: "notification.failed",
     level: "warn",
     product: "engage",
     errorName: "TypeError",

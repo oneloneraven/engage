@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { clearInstallationTokens } from "../src/github/app.js";
 import { reconcileReleases } from "../src/releases/reconcile.js";
-import { DISCORD_URL, makeEnv } from "./helpers.js";
+import { makeEnv, notifications } from "./helpers.js";
 
 const NOW = new Date("2026-12-21T10:00:00Z");
 const LOGBOOK = "oneloneraven/climbing-logbook";
@@ -35,21 +35,15 @@ const run = (overrides = {}) => ({
 });
 
 /**
- * Stubs GitHub and Discord. `repos` maps a repository to its waiting runs and each run's pending environments, or to a
+ * Stubs GitHub. `repos` maps a repository to its waiting runs and each run's pending environments, or to a
  * status for a failure. Repositories not listed have no waiting runs.
  * `lookups` maps a run id to the status its own read returns, or to an HTTP error status.
  * @param {Record<string, { runs: { run: Record<string, unknown>, environments: string[] }[] } | number>} repos
  * @param {Record<number, string | number>} [lookups]
  */
 function stubGithub(repos, lookups = {}) {
-  /** @type {string[]} */
-  const discord = [];
-  fetchSpy.mockImplementation(async (input, init) => {
+  fetchSpy.mockImplementation(async input => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url === DISCORD_URL) {
-      discord.push(JSON.parse(String(init?.body)).content);
-      return new Response(null, { status: 204 });
-    }
     if (url.endsWith("/installation")) return Response.json({ id: 42 });
     if (url.endsWith("/app/installations/42/access_tokens"))
       return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
@@ -73,7 +67,6 @@ function stubGithub(repos, lookups = {}) {
     }
     return new Response("unexpected", { status: 599 });
   });
-  return discord;
 }
 
 const releases = async () =>
@@ -97,14 +90,15 @@ let fetchSpy;
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM releases");
+  await env.DB.exec("DELETE FROM notifications");
   clearInstallationTokens();
   fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
 });
 
 afterEach(() => vi.restoreAllMocks());
 
-test("a waiting run the webhook never reported becomes a pending release and a ping", async () => {
-  const discord = stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
+test("a waiting run the webhook never reported becomes a pending release and a notification", async () => {
+  stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toEqual([
     {
@@ -121,10 +115,14 @@ test("a waiting run the webhook never reported becomes a pending release and a p
       state: "pending",
     },
   ]);
-  expect(discord).toHaveLength(1);
-  expect(discord[0]).toMatch(
-    /^\*\*Release waiting\*\* · Climbing Logbook\nhttps:\/\/engage\.oneloneraven\.com\/releases\//,
-  );
+  expect(await notifications()).toEqual([
+    {
+      kind: "releases",
+      title: "Release waiting",
+      body: "Climbing Logbook",
+      path: expect.stringMatching(/^\/releases\/./),
+    },
+  ]);
 });
 
 test("a run without a branch or a usable attempt is recorded with nulls", async () => {
@@ -136,32 +134,32 @@ test("a run without a branch or a usable attempt is recorded with nulls", async 
 });
 
 test("environments that aren't gated and repositories that aren't gated are ignored", async () => {
-  const discord = stubGithub({
+  stubGithub({
     [LOGBOOK]: { runs: [{ run: run(), environments: ["preview"] }] },
     "someone/else": { runs: [{ run: run({ id: 9 }), environments: ["production"] }] },
   });
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toEqual([]);
-  expect(discord).toEqual([]);
+  expect(await notifications()).toEqual([]);
   expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("someone/else"))).toBe(false);
 });
 
-test("a pending release the webhook already made isn't duplicated or pinged again", async () => {
+test("a pending release the webhook already made isn't duplicated or notified again", async () => {
   await seed("pending", 1);
-  const discord = stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
+  stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toHaveLength(1);
-  expect(discord).toEqual([]);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a decided release for the same attempt isn't recreated, whatever its state", async () => {
   for (const state of ["approved", "rejected", "expired", "spent"]) {
     await env.DB.exec("DELETE FROM releases");
     await seed(state, 1);
-    const discord = stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
+    stubGithub({ [LOGBOOK]: { runs: [{ run: run(), environments: ["production"] }] } });
     await reconcileReleases(testEnv(), NOW);
     expect(await releases()).toMatchObject([{ state }]);
-    expect(discord).toEqual([]);
+    expect(await notifications()).toEqual([]);
   }
 });
 
@@ -172,19 +170,19 @@ test("a decided release with an unknown attempt isn't recreated either", async (
   expect(await releases()).toHaveLength(1);
 });
 
-test("a new attempt of a decided run is recorded and pinged", async () => {
+test("a new attempt of a decided run is recorded and notified", async () => {
   await seed("approved", 1);
-  const discord = stubGithub({ [LOGBOOK]: { runs: [{ run: run({ run_attempt: 2 }), environments: ["production"] }] } });
+  stubGithub({ [LOGBOOK]: { runs: [{ run: run({ run_attempt: 2 }), environments: ["production"] }] } });
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toMatchObject([
     { run_attempt: 1, state: "approved" },
     { run_attempt: 2, state: "pending" },
   ]);
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("one repository's GitHub failure doesn't stop the others", async () => {
-  const discord = stubGithub({
+  stubGithub({
     [LOGBOOK]: 500,
     [SITE]: { runs: [{ run: run({ id: 77 }), environments: ["production", "infra"] }] },
   });
@@ -193,7 +191,7 @@ test("one repository's GitHub failure doesn't stop the others", async () => {
     { repo: SITE, run_id: 77, environment: "infra" },
     { repo: SITE, run_id: 77, environment: "production" },
   ]);
-  expect(discord).toHaveLength(2);
+  expect(await notifications()).toHaveLength(2);
 });
 
 test("a repository GitHub can't be reached for is skipped without throwing", async () => {
@@ -202,9 +200,9 @@ test("a repository GitHub can't be reached for is skipped without throwing", asy
   expect(await releases()).toEqual([]);
 });
 
-test("Discord hears only about releases that were created", async () => {
+test("only releases that were created are notified", async () => {
   await seed("pending", 1);
-  const discord = stubGithub({
+  stubGithub({
     [LOGBOOK]: {
       runs: [
         { run: run(), environments: ["production"] },
@@ -214,7 +212,7 @@ test("Discord hears only about releases that were created", async () => {
   });
   await reconcileReleases(testEnv(), NOW);
   expect(await releases()).toHaveLength(2);
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("a waiting Promote run is recorded with the tag it promotes, and only when it runs on that tag", async () => {
