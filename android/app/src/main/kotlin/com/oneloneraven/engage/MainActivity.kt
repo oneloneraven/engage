@@ -71,12 +71,11 @@ class MainActivity :
         super.onStart()
         if (device.id != null) ConnectionService.start(this)
         clock.removeCallbacks(forget)
-        page?.onResume()
         val away = leftAt?.let { SystemClock.elapsedRealtime() - it }
         leftAt = null
         if (unlocking) return
         if (session.isOpen && away != null && away < LOCK_AFTER_MS) {
-            if (next != null) showEngage()
+            if (next != null) showEngage() else page?.onResume()
             return
         }
         session.lock()
@@ -233,8 +232,10 @@ class MainActivity :
         }
     }
 
+    /** Wakes the page now rather than as the app opens: it refreshes as it wakes, and a locked app refuses that. */
     private fun showEngage() {
         val current = page
+        current?.onResume()
         val path = next
         next = null
         if (current == null) {
