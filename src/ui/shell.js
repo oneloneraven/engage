@@ -213,7 +213,7 @@ export function renderShell(initial = EMPTY) {
       const moved = routeOf(next) !== routeOf(path);
       path = next;
       const inSettings = path === "/settings";
-      if (!inSettings) beforeSettings = location.pathname + location.search;
+      if (!inSettings && path !== "/notifications") beforeSettings = location.pathname + location.search;
       settings.setAttribute("href", inSettings ? beforeSettings : "/settings");
       const name = inSettings ? "Close settings" : "Settings";
       settings.setAttribute("aria-label", name);
