@@ -125,7 +125,7 @@ The open release shows its facts, the PRs included and CI status with a link to 
 
 ### Settings
 
-`/settings`, opened from the top bar. The old `/notifications` goes there.
+`/settings`, opened from the top bar, where the same icon then closes it, back to the page before. The old `/notifications` goes there.
 
 - **This browser** turns notifications on or off here. Only Firefox can get them: Engage sends through its push service and no other. If Firefox is blocking them, the page says how to allow them.
 - **What to send** has a tick box for each kind: releases waiting, something going down, new messages, and testers. Each applies to every device, and saves as you tick it.

@@ -236,6 +236,38 @@ describe("shell", () => {
     await expect($(".cs-topbar").$("a[aria-label=Home]")).not.toBeDisplayed();
   });
 
+  it("closes Settings from the same icon, back to the page before it", async () => {
+    await browser.url("/climbing-logbook/inbox?status=replied");
+    await $("a[aria-label=Settings]").click();
+    await expect($("h1")).toHaveText("Settings");
+    await $("a[aria-label='Close settings']").click();
+    await expect(browser).toHaveUrl(expect.stringMatching(/\/climbing-logbook\/inbox\?status=replied$/));
+    await expect($("a[aria-label=Settings]")).toBeExisting();
+    await browser.url("/settings");
+    await $("a[aria-label='Close settings']").click();
+    await expect(browser).toHaveUrl(expect.stringMatching(/:\d+\/$/));
+  });
+
+  it("opens Home at the very top on a phone, with the top bar showing", async () => {
+    await browser.setViewport({ width: 375, height: 480 });
+    try {
+      await browser.url("/climbing-logbook/releases");
+      await browser.waitUntil(() =>
+        browser.execute(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          return window.scrollY > 0;
+        }),
+      );
+      await browser.execute(() =>
+        /** @type {HTMLElement} */ (document.querySelector(".cs-topbar a[href='/']")).click(),
+      );
+      await expect($("#main-nav")).toBeFocused();
+      expect(await browser.execute(() => window.scrollY)).toBe(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+
   it("keeps Engage's name and the updated time whole at 360px", async () => {
     await browser.setViewport({ width: 360, height: 800 });
     try {
