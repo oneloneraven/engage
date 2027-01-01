@@ -12,7 +12,7 @@ const PAGES = [
   { name: "Core Suite overview", path: () => "/core", ready: "#part-engage" },
   { name: "Core Suite releases", path: () => "/core/releases", ready: "#environments-title" },
   { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#part-website" },
-  { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "ul.rows li:first-child" },
+  { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "section:first-of-type > ul.rows li:first-child" },
   {
     name: "Inbox filtered to nothing",
     path: () => "/climbing-logbook/inbox?q=no-such-message",
@@ -20,7 +20,11 @@ const PAGES = [
   },
   { name: "Item", path: ids => `/items/${ids.hostile}`, ready: ".item-header .cs-title" },
   { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-header .cs-title" },
-  { name: "Junk", path: () => "/climbing-logbook/inbox?state=junk", ready: "ul.rows li:first-child" },
+  {
+    name: "Junk",
+    path: () => "/climbing-logbook/inbox?state=junk",
+    ready: "ul.rows li:first-child",
+  },
   { name: "Releases", path: () => "/climbing-logbook/releases", ready: "#environments-title" },
   { name: "Release", path: () => `/climbing-logbook/releases/${SHARED_RELEASE}`, ready: "#release-title" },
   { name: "Health", path: () => "/climbing-logbook/health", ready: ".monitors tbody tr" },
@@ -293,15 +297,6 @@ for (const colorScheme of ["light", "dark"])
         await $("tr[data-kind=release]").waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
-      });
-
-      it("the open product switcher has no WCAG 2.2 AA violations", async () => {
-        await browser.url("/");
-        await $("#nav-toggle-cl").waitForExist();
-        await $(".cs-switcher-button").click();
-        await $('.cs-switcher [role="menu"]').waitForDisplayed();
-        expect(await violations()).toEqual([]);
-        await browser.keys("Escape");
       });
 
       if (label === "phone") {

@@ -217,10 +217,18 @@ main:focus,
   display: none;
 }
 
-.cs-title .product-icon {
-  display: inline-block;
-  margin-right: 10px;
-  vertical-align: -0.2em;
+.page-name .cs-title {
+  display: flex;
+  align-items: center;
+  gap: var(--step-3);
+  min-width: 0;
+}
+
+.title-page {
+  display: block;
+  color: var(--muted);
+  font: 400 var(--text-table) / 1.4 var(--font-text);
+  letter-spacing: 0;
 }
 
 .back-to {
@@ -1022,13 +1030,11 @@ button:disabled {
 }
 
 .message-details summary svg {
-  width: 16px;
-  height: 16px;
   transition: rotate 150ms;
 }
 
 .message-details[open] summary svg {
-  rotate: 90deg;
+  rotate: 180deg;
 }
 
 .message-details .cs-kv {
@@ -1247,10 +1253,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.hub-health {
-  display: contents;
-}
-
 .promote {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1393,6 +1395,10 @@ button:disabled {
 
 .product-icon-24 {
   --icon: 24px;
+}
+
+.product-icon-36 {
+  --icon: 36px;
 }
 
 .cs-topbar {
@@ -1833,27 +1839,41 @@ div.cell-muted {
   display: none;
 }
 
+/* The other tool, below the products. */
+.nav-tool {
+  margin-top: var(--step-3);
+}
+
+.nav-tool .cs-mark {
+  width: 16px;
+  height: 16px;
+}
+
 .steps {
   display: inline-flex;
-  flex-wrap: wrap;
   gap: 2px 14px;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .steps > span {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 5px;
 }
 
+/* Every marker takes the same room, so a step stays put when it's ticked. */
 .steps svg {
+  flex: none;
   width: 15px;
   height: 15px;
 }
 
 .steps i {
+  flex: none;
   width: 9px;
   height: 9px;
+  margin: 3px;
   border: 1.5px solid currentColor;
   border-radius: 2px;
 }
@@ -1970,7 +1990,15 @@ div.cell-muted {
     border-bottom: 1px solid var(--line);
   }
 
+  .cs-nav.cs-wide,
+  .cs-nav .cs-nav-branch {
+    --nav-toggle: 44px;
+    --nav-end: calc(var(--nav-toggle) + 2 * var(--step-2) + 2px);
+  }
+
   .cs-nav-row {
+    --nav-end: var(--step-2);
+
     padding-right: var(--step-2);
   }
 
@@ -1978,7 +2006,7 @@ div.cell-muted {
   .cs-nav > .cs-nav-item {
     gap: 14px;
     height: 62px;
-    padding: 0 var(--step-2) 0 var(--step-4);
+    padding-left: var(--step-4);
     border-radius: 0;
     font-size: 17px;
     font-weight: 600;
@@ -1993,9 +2021,23 @@ div.cell-muted {
     --icon: 40px;
   }
 
-  .cs-nav-toggle svg {
-    width: 22px;
-    height: 22px;
+  .nav-tool {
+    margin-top: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav-tool .cs-mark {
+    width: 40px;
+    height: 40px;
+  }
+
+  .cs-nav-toggle,
+  .page-picker {
+    --expand: 24px;
+  }
+
+  .steps {
+    flex-direction: column;
   }
 
   .cs-nav-children {
@@ -2003,7 +2045,7 @@ div.cell-muted {
   }
 
   .cs-nav-children .cs-nav-item {
-    padding: 0 var(--step-5) 0 70px;
+    padding-left: 70px;
     border-radius: 0;
     font-size: 15px;
   }
@@ -2014,22 +2056,23 @@ div.cell-muted {
   .cs-segmented button,
   .cs-nav-item,
   .cs-nav-toggle,
-  .cs-home,
-  .cs-switcher-button {
+  .cs-home {
     height: 44px;
   }
 
+  /* Centred over the products' icons, at their size. */
   .cs-home {
-    width: 44px;
+    width: 40px;
+  }
+
+  .cs-home svg {
+    width: 30px;
+    height: 30px;
   }
 
   textarea.cs-input {
     height: auto;
     min-height: 44px;
-  }
-
-  .cs-nav-branch {
-    --nav-toggle: 44px;
   }
 
   .page-picker {

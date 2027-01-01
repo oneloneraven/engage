@@ -1,3 +1,5 @@
+import { h } from "./dom.js";
+
 const SYMBOLS = `
   <symbol id="mark-e" viewBox="0 0 64 64">
     <defs>
@@ -28,4 +30,11 @@ export function markSprite() {
   const template = document.createElement("template");
   template.innerHTML = `<svg class="mark-sprite" width="0" height="0" aria-hidden="true" focusable="false">${SYMBOLS}</svg>`;
   return /** @type {SVGSVGElement} */ (template.content.firstElementChild);
+}
+
+/** A tool's own mark, drawn from the sprite. @param {"e" | "g"} letter */
+export function markIcon(letter) {
+  const span = h("span", { class: "cs-mark" });
+  span.innerHTML = `<svg aria-hidden="true" focusable="false"><use href="#mark-${letter}" /></svg>`;
+  return span;
 }

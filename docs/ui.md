@@ -47,14 +47,13 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ## The shell
 
-- **Top bar** (48px): the product switcher, then when the page last updated and a settings icon at the far end. A page that doesn't refresh itself shows no time.
-  - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
-- **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
+- **Top bar** (48px): the Engage mark and name, then when the page last updated and a settings icon at the far end. A page that doesn't refresh itself shows no time.
+- **Sidebar:** Home, each product, Other repositories, then a link to Guardian when its address is configured. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
   - **A page shows only when the product can use it.** In order: Overview, Inbox (it takes feedback or email), Releases, Health, Usage (it has a usage figure configured), its own pages, then Repositories (Guardian checks at least one). An address for a page a product can't use is Not found.
-  - **Two counts.** Orange is what needs you: replies owed, releases waiting or failed, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
+  - **Two counts.** Orange is what needs you: replies owed, releases waiting or failed, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. Every count ends at the same place, whether or not its row has a chevron. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
 - **Below 768px** the sidebar's list is Home, with larger icons, and a home icon at the start of the top bar comes back to it from anywhere. There's no menu button and no bar at the bottom. A product page's title opens a sheet of that product's other pages.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
-- **Page header:** the title, then a muted context line (the product, counts) beside it.
+- **Page header:** the title, then a muted context line (such as counts) beside it. On a product's pages the title is the product's icon and name, with the page's name below it.
 
 ## Pages
 
@@ -75,7 +74,7 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 
 ### Product hub
 
-`/<route>` is a product's Overview, with its icon (or its swatch when it has none) and name as the page title and its health pill. Its other pages are at `/<route>/<page>`, titled with the page's name and the product's beside it. The sidebar moves between them.
+`/<route>` is a product's Overview, and its other pages are at `/<route>/<page>`. Each is titled with the product's icon (or its swatch when it has none) and name, with the page's name below. The sidebar moves between them.
 
 - **Overview** is the product's Needs you table (each row stacks where it's too narrow for columns), an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, then a panel for each of the product's parts: each headline usage figure with its sparkline, its health, its production version, its pre-release (how far ahead it is and what its Alpha testers have) and its latest release. It links to where things are done: versions lead to Releases.
 - Releases and Health show for every product. One that isn't set up says what it would show and links to the runbook that turns it on.

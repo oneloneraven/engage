@@ -1,24 +1,18 @@
 import { getCounts } from "./api.js";
 import { productIcon } from "./components.js";
-import { h, icon } from "./dom.js";
+import { expandIcon, h, icon } from "./dom.js";
 import { onRefresh, redraw, updatedStamp } from "./live.js";
-import { markSprite } from "./mark.js";
+import { markIcon, markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
 import { openProducts } from "./nav-open.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
-import { renderSwitcher } from "./switcher.js";
 
 const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
 const SETTINGS_ICON = [
-  "M4 7h7",
-  "M15 7h5",
-  "M4 17h3",
-  "M11 17h9",
-  "M13 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-  "M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  "M10.1 5.3L10.4 2.5L13.6 2.5L13.9 5.3L15.5 5.9L17.5 4.2L19.8 6.5L18.1 8.5L18.7 10.1L21.5 10.4L21.5 13.6L18.7 13.9L18.1 15.5L19.8 17.5L17.5 19.8L15.5 18.1L13.9 18.7L13.6 21.5L10.4 21.5L10.1 18.7L8.5 18.1L6.5 19.8L4.2 17.5L5.9 15.5L5.3 13.9L2.5 13.6L2.5 10.4L5.3 10.1L5.9 8.5L4.2 6.5L6.5 4.2L8.5 5.9z",
+  "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
 ];
-const OPEN_ICON = ["m6 9 6 6 6-6"];
 
 /**
  * @typedef {import("./nav-counts.js").NavPage} NavPage
@@ -67,7 +61,6 @@ export function stateFrom(counts) {
 export function renderShell(initial = EMPTY) {
   let state = initial;
   let path = "/";
-  const switcher = renderSwitcher({ letter: "e", name: "Engage" });
   const opened = openProducts();
   const nav = h("nav", { class: "cs-nav cs-wide", id: "main-nav", "aria-label": "Main", tabindex: "-1" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
@@ -85,7 +78,7 @@ export function renderShell(initial = EMPTY) {
       "header",
       { class: "cs-topbar" },
       home,
-      switcher.root,
+      h("span", { class: "cs-brand" }, markIcon("e"), "Engage"),
       h("div", { class: "cs-topbar-end" }, updatedStamp(), settings),
     ),
     body,
@@ -158,7 +151,7 @@ export function renderShell(initial = EMPTY) {
             "aria-controls": `nav-pages-${slug}`,
             onclick: event => toggleProduct(slug, event.currentTarget),
           },
-          icon(...OPEN_ICON),
+          expandIcon(),
         ),
       ),
       h(
@@ -186,22 +179,6 @@ export function renderShell(initial = EMPTY) {
   }
 
   function draw() {
-    redraw(
-      switcher.menu,
-      switcher.items([
-        { letter: "e", name: "Engage", description: "Feedback, releases and health", href: "/", internal: true },
-        ...(state.links.guardian
-          ? [
-              {
-                letter: "g",
-                name: "Guardian",
-                description: "Standards across every repository",
-                href: state.links.guardian,
-              },
-            ]
-          : []),
-      ]),
-    );
     redraw(nav, [
       item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
       state === EMPTY && h("p", { class: "nav-loading muted", role: "status" }, "Loading…"),
@@ -212,6 +189,13 @@ export function renderShell(initial = EMPTY) {
         h("span", { class: "cs-nav-text" }, "Other repositories"),
         countBadge(state.counts.other, "failing"),
       ),
+      state.links.guardian &&
+        h(
+          "a",
+          { class: "cs-nav-item nav-tool", href: state.links.guardian },
+          markIcon("g"),
+          h("span", { class: "cs-nav-text" }, "Guardian"),
+        ),
     ]);
   }
 
@@ -236,7 +220,6 @@ export function renderShell(initial = EMPTY) {
         window.scrollTo(0, 0);
         if (!main.contains(document.activeElement)) main.focus();
       }
-      switcher.close();
       mark(home, path === "/");
       mark(settings, path === "/settings");
       draw();

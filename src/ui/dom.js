@@ -138,3 +138,10 @@ export function icon(...paths) {
   }
   return svg;
 }
+
+/** The chevron in a circle on anything that opens. */
+export function expandIcon() {
+  const svg = icon("M7 10h10l-5 5.5z");
+  svg.setAttribute("class", "cs-expand");
+  return svg;
+}
