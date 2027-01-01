@@ -112,9 +112,8 @@ async function poll() {
   timer = null;
   polling = true;
   try {
-    if (document.visibilityState !== "visible") return;
     const quick = age();
-    if (!started.size) return;
+    if (!started.size || document.visibilityState !== "visible") return;
     let answered = false;
     try {
       answered = settle((await listReleases({ state: "active" })).releases);

@@ -128,3 +128,12 @@ test("nothing is asked for while the page is hidden, and a failed list request d
   expect(refreshed).toHaveBeenCalledTimes(2);
   expect(startedFor("deaftly", "app")).not.toBeNull();
 });
+
+test("it is forgotten on time while the page is hidden, and nothing is left running", async () => {
+  const { redrawn } = await started();
+  page.visibilityState = "hidden";
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(redrawn).toHaveBeenCalledTimes(3);
+  expect(vi.getTimerCount()).toBe(1);
+  expect(fetched).not.toHaveBeenCalled();
+});
