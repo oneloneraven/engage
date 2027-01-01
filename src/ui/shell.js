@@ -5,7 +5,7 @@ import { flock } from "./flock.js";
 import { onRefresh, redraw, retrySoon, updatedStamp } from "./live.js";
 import { markIcon, markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
-import { openProducts } from "./nav-open.js";
+import { inSidebarOrder } from "./nav-order.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
 
@@ -47,7 +47,7 @@ export function stateFrom(counts) {
   const other = counts.noProductRepositoriesFailing?.length ?? 0;
   return {
     links: counts.links ?? {},
-    products,
+    products: inSidebarOrder(products),
     counts: {
       home: products.reduce((total, product) => total + product.needs, other),
       other,
@@ -58,12 +58,14 @@ export function stateFrom(counts) {
 /**
  * Builds the Core Suite shell: the top bar over the left navigation and the main area pages render into.
  * @param {ShellState} [initial]
- * @returns {{ root: HTMLElement, main: HTMLElement, update: (state: ShellState) => void, highlight: (path: string) => void }}
+ * @returns {{ root: HTMLElement, main: HTMLElement, update: (state: ShellState) => void, highlight: (path: string, options?: { passing?: boolean }) => void }}
  */
 export function renderShell(initial = EMPTY) {
   let state = initial;
   let path = "/";
-  const opened = openProducts();
+  let arrived = false;
+  /** @type {Set<string>} the routes of the products open in the sidebar */
+  const opened = new Set();
   const nav = h("nav", { class: "cs-nav cs-wide", id: "main-nav", "aria-label": "Main", tabindex: "-1" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
   const body = h("div", { class: "cs-body" }, nav, main);
@@ -122,12 +124,12 @@ export function renderShell(initial = EMPTY) {
    * @param {HTMLElement} toggle
    */
   function toggleProduct(slug, toggle) {
-    opened.set(slug, !opened.has(slug));
     const product = state.products.find(candidate => candidate.slug === slug);
     const row = toggle.parentElement;
     if (!product || !row) return;
+    if (!opened.delete(product.route)) opened.add(product.route);
     const next = branch(product);
-    toggle.setAttribute("aria-expanded", String(opened.has(slug)));
+    toggle.setAttribute("aria-expanded", String(opened.has(product.route)));
     row.firstElementChild?.replaceWith(/** @type {Element} */ (next.querySelector(".cs-nav-item")));
     row.nextElementSibling?.replaceWith(/** @type {Element} */ (next.lastElementChild));
   }
@@ -137,7 +139,7 @@ export function renderShell(initial = EMPTY) {
     const { slug, route, name, pages } = product;
     const base = `/${encodeURIComponent(route)}`;
     const here = routeOf(path) === route;
-    const open = opened.has(slug);
+    const open = opened.has(route);
     const page = path.split("/")[2] ?? "";
     const overview = item(
       base,
@@ -147,7 +149,7 @@ export function renderShell(initial = EMPTY) {
       open ? null : badges(product, "need you"),
     );
     overview.addEventListener("click", event => {
-      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) opened.set(slug, true);
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) opened.add(route);
     });
     return h(
       "div",
@@ -185,15 +187,6 @@ export function renderShell(initial = EMPTY) {
     );
   }
 
-  /**
-   * Opens the product you've arrived at. The first page of a visit leaves one you had closed as it was.
-   * @param {boolean} first
-   */
-  function openCurrent(first) {
-    const product = state.products.find(({ route }) => route === routeOf(path));
-    if (product && !(first && opened.known(product.slug))) opened.set(product.slug, true);
-  }
-
   function draw() {
     redraw(nav, [
       item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
@@ -220,15 +213,13 @@ export function renderShell(initial = EMPTY) {
     root,
     main,
     update(next) {
-      const first = state.products.length === 0;
       state = next;
-      if (first) openCurrent(true);
       draw();
     },
-    highlight(next) {
-      const moved = routeOf(next) !== routeOf(path);
+    highlight(next, { passing = false } = {}) {
+      if (arrived && routeOf(next) !== routeOf(path)) opened.add(routeOf(next));
+      arrived ||= !passing;
       path = next;
-      if (moved) openCurrent(false);
       const wasHidden = !main.checkVisibility();
       openMenu(false);
       if (wasHidden && !main.contains(document.activeElement)) main.focus({ preventScroll: true });
@@ -241,7 +232,7 @@ export function renderShell(initial = EMPTY) {
 
 /**
  * Mounts the shell into `#app` and fills the navigation and tool links from the counts.
- * @returns {{ main: HTMLElement, highlight: (path: string) => void }}
+ * @returns {{ main: HTMLElement, highlight: (path: string, options?: { passing?: boolean }) => void }}
  */
 export function mountShell() {
   const app = /** @type {HTMLElement} */ (document.getElementById("app"));

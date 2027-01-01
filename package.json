@@ -34,7 +34,7 @@
     "wrangler": "^4.176.0"
   },
   "dependencies": {
-    "@oneloneraven/core-suite-ui": "2.1.0",
+    "@oneloneraven/core-suite-ui": "2.1.1",
     "postal-mime": "^4.2.1",
     "valibot": "^1.6.0"
   }

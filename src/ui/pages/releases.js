@@ -4,6 +4,7 @@ import { emptyState, failure, guarded, h, link, loading, replace, setupState } f
 import { environments } from "../environments.js";
 import { destination, environmentName, formatDay, formatTime } from "../format.js";
 import { onRefresh, redraw, refreshNow } from "../live.js";
+import { onStarted } from "../promotions-started.js";
 import {
   approveLink,
   checkAgain,
@@ -391,6 +392,9 @@ export function releasesPage(container, context, { product, base }) {
 
   loadList();
   drawDetail();
+  const stopStarted = onStarted(() => {
+    if (parts.length || active.length) redraw(now, [environmentPanel()]);
+  });
   const stop = onRefresh(() => Promise.all([loadList(true), refreshOpen()]));
   const stopProgress = onProgress(id => {
     redrawRelease(now, [environmentPanel()], id);
@@ -411,6 +415,7 @@ export function releasesPage(container, context, { product, base }) {
       alive = false;
       stop();
       stopProgress();
+      stopStarted();
     },
   };
 }
