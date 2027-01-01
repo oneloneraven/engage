@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { clearInstallationTokens } from "../src/github/app.js";
 import { handleGithubWebhook } from "../src/github/webhook.js";
 import { hmacHex } from "../src/lib/hmac.js";
-import { DISCORD_URL, makeEnv } from "./helpers.js";
+import { makeEnv, notifications } from "./helpers.js";
 
 const SECRET = "webhook-secret";
 const CALLBACK =
@@ -38,18 +38,12 @@ beforeAll(async () => {
 const appEnv = () => ({ GITHUB_APP_CLIENT_ID: "123", GITHUB_APP_PRIVATE_KEY: pem });
 
 /**
- * Stubs GitHub (the App's tokens and the run) and Discord. `run` is the run's JSON, or a status for a failure.
+ * Stubs GitHub (the App's tokens and the run). `run` is the run's JSON, or a status for a failure.
  * @param {{ run: Record<string, unknown> | number }} options
  */
 function stubRun({ run }) {
-  /** @type {string[]} */
-  const discord = [];
-  fetchSpy.mockImplementation(async (input, init) => {
+  fetchSpy.mockImplementation(async input => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url === DISCORD_URL) {
-      discord.push(JSON.parse(String(init?.body)).content);
-      return new Response(null, { status: 204 });
-    }
     if (url.endsWith("/orgs/oneloneraven/installation")) return Response.json({ id: 42 });
     if (url.endsWith("/app/installations/42/access_tokens"))
       return Response.json({ token: "ghs_test", expires_at: new Date(Date.now() + 3600_000).toISOString() });
@@ -57,7 +51,6 @@ function stubRun({ run }) {
       return typeof run === "number" ? new Response("{}", { status: run }) : Response.json(run);
     return new Response("unexpected", { status: 599 });
   });
-  return discord;
 }
 
 /** @param {unknown} body @param {{ signed?: boolean, env?: Record<string, unknown> }} [options] */
@@ -88,6 +81,7 @@ let fetchSpy;
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM releases");
+  await env.DB.exec("DELETE FROM notifications");
   clearInstallationTokens();
   fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
 });
@@ -108,19 +102,17 @@ test("a gated repository and environment become one pending release and one cont
     installation_id: 7,
     state: "pending",
   });
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
-  const [url, init] = fetchSpy.mock.calls[0];
-  expect(url).toBe(DISCORD_URL);
-  expect(JSON.parse(String(init?.body)).content).toBe(
-    `**Release waiting** · Climbing Logbook\nhttps://engage.oneloneraven.com/releases/${release.id}`,
-  );
+  expect(fetchSpy).not.toHaveBeenCalled();
+  expect(await notifications()).toEqual([
+    { kind: "releases", title: "Release waiting", body: "Climbing Logbook", path: `/releases/${release.id}` },
+  ]);
 });
 
 test("a redelivery stores nothing new and doesn't ping again", async () => {
   await deliver(payload());
   await deliver(payload());
   expect(await releases()).toHaveLength(1);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("an ungated repository or environment is acknowledged and ignored", async () => {
@@ -132,6 +124,7 @@ test("an ungated repository or environment is acknowledged and ignored", async (
   ])
     expect((await deliver(body)).status).toBe(204);
   expect(await releases()).toEqual([]);
+  expect(await notifications()).toEqual([]);
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
@@ -155,15 +148,15 @@ test("an unsigned request is refused before anything is stored", async () => {
 });
 
 test("a protection-rule request records the run's attempt", async () => {
-  const discord = stubRun({ run: { run_attempt: 2 } });
+  stubRun({ run: { run_attempt: 2 } });
   expect((await deliver(payload(), { env: appEnv() })).status).toBe(204);
   const [release] = await releases();
   expect(release).toMatchObject({ run_id: 4242, run_attempt: 2, state: "pending" });
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("a re-run's request moves the pending release to the new attempt", async () => {
-  const discord = stubRun({ run: { run_attempt: 1 } });
+  stubRun({ run: { run_attempt: 1 } });
   await deliver(payload(), { env: appEnv() });
   const [first] = await releases();
   expect(first).toMatchObject({ run_attempt: 1, sha: "abc123" });
@@ -173,16 +166,16 @@ test("a re-run's request moves the pending release to the new attempt", async ()
   const rows = await releases();
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ id: first.id, run_attempt: 2, sha: "def456", state: "pending" });
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("a GitHub failure still records the release, with no attempt", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const discord = stubRun({ run: 503 });
+  stubRun({ run: 503 });
   expect((await deliver(payload(), { env: appEnv() })).status).toBe(204);
   const [release] = await releases();
   expect(release).toMatchObject({ run_attempt: null, state: "pending" });
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
   const logged = warn.mock.calls.map(call => String(call[0])).join("\n");
   expect(logged).toContain("release.attempt-unknown");
   for (const secret of ["ghs_test", "PRIVATE KEY", "Bearer"]) expect(logged).not.toContain(secret);
@@ -190,10 +183,10 @@ test("a GitHub failure still records the release, with no attempt", async () => 
 
 test("a missing App configuration records the release with no attempt", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const discord = stubRun({ run: { run_attempt: 1 } });
+  stubRun({ run: { run_attempt: 1 } });
   await deliver(payload(), { env: { GITHUB_APP_CLIENT_ID: undefined, GITHUB_APP_PRIVATE_KEY: undefined } });
   expect((await releases())[0].run_attempt).toBeNull();
-  expect(discord).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
   expect(warn.mock.calls.join("")).toContain("release.attempt-unknown");
 });
 

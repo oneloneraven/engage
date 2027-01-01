@@ -1,4 +1,3 @@
-import { sendDiscord } from "../discord.js";
 import { log } from "../lib/log.js";
 import { sendToDevices } from "./devices.js";
 import { isOn } from "./settings.js";
@@ -14,7 +13,7 @@ const NEW_ITEM = { issue: "New issue", feedback: "New feedback", email: "New ema
  */
 
 /**
- * Records a notification, then sends it to every device and to Discord, unless its kind is turned off. It holds what
+ * Records a notification, then sends it to every device, unless its kind is turned off. It holds what
  * happened, the product and a page behind Access: never a name, an address or anything somebody wrote. Never throws.
  * @param {NotifyEnv} env
  * @param {Product} product
@@ -28,18 +27,16 @@ async function notify(env, product, { kind, title, path, version }) {
   } catch (error) {
     logFailure(env, product, error);
   }
-  const record = async () => {
+  try {
     const row = await env.DB.prepare(
       "INSERT INTO notifications (at, kind, title, body, path) VALUES (?, ?, ?, ?, ?) RETURNING id",
     )
       .bind(new Date().toISOString(), kind, title, body, path)
       .first();
     await sendToDevices(env, { id: Number(row?.id), title, body, path });
-  };
-  await Promise.all([
-    record().catch(error => logFailure(env, product, error)),
-    sendDiscord(env, product, `**${title}** · ${body}\nhttps://${env.ADMIN_HOST}${path}`),
-  ]);
+  } catch (error) {
+    logFailure(env, product, error);
+  }
 }
 
 /** @param {NotifyEnv} env @param {Product} product @param {unknown} error */

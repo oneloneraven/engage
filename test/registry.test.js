@@ -11,7 +11,6 @@ test("getProduct returns the seeded product with decoded columns", async () => {
   expect(product?.contextSchema.errorRef.maxLength).toBe(64);
   expect(product?.testimonialsEnabled).toBe(true);
   expect(product?.backupForwardTo).toBeNull();
-  expect(product?.discordSecret).toBe("DISCORD_WEBHOOK_CL");
   expect(product?.accountSecret).toBe("ACCOUNT_SECRET_CL");
   expect(product?.thanksUrl).toBe("https://climbinglogbook.com/feedback/thanks");
 });

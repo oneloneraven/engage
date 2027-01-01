@@ -11,7 +11,7 @@ import htmlOnlyEml from "./fixtures/email/html-only.eml?raw";
 import noFromEml from "./fixtures/email/no-from.eml?raw";
 import quotedPrintableEml from "./fixtures/email/quoted-printable.eml?raw";
 import replyEml from "./fixtures/email/reply.eml?raw";
-import { makeBucket, makeCtx, makeEmailMessage, makeEnv, resetItems, stubFetch } from "./helpers.js";
+import { makeBucket, makeCtx, makeEmailMessage, makeEnv, notifications, resetItems } from "./helpers.js";
 
 const SECRET = "reply-secret";
 const ITEM_ID = "01JABCDEFGHJKMNPQRSTVWXYZ0";
@@ -57,13 +57,10 @@ async function seedItem() {
 const replyAddress = (/** @type {string} */ domain = "climbinglogbook.com") =>
   makeReplyAddress(ITEM_ID, domain, SECRET);
 
-/** @type {ReturnType<typeof stubFetch>} */
-let fetches;
-
 beforeEach(async () => {
   await resetItems();
   await baseEnv.DB.exec("DELETE FROM blocklist");
-  fetches = stubFetch();
+  await baseEnv.DB.exec("DELETE FROM notifications");
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -95,16 +92,18 @@ test("hello@ with DMARC pass makes an email item, stores the message and pings o
     rfc_message_id: "<hello-1@mail.example.org>",
   });
 
-  expect(fetches.discord()).toHaveLength(1);
-  expect(fetches.discord()[0].body.content).toContain("New email");
-  expect(fetches.discord()[0].body.content).toContain(`/items/${item.id}`);
+  expect(await notifications()).toEqual([
+    { kind: "messages", title: "New email", body: "Climbing Logbook", path: `/items/${item.id}` },
+  ]);
 });
 
 test("an alias makes an email item the same way, recording the address it arrived at", async () => {
   await receive("support@climbinglogbook.com", helloEml);
   expect(await items()).toHaveLength(1);
   expect((await items())[0].recipient_local).toBe("support");
-  expect(fetches.discord()).toHaveLength(1);
+  expect(await notifications()).toEqual([
+    { kind: "messages", title: "New email", body: "Climbing Logbook", path: `/items/${(await items())[0].id}` },
+  ]);
 });
 
 test("local parts and domains match without regard to case", async () => {
@@ -123,7 +122,7 @@ test("an unknown local part is rejected and nothing is stored", async () => {
   const message = await receive("nobody@climbinglogbook.com", helloEml);
   expect(message.rejected).toEqual([REJECTION]);
   expect(await items()).toEqual([]);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("support@ is an alias for Deaftly too", async () => {
@@ -163,7 +162,7 @@ test("DMARC fail is stored as junk with no ping", async () => {
   expect(item.junk).toBe(1);
   expect(JSON.parse(String(item.auth_result))).toEqual({ spf: "fail", dkim: "none", dmarc: "fail" });
   expect(await messages()).toHaveLength(1);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a sender on the blocklist by exact address is junk with no ping", async () => {
@@ -172,14 +171,14 @@ test("a sender on the blocklist by exact address is junk with no ping", async ()
     .run();
   await receive("hello@climbinglogbook.com", helloEml);
   expect((await items())[0].junk).toBe(1);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a sender on the blocklist by domain is junk with no ping", async () => {
   await baseEnv.DB.prepare("INSERT INTO blocklist (pattern, created_at) VALUES ('@example.org', ?)").bind(THEN).run();
   await receive("hello@climbinglogbook.com", helloEml);
   expect((await items())[0].junk).toBe(1);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a blocklist entry for another sender or domain does not match", async () => {
@@ -198,7 +197,7 @@ test("a missing From is stored as junk and does not throw", async () => {
   const [item] = await items();
   expect(item).toMatchObject({ junk: 1, contact_email: null, subject: "Who am I" });
   expect((await messages())[0]).toMatchObject({ from_addr: null, body_text: "No sender header here.\n" });
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a valid reply is appended to its item, marks it unread, and pings as a reply", async () => {
@@ -221,9 +220,9 @@ test("a valid reply is appended to its item, marks it unread, and pings as a rep
     body_text: "Thanks, that works for me.\n",
     rfc_message_id: "<reply-1@mail.example.org>",
   });
-  expect(fetches.discord()).toHaveLength(1);
-  expect(fetches.discord()[0].body.content).toContain("New reply");
-  expect(fetches.discord()[0].body.content).toContain(`/items/${ITEM_ID}`);
+  expect(await notifications()).toEqual([
+    { kind: "messages", title: "New reply", body: "Climbing Logbook", path: `/items/${ITEM_ID}` },
+  ]);
 });
 
 test("a mixed-case reply address still reaches its item", async () => {
@@ -241,7 +240,7 @@ test("a reply that fails DMARC is appended but neither marks the item unread nor
   expect(item.read_at).toBe(THEN);
   expect(item.last_activity_at).not.toBe(THEN);
   expect(item.junk).toBe(0);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a reply from a blocklisted sender is appended quietly", async () => {
@@ -250,7 +249,7 @@ test("a reply from a blocklisted sender is appended quietly", async () => {
   await receive(await replyAddress(), replyEml);
   expect(await messages()).toHaveLength(1);
   expect((await items())[0].read_at).toBe(THEN);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a forged reply address is rejected and nothing is stored", async () => {
@@ -260,7 +259,7 @@ test("a forged reply address is rejected and nothing is stored", async () => {
   expect(message.rejected).toEqual([REJECTION]);
   expect(await messages()).toEqual([]);
   expect((await items())[0].read_at).toBe(THEN);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test.each([
@@ -480,7 +479,7 @@ test("an unparseable message is stored as junk rather than lost, and does not th
   const [item] = await items();
   expect(item).toMatchObject({ junk: 1, contact_email: null, subject: null });
   expect(await messages()).toHaveLength(1);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
   const logged = error.mock.calls.flat().join(" ");
   expect(logged).toContain("email.parse-failed");
   expect(logged).not.toContain("example");

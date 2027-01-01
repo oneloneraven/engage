@@ -14,7 +14,7 @@ import {
 import { getProduct } from "../src/registry.js";
 import { refreshHealth } from "../src/signals/health.js";
 import worker from "../src/worker.js";
-import { DISCORD_URL, makeCtx, makeEnv } from "./helpers.js";
+import { makeCtx, makeEnv, notifications } from "./helpers.js";
 
 const PUSH = "https://updates.push.services.mozilla.com/wpush/v2/";
 const KEYS = {
@@ -52,7 +52,6 @@ beforeEach(async () => {
     const url = String(input);
     sent.push({ url, body: init?.body });
     if (url.startsWith(PUSH)) return new Response(null, { status: pushStatus });
-    if (url === DISCORD_URL) return new Response(null, { status: 204 });
     if (url.startsWith(MONITORS) && monitor === null) return new Response(null, { status: 500 });
     if (url.startsWith(MONITORS)) return Response.json({ data: [{ id: "1", attributes: { status: monitor } }] });
     if (url.startsWith(INCIDENTS)) return Response.json({ data: [] });
@@ -64,7 +63,6 @@ afterEach(() => vi.restoreAllMocks());
 const product = async slug => /** @type {import("../src/registry.js").Product} */ (await getProduct(baseEnv, slug));
 const rows = async table => (await baseEnv.DB.prepare(`SELECT * FROM ${table}`).all()).results;
 const pushes = () => sent.filter(({ url }) => url.startsWith(PUSH));
-const discords = () => sent.filter(({ url }) => url === DISCORD_URL).map(({ body }) => JSON.parse(body).content);
 
 const call = (method, path, body) =>
   worker.fetch(
@@ -101,7 +99,7 @@ describe("what's sent", () => {
     ]);
   });
 
-  test("goes to every browser and to Discord", async () => {
+  test("goes to every browser", async () => {
     await addBrowser(`${PUSH}one`);
     await addBrowser(`${PUSH}two`);
     await notifyRelease(env, await product("cl"), "R1");
@@ -110,7 +108,9 @@ describe("what's sent", () => {
         .map(({ url }) => url)
         .sort(),
     ).toEqual([`${PUSH}one`, `${PUSH}two`]);
-    expect(discords()).toEqual(["**Release waiting** · Climbing Logbook\nhttps://engage.oneloneraven.com/releases/R1"]);
+    expect(await notifications()).toEqual([
+      { kind: "releases", title: "Release waiting", body: "Climbing Logbook", path: "/releases/R1" },
+    ]);
     expect((await rows("devices")).every(({ reached_at }) => reached_at !== null)).toBe(true);
   });
 
@@ -128,7 +128,7 @@ describe("what's sent", () => {
     await addBrowser(`${PUSH}one`);
     pushStatus = 500;
     await expect(notifyRelease(env, await product("cl"), "R1")).resolves.toBeUndefined();
-    expect(discords()).toHaveLength(1);
+    expect(await notifications()).toHaveLength(1);
     expect(await rows("devices")).toHaveLength(1);
   });
 
@@ -144,7 +144,7 @@ describe("what's sent", () => {
     });
   });
 
-  test("the database failing still reaches Discord", async () => {
+  test("the database failing is logged and doesn't throw", async () => {
     const broken = {
       ...env,
       DB: {
@@ -153,10 +153,23 @@ describe("what's sent", () => {
         },
       },
     };
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const cl = await product("cl");
     await expect(notifyRelease(broken, cl, "R1")).resolves.toBeUndefined();
-    expect(discords()).toHaveLength(1);
+    expect(error.mock.calls.flat().join(" ")).toContain("notification.failed");
+  });
+
+  test("a setting that can't be read is logged and doesn't stop the notification", async () => {
+    const DB = {
+      prepare: sql => {
+        if (sql.includes("notification_settings")) throw new Error("down");
+        return baseEnv.DB.prepare(sql);
+      },
+    };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await notifyRelease({ ...env, DB }, await product("cl"), "R1");
+    expect(error.mock.calls.flat().join(" ")).toContain("notification.failed");
+    expect(await notifications()).toHaveLength(1);
   });
 
   test("is deleted after 30 days, and its id is never used again", async () => {

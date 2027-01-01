@@ -1070,7 +1070,7 @@ describe("releases", () => {
     }
   });
 
-  it("sends the old release links from Discord to the release in its product's hub", async () => {
+  it("sends the old release links to the release in its product's hub", async () => {
     await browser.url(`/releases/${SHARED_RELEASE}`);
     await expect($("#release-title")).toHaveText("v1.14.0 to production");
     expect(new URL(await browser.getUrl()).pathname).toBe(`/climbing-logbook/releases/${SHARED_RELEASE}`);

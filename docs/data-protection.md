@@ -12,10 +12,6 @@ updates it in the same PR.
 | GitHub | Only what the owner deliberately puts in an issue after editing and redacting a draft, never contact details; the issue numbers of linked items | Tracking reported problems in each product's repository | United States |
 | Proton (only for a product with backup forwarding turned on; none is) | A copy of every inbound email to that product | A backup mailbox while Engage is new | Switzerland |
 
-Discord receives what happened, the product's name and a link, and no
-personal data (ADR-0005 (in the vault)), so it
-isn't a processor.
-
 Mozilla's push service carries notifications to the owner's Firefox. It sees
 which browser a message is for, when it was sent and its size. The message is
 encrypted so that only that browser can read it, and it holds no personal

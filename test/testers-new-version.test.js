@@ -4,7 +4,7 @@ import { clearInstallationTokens } from "../src/github/app.js";
 import { readZipText } from "../src/lib/zip.js";
 import { newVersionEmail } from "../src/testers/emails.js";
 import { tellTesters } from "../src/testers/new-version.js";
-import { DISCORD_URL, makeEnv } from "./helpers.js";
+import { makeEnv, notifications } from "./helpers.js";
 
 // The archive GitHub served for v1.33.13, which has two changes.
 const REAL_ARCHIVE =
@@ -60,7 +60,6 @@ const testEnv = (overrides = {}) =>
 
 const tell = (overrides = {}, now = LIVE) => tellTesters(testEnv(overrides), now);
 const later = (/** @type {number} */ hours) => new Date(LIVE.getTime() + hours * HOUR);
-const pings = () => calls.filter(call => call.url === DISCORD_URL).map(call => call.body.content);
 
 const play = (versions = {}) => {
   const { published = null, rejected = null } = { published: VERSION, ...versions };
@@ -112,7 +111,7 @@ beforeEach(async () => {
   sent = [];
   calls = [];
   clearInstallationTokens();
-  for (const table of ["testers", "play_versions", "alpha_notices", "releases", "audit_events"])
+  for (const table of ["testers", "play_versions", "alpha_notices", "releases", "audit_events", "notifications"])
     await baseEnv.DB.exec(`DELETE FROM ${table}`);
   answers = {
     "/repos/oneloneraven/deaftly/installation": () => Response.json({ id: 1 }),
@@ -122,7 +121,6 @@ beforeEach(async () => {
     "/repos/oneloneraven/deaftly/actions/artifacts/9/zip": () =>
       new Response(null, { status: 302, headers: { Location: STORAGE } }),
     [STORAGE]: () => new Response(bytes(REAL_ARCHIVE)),
-    [DISCORD_URL]: () => new Response(null, { status: 204 }),
   };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);
@@ -153,7 +151,7 @@ test("once a version is live each tester gets their own email, once", async () =
   expect(sent[0].text).toContain("(https://play.google.com/store/apps/details?id=com.oneloneraven.deaftly)");
   const links = sent.map(message => /alpha\/leave\/#[^)]+/.exec(message.text)?.[0]);
   expect(new Set(links).size).toBe(2);
-  expect(pings()).toEqual([]);
+  expect(await notifications()).toEqual([]);
 });
 
 test("GitHub's token never goes to the storage that holds the list", async () => {
@@ -188,7 +186,7 @@ test("a version with nothing testers would notice sends nothing", async () => {
   answers[STORAGE] = () => new Response(bytes(REAL_ARCHIVE));
   await tell({}, later(1));
   expect(sent).toEqual([]);
-  expect(pings()).toEqual([]);
+  expect(await notifications()).toEqual([]);
 });
 
 test("one that fails is tried again without emailing anyone twice", async () => {
@@ -203,17 +201,22 @@ test("one that fails is tried again without emailing anyone twice", async () => 
   await tell({ EMAIL });
   await tell({}, later(1));
   expect(sent.map(message => message.to)).toEqual(["bo@example.com", "ada@example.com"]);
-  expect(pings()).toEqual([]);
+  expect(await notifications()).toEqual([]);
 });
 
 test("after a day of failing, the owner is told once and it stops", async () => {
   await addTester("ada");
   const EMAIL = { send: () => Promise.reject(new Error("no")) };
   await tell({ EMAIL });
-  expect(pings()).toEqual([]);
+  expect(await notifications()).toEqual([]);
   for (const hours of [25, 26]) await tell({ EMAIL }, later(hours));
-  expect(pings()).toEqual([
-    "**New version email not sent to every tester** · Deaftly v1.33.13\nhttps://engage.oneloneraven.com/deaftly/testers",
+  expect(await notifications()).toEqual([
+    {
+      kind: "testers",
+      title: "New version email not sent to every tester",
+      body: "Deaftly v1.33.13",
+      path: "/deaftly/testers",
+    },
   ]);
   await tell({}, later(27));
   expect(sent).toEqual([]);
@@ -251,8 +254,8 @@ test("the owner is told once when Google rejects a version, and testers aren't",
   await play({ published: null, rejected: VERSION });
   await addTester("ada");
   for (const hours of [0, 1]) await tell({}, later(hours));
-  expect(pings()).toEqual([
-    "**Google rejected the Alpha** · Deaftly v1.33.13\nhttps://engage.oneloneraven.com/deaftly",
+  expect(await notifications()).toEqual([
+    { kind: "releases", title: "Google rejected the Alpha", body: "Deaftly v1.33.13", path: "/deaftly" },
   ]);
   expect(sent).toEqual([]);
   await play();

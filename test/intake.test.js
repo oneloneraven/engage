@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { handleSubmission } from "../src/intake/submissions.js";
 import worker from "../src/worker.js";
-import { makeCtx, makeEnv, makeLimiter, resetItems, stubFetch } from "./helpers.js";
+import { makeCtx, makeEnv, makeLimiter, notifications, resetItems, stubFetch } from "./helpers.js";
 
 const URL_ = "https://engage-api.oneloneraven.com/v1/submissions";
 const SECRET_TEXT = "my-very-private-words";
@@ -41,6 +41,7 @@ const rows = async sql => (await env.DB.prepare(sql).all()).results;
 
 beforeEach(async () => {
   await resetItems();
+  await env.DB.exec("DELETE FROM notifications");
   await env.DB.exec("UPDATE products SET app_daily_cap = 50");
 });
 
@@ -49,7 +50,7 @@ afterEach(() => {
 });
 
 test("valid web feedback is stored and pinged without its content", async () => {
-  const fetches = stubFetch();
+  stubFetch();
   const response = await submit(post(webFeedback()));
   expect(response.status).toBe(201);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -71,14 +72,12 @@ test("valid web feedback is stored and pinged without its content", async () => 
   const [message] = await rows("SELECT * FROM messages");
   expect(message).toMatchObject({ item_id: id, direction: "in", body_text: SECRET_TEXT });
 
-  expect(fetches.discord()).toHaveLength(1);
-  const { content, allowed_mentions } = fetches.discord()[0].body;
-  expect(content).toContain("New feedback");
-  expect(content).toContain("Climbing Logbook");
-  expect(content).toContain(`https://engage.oneloneraven.com/items/${id}`);
-  expect(content).not.toContain(SECRET_TEXT);
-  expect(content).not.toContain("someone@example.com");
-  expect(allowed_mentions).toEqual({ parse: [] });
+  const notified = await notifications();
+  expect(notified).toEqual([
+    { kind: "messages", title: "New feedback", body: "Climbing Logbook", path: `/items/${id}` },
+  ]);
+  expect(JSON.stringify(notified)).not.toContain(SECRET_TEXT);
+  expect(JSON.stringify(notified)).not.toContain("someone@example.com");
 });
 
 test("Turnstile is sent the secret, the token and the client IP", async () => {
@@ -92,7 +91,7 @@ test("Turnstile is sent the secret, the token and the client IP", async () => {
 });
 
 test("a form-encoded web submission redirects to the product's thanks page", async () => {
-  const fetches = stubFetch({ turnstileHostname: "deaftly.com" });
+  stubFetch({ turnstileHostname: "deaftly.com" });
   const body = new URLSearchParams({
     product: "deaftly",
     kind: "feedback",
@@ -115,7 +114,9 @@ test("a form-encoded web submission redirects to the product's thanks page", asy
   expect(response.headers.get("Location")).toBe("https://deaftly.com/feedback/thanks/");
   const [item] = await rows("SELECT * FROM items");
   expect(item).toMatchObject({ product: "deaftly", contact_email: null, contact_name: "Sam", quote_consent: 1 });
-  expect(fetches.discord()).toHaveLength(1);
+  expect(await notifications()).toEqual([
+    { kind: "messages", title: "New feedback", body: "Deaftly", path: `/items/${item.id}` },
+  ]);
 });
 
 test("a filled honeypot looks like success but stores and pings nothing", async () => {
@@ -131,17 +132,17 @@ test("a filled honeypot looks like success but stores and pings nothing", async 
   );
   expect(form.status).toBe(303);
   expect(await rows("SELECT id FROM items")).toHaveLength(0);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
   expect(fetches.turnstile()).toHaveLength(0);
 });
 
 test("a failed Turnstile check is a 400 that doesn't echo the message", async () => {
-  const fetches = stubFetch();
+  stubFetch();
   const response = await submit(post(webFeedback({ turnstileToken: "bad" })));
   expect(response.status).toBe(400);
   expect(await response.text()).not.toContain(SECRET_TEXT);
   expect(await rows("SELECT id FROM items")).toHaveLength(0);
-  expect(fetches.discord()).toHaveLength(0);
+  expect(await notifications()).toEqual([]);
 });
 
 test("a web submission without a token, or without a Turnstile secret or sitekey, is refused", async () => {
@@ -161,11 +162,11 @@ test("a token solved on any of the product's own domains is accepted", async () 
 
 test("a token solved on another product's domain, or with no hostname, is refused and nothing is stored", async () => {
   for (const turnstileHostname of ["deaftly.com", null]) {
-    const fetches = stubFetch({ turnstileHostname });
+    stubFetch({ turnstileHostname });
     const response = await submit(post(webFeedback()));
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "verification-failed" });
-    expect(fetches.discord()).toHaveLength(0);
+    expect(await notifications()).toEqual([]);
   }
   expect(await rows("SELECT id FROM items")).toHaveLength(0);
 });
@@ -180,7 +181,10 @@ test("an app submission needs no Turnstile token", async () => {
   const response = await submit(post(appIssue()));
   expect(response.status).toBe(201);
   expect(fetches.turnstile()).toHaveLength(0);
-  expect(fetches.discord()[0].body.content).toContain("New issue");
+  const [item] = await rows("SELECT id FROM items");
+  expect(await notifications()).toEqual([
+    { kind: "messages", title: "New issue", body: "Climbing Logbook", path: `/items/${item.id}` },
+  ]);
 });
 
 test("an unknown product is a 400", async () => {
@@ -289,20 +293,20 @@ test("malformed bodies are 400s and an oversized one is a 413", async () => {
 });
 
 test("app submissions over the daily cap are kept quietly as suspected spam", async () => {
-  const fetches = stubFetch();
+  stubFetch();
   await env.DB.exec("UPDATE products SET app_daily_cap = 2");
   for (let i = 0; i < 2; i++) expect((await submit(post(appIssue()))).status).toBe(201);
-  expect(fetches.discord()).toHaveLength(2);
+  expect(await notifications()).toHaveLength(2);
 
   const over = await submit(post(appIssue()));
   expect(over.status).toBe(201);
-  expect(fetches.discord()).toHaveLength(2);
+  expect(await notifications()).toHaveLength(2);
   const spam = await rows("SELECT suspected_spam FROM items ORDER BY id");
   expect(spam.map(row => row.suspected_spam)).toEqual([0, 0, 1]);
 });
 
 test("the daily cap ignores yesterday's items, other products and web submissions", async () => {
-  const fetches = stubFetch();
+  stubFetch();
   await env.DB.exec("UPDATE products SET app_daily_cap = 1");
   const old = "2020-01-01T00:00:00.000Z";
   const today = new Date().toISOString();
@@ -315,7 +319,7 @@ test("the daily cap ignores yesterday's items, other products and web submission
     insert.bind("OTHER", "deaftly", "app", today, today),
   ]);
   expect((await submit(post(appIssue()))).status).toBe(201);
-  expect(fetches.discord()).toHaveLength(1);
+  expect(await notifications()).toHaveLength(1);
 });
 
 test("a failed rate limit is a 429, keyed by source and IP", async () => {
@@ -333,25 +337,24 @@ test("a failed rate limit is a 429, keyed by source and IP", async () => {
   expect(await rows("SELECT id FROM items")).toHaveLength(0);
 });
 
-test("a Discord failure doesn't fail the submission and logs no content", async () => {
-  stubFetch({ discordStatus: 500 });
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const response = await submit(post(webFeedback()));
+test("a failed notification doesn't fail the submission and logs no content", async () => {
+  stubFetch();
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const DB = {
+    prepare: sql => {
+      if (sql.startsWith("INSERT INTO notifications")) throw new Error(`down ${SECRET_TEXT} someone@example.com`);
+      return env.DB.prepare(sql);
+    },
+    batch: statements => env.DB.batch(statements),
+  };
+  const response = await submit(post(webFeedback()), { DB });
   expect(response.status).toBe(201);
-  expect(warn).toHaveBeenCalled();
-  const logged = warn.mock.calls.flat().join(" ");
-  expect(logged).toContain("discord.failed");
+  expect(await rows("SELECT id FROM items")).toHaveLength(1);
+  expect(await notifications()).toEqual([]);
+  const logged = error.mock.calls.flat().join(" ");
+  expect(logged).toContain("notification.failed");
   expect(logged).not.toContain(SECRET_TEXT);
   expect(logged).not.toContain("someone@example.com");
-});
-
-test("a missing Discord secret skips the ping and still stores the item", async () => {
-  const fetches = stubFetch();
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  const response = await submit(post(appIssue()), { DISCORD_WEBHOOK_CL: undefined });
-  expect(response.status).toBe(201);
-  expect(fetches.discord()).toHaveLength(0);
-  expect(await rows("SELECT id FROM items")).toHaveLength(1);
 });
 
 test("a preflight from a registered origin is allowed", async () => {
