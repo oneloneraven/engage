@@ -979,7 +979,9 @@ describe("product hub", () => {
       expect.stringMatching(/^v1\.14\.0\s*, in Releases\s+Released 30 days ago$/),
     );
     await expect(doing.$(".beta-version.amber")).toHaveText("v1.15.0");
-    await expect(doing.$("dt=Pre-release").nextElement()).toHaveText("v1.15.0\n9 days ahead of production");
+    await expect(doing.$("dt=Pre-release").nextElement()).toHaveText(
+      expect.stringMatching(/^v1\.15\.0\s*, in Releases\s+9 days ahead of production$/),
+    );
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
     await browser.mockRestoreAll();
   });
