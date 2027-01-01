@@ -1947,6 +1947,54 @@ describe("repositories", () => {
     await browser.waitUntil(async () => (await browser.getUrl()).endsWith("/climbing-logbook/repositories"));
   });
 
+  it("gives each unrecognised app a row of its own, apart from the repository's other failures", async () => {
+    const app = name => ({
+      id: `org-apps:${name}`,
+      title: `Installed apps (${name})`,
+      reason: `App \`${name}\` is installed`,
+      fix: { kind: "allow-app", path: `/?open=apps&app=${name}` },
+      exceptionPath: null,
+    });
+    const other = { id: "labels", title: "Labels", reason: "Missing", fix: null, exceptionPath: null };
+    await browser.mock(api("/api/counts")).then(mock =>
+      mock.respond({
+        new: 0,
+        open: 0,
+        replyOwed: 0,
+        releasesWaiting: 0,
+        links: { guardian: GUARDIAN },
+        guardianConnected: true,
+        repositoriesFailing: 1,
+        noProductRepositoriesFailing: [
+          {
+            repo: "organisation",
+            name: "Organisation",
+            failing: 3,
+            stale: false,
+            checks: [app("first-app"), other, app("second-app")],
+          },
+        ],
+        byProduct: {},
+      }),
+    );
+    await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
+    await browser.url("/");
+    const rows = $$('tr[data-kind="repository"]');
+    await expect(rows).toBeElementsArrayOfSize(3);
+    await expect(rows[0].$(".what .cell-secondary")).toHaveText("Labels: Missing");
+    for (const [index, name] of [
+      [1, "first-app"],
+      [2, "second-app"],
+    ]) {
+      await expect(rows[index].$(".what a")).toHaveText("Organisation has 1 check failing");
+      await expect(rows[index].$(".what .cell-secondary")).toHaveText(
+        `Installed apps (${name}): App ${name} is installed`,
+      );
+      await expect(rows[index].$("a*=Allow the app")).toHaveAttribute("href", `${GUARDIAN}/?open=apps&app=${name}`);
+    }
+  });
+
   it("sends the old Repositories address to Other repositories when no product has a failure", async () => {
     await browser.url("/repositories");
     await expect($("h1.cs-title")).toHaveText("Other repositories");
