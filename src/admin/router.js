@@ -479,8 +479,8 @@ async function messageHtmlRead({ env, params: [itemId, messageId] }) {
   });
 }
 
-/** The newest Android app, so an older one can say there's a new version. */
-const appRead = async () => json({ version: app.version });
+/** The newest Android app and the release it came with, so an older one can offer it. @param {RouteContext} context */
+const appRead = async ({ env }) => json({ version: app.version, release: env.RELEASE_VERSION ?? null });
 
 /** @param {RouteContext} context */
 async function notificationsRead({ env }) {
