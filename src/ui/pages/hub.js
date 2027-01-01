@@ -1,5 +1,5 @@
-import { healthPill, productIcon } from "../components.js";
-import { failure, h, icon, loading, replace } from "../dom.js";
+import { productIcon } from "../components.js";
+import { expandIcon, failure, h, loading, replace } from "../dom.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { badges, countedPages } from "../nav-counts.js";
 import { loadHub } from "../needs.js";
@@ -50,14 +50,11 @@ export function hubPage(container, context) {
   let inner = null;
   /** @type {Awaited<ReturnType<typeof loadHub>> | null} */
   let hub = null;
-  /** @type {{ health: HTMLElement, overview: HTMLElement | null } | null} what a refresh redraws */
+  /** @type {HTMLElement | null} the Overview, which a refresh redraws */
   let live = null;
 
   const entryFor = (/** @type {string} */ route) =>
     hub?.products.find(({ slug, product }) => (product.route ?? slug) === route);
-
-  /** @param {import("../api.js").ProductCounts} product */
-  const healthParts = product => [product.signals && healthPill(product.signals.health)];
 
   /** @param {import("../router.js").RouteContext} next */
   const keyOf = next => `${next.params[0]}/${next.params[1] ?? ""}/${next.query.get("state") === "junk"}`;
@@ -80,8 +77,7 @@ export function hubPage(container, context) {
     const body = h("div", { class: "hub-body" });
     const picked = root.contains(document.activeElement) && document.activeElement?.matches(".page-picker");
     inner?.page.destroy();
-    const health = h("span", { class: "hub-health" }, healthParts(product));
-    live = { health, overview: null };
+    live = null;
     root.setAttribute("data-colour", product.colour ?? "");
     updatedStamp().hidden = !REFRESHED.includes(page.id) || current.query.get("state") === "junk";
     replace(
@@ -92,10 +88,14 @@ export function hubPage(container, context) {
         h(
           "div",
           { class: "page-name" },
-          h("h1", { class: "cs-title" }, productIcon(product, 24), page.id === "" ? product.name : page.title),
+          h(
+            "h1",
+            { class: "cs-title" },
+            productIcon(product, 36),
+            h("span", null, product.name, h("span", { class: "title-page" }, page.title)),
+          ),
           pagesButton(route, product.name, page.id),
         ),
-        page.id === "" ? health : h("span", { class: "cs-context" }, product.name),
       ),
       body,
     );
@@ -106,7 +106,7 @@ export function hubPage(container, context) {
     if (page.id === "") {
       document.title = `${product.name} – Engage`;
       body.append(...overview(entry, hub.counts.links?.guardian));
-      live.overview = body;
+      live = body;
       follow(entry.needs.releases);
       inner = null;
     } else if (page.mount) {
@@ -151,17 +151,14 @@ export function hubPage(container, context) {
     }
     const entry = entryFor(current.params[0]);
     if (!entry || !live) return;
-    redraw(live.health, healthParts(entry.product));
-    if (live.overview) {
-      redraw(live.overview, overview(entry, hub.counts.links?.guardian));
-      follow(entry.needs.releases);
-    }
+    redraw(live, overview(entry, hub.counts.links?.guardian));
+    follow(entry.needs.releases);
   }
 
   /** @param {string} id */
   function showProgress(id) {
     const entry = entryFor(current.params[0]);
-    if (entry && live?.overview) redrawRelease(live.overview, overview(entry, hub?.counts.links?.guardian), id);
+    if (entry && live) redrawRelease(live, overview(entry, hub?.counts.links?.guardian), id);
   }
 
   /**
@@ -202,7 +199,7 @@ export function hubPage(container, context) {
           ]);
         },
       },
-      icon("m6 9 6 6 6-6"),
+      expandIcon(),
     );
 
   const first = load();

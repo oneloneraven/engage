@@ -1,5 +1,5 @@
 import { h, link } from "./dom.js";
-import { environmentName, healthTone, healthWord } from "./format.js";
+import { environmentName } from "./format.js";
 
 export const BLANK = "–";
 
@@ -11,7 +11,7 @@ export const BLANK = "–";
 /**
  * A product's icon, or its colour swatch at the same size when it has none. Its name is always beside it.
  * @param {{ icon?: string | null, colour: string | null }} product
- * @param {16 | 20 | 24} size
+ * @param {16 | 20 | 24 | 36} size
  * @returns {HTMLElement}
  */
 export const productIcon = ({ icon, colour }, size) =>
@@ -36,10 +36,6 @@ export const pill = (tone, text, attributes = {}) =>
     h("span", { class: `cs-dot${tone ? ` cs-dot-${tone}` : ""}`, "aria-hidden": "true" }),
     text,
   );
-
-/** @param {{ status: string }} health */
-export const healthPill = health =>
-  pill(healthTone(health.status), healthWord(health.status), { "data-health": health.status });
 
 /**
  * @param {string} label

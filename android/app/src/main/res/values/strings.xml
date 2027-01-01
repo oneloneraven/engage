@@ -15,7 +15,7 @@
     <string name="unreachable">Couldn\'t reach Engage</string>
     <string name="unreachable_detail">Check your connection and try again.</string>
     <string name="try_again">Try again</string>
-    <string name="working">One moment…</string>
+    <string name="working">Conspiring…</string>
     <string name="update">A newer Engage app is ready.</string>
     <string name="download">Download</string>
     <string name="saved">Saved %1$s to Downloads.</string>

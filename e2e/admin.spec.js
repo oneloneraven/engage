@@ -92,7 +92,7 @@ describe("core suite styles", () => {
 
   it("keeps the mark sprite rendered so its fire gradient paints", async () => {
     await browser.url("/");
-    await $(".cs-switcher-button .cs-mark").waitForExist();
+    await $(".cs-brand .cs-mark").waitForExist();
     const display = await browser.execute(() => {
       const sprite = document.querySelector("#mark-e")?.closest("svg");
       return sprite ? getComputedStyle(sprite).display : "missing";
@@ -136,31 +136,19 @@ describe("shell", () => {
   const navToggle = slug => $(`#nav-toggle-${slug}`);
   const navTitles = slug => $$(`#nav-pages-${slug} .cs-nav-text`).map(el => el.getText());
 
-  const switcher = () => $(".cs-switcher-button");
-  const menu = () => $('.cs-switcher [role="menu"]');
-  const focused = () =>
-    browser.execute(
-      () =>
-        document.activeElement?.querySelector(".cs-switcher-name")?.textContent ??
-        document.activeElement?.className ??
-        "",
-    );
-
   async function withCounts(change) {
     await browser.url("/");
     const counts = await browser.execute(async () => (await fetch("/api/counts")).json());
     const mock = await browser.mock(api("/api/counts"));
     await mock.respond({ ...counts, ...change(counts) });
     await browser.url("/");
-    await switcher().waitForExist();
+    await $(".cs-brand").waitForExist();
   }
 
-  it("has the E mark, the switcher and the sidebar, with each product's icon", async () => {
+  it("has the E mark and name and the sidebar, with each product's icon", async () => {
     await browser.url("/");
-    await expect(switcher()).toHaveText("Engage");
-    await expect(switcher().$(".cs-mark svg")).toHaveAttribute("aria-hidden", "true");
-    await expect(switcher()).toHaveAttribute("aria-expanded", "false");
-    await expect(menu()).not.toBeDisplayed();
+    await expect($(".cs-brand")).toHaveText("Engage");
+    await expect($(".cs-brand .cs-mark svg")).toHaveAttribute("aria-hidden", "true");
     for (const [name, href] of [
       ["Home", "/"],
       ["Climbing Logbook", "/climbing-logbook"],
@@ -187,59 +175,55 @@ describe("shell", () => {
 
   it("links nowhere to Coraxia from the top bar", async () => {
     await browser.url("/");
-    await switcher().waitForExist();
+    await $(".cs-brand").waitForExist();
     await expect($$('.cs-topbar a[href^="http://127.0.0.1:4175"]')).toBeElementsArrayOfSize(0);
     await expect($(".cs-topbar")).not.toHaveText(expect.stringContaining("Coraxia"));
   });
 
-  it("opens the switcher on Engage and Guardian, and Escape returns focus to its button", async () => {
-    await browser.url("/");
-    await navItem("Deaftly").waitForExist();
-    for (const key of ["Enter", " ", "ArrowDown"]) {
-      await browser.execute(el => el.focus(), await switcher());
-      await browser.keys(key);
-      await expect(menu()).toBeDisplayed();
-      await expect(switcher()).toHaveAttribute("aria-expanded", "true");
-      await expect(focused()).resolves.toBe("Engage");
-      await browser.keys("Escape");
-      await expect(menu()).not.toBeDisplayed();
-      await expect(focused()).resolves.toBe("cs-switcher-button");
+  it("links to Guardian below the products, on a computer and a phone", async () => {
+    try {
+      for (const width of [1280, 375]) {
+        await browser.setViewport({ width, height: 900 });
+        await browser.url("/");
+        await expect(navItem("Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
+        await expect(navItem("Guardian")).toBeDisplayed();
+        await expect($("nav[aria-label=Main] > :last-child")).toHaveText("Guardian");
+      }
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
     }
-    await browser.keys("Enter");
-    await expect($$('.cs-switcher [role="menuitem"]')).toBeElementsArrayOfSize(2);
-    await expect(menu()).toHaveText(expect.stringContaining("Feedback, releases and health"));
-    await expect(menu()).toHaveText(expect.stringContaining("Standards across every repository"));
-    await expect(menu().$("a*=Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
-    await browser.keys("ArrowDown");
-    await expect(focused()).resolves.toBe("Guardian");
-    await browser.keys("ArrowDown");
-    await expect(focused()).resolves.toBe("Engage");
-    await browser.keys("ArrowUp");
-    await expect(focused()).resolves.toBe("Guardian");
   });
 
-  it("closes the switcher on an outside click, on Tab and after going to Engage", async () => {
-    await browser.url("/deaftly");
-    await switcher().click();
-    await expect(menu()).toBeDisplayed();
-    await $(".cs-main").click();
-    await expect(menu()).not.toBeDisplayed();
-    await switcher().click();
-    await switcher().click();
-    await expect(menu()).not.toBeDisplayed();
-    await switcher().click();
-    await browser.keys("Tab");
-    await expect(menu()).not.toBeDisplayed();
-    await switcher().click();
-    await menu().$("a*=Engage").click();
-    await expect(menu()).not.toBeDisplayed();
-    expect(new URL(await browser.getUrl()).pathname).toBe("/");
-  });
-
-  it("leaves Guardian out of the switcher when its address isn't configured", async () => {
+  it("leaves Guardian out when its address isn't configured", async () => {
     await withCounts(() => ({ links: {} }));
-    await switcher().click();
-    await expect($$('.cs-switcher [role="menuitem"]')).toBeElementsArrayOfSize(1);
+    await expect(navItem("Other repositories")).toBeDisplayed();
+    await expect(navItem("Guardian")).not.toBeExisting();
+  });
+
+  it("ends every count at the same place, on a computer and a phone", async () => {
+    try {
+      for (const width of [1280, 375]) {
+        await browser.setViewport({ width, height: 900 });
+        await withCounts(({ byProduct }) => ({
+          byProduct: {
+            ...byProduct,
+            cl: { ...byProduct.cl, replyOwed: 1, unread: 0 },
+            deaftly: { ...byProduct.deaftly, unread: 2 },
+          },
+          noProductRepositoriesFailing: [{ repo: "oneloneraven/x", failing: [] }],
+        }));
+        if ((await navToggle("cl").getAttribute("aria-expanded")) === "false") await navToggle("cl").click();
+        const ends = await browser.execute(() =>
+          [...document.querySelectorAll("nav[aria-label=Main] .cs-nav-count:last-child")]
+            .filter(count => count.checkVisibility())
+            .map(count => Math.round(count.getBoundingClientRect().right)),
+        );
+        expect(ends.length).toBeGreaterThan(2);
+        expect(new Set(ends).size).toBe(1);
+      }
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
   });
 
   it("says when it updated and links to Settings at the far end, with no state of Guardian's", async () => {
@@ -252,12 +236,12 @@ describe("shell", () => {
     await expect($(".cs-topbar").$("a[aria-label=Home]")).not.toBeDisplayed();
   });
 
-  it("keeps the switcher's name and the updated time whole at 360px", async () => {
+  it("keeps Engage's name and the updated time whole at 360px", async () => {
     await browser.setViewport({ width: 360, height: 800 });
     try {
       await browser.url("/");
       await expect($(".cs-topbar time.updated")).toHaveText(expect.stringMatching(/^Updated/));
-      expect((await sizeOf($(".switcher-name"))).width).toBeGreaterThan(20);
+      expect((await sizeOf($(".cs-brand"))).width).toBeGreaterThan(20);
       expect(await pageOverflow()).toBeLessThanOrEqual(0);
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
@@ -277,15 +261,14 @@ describe("shell", () => {
     await expect(navToggle("deaftly")).toHaveAttribute("aria-expanded", "false");
     await expect($("#nav-pages-deaftly")).not.toBeDisplayed();
     await navItem("Deaftly").click();
-    await expect($("h1")).toHaveText("Deaftly");
+    await expect($("h1")).toHaveText("Deaftly\nOverview");
     expect(new URL(await browser.getUrl()).pathname).toBe("/deaftly");
     await expect(navToggle("deaftly")).toHaveAttribute("aria-expanded", "true");
     expect(await navTitles("deaftly")).toEqual(["Overview", "Inbox", "Releases", "Health", "Testers"]);
     await navItem("Core Suite").click();
     expect(await navTitles("core")).toEqual(["Overview", "Releases", "Health", "Repositories"]);
     await navLink("/core/releases").click();
-    await expect($("h1")).toHaveText("Releases");
-    await expect($(".cs-page-header .cs-context")).toHaveText("Core Suite");
+    await expect($("h1")).toHaveText("Core Suite\nReleases");
   });
 
   it("opens and closes a product with its arrow without leaving the page, and remembers it", async () => {
@@ -791,7 +774,7 @@ const TWO_CHECKS = [
 ];
 
 describe("product hub", () => {
-  it("names the page you're on and its product", async () => {
+  it("names the product and the page you're on", async () => {
     for (const [path, title] of [
       ["/climbing-logbook/inbox", "Inbox"],
       ["/climbing-logbook/releases", "Releases"],
@@ -801,18 +784,17 @@ describe("product hub", () => {
       ["/climbing-logbook/repositories", "Repositories"],
     ]) {
       await browser.url(path);
-      await expect($("h1.cs-title")).toHaveText(title);
-      await expect($(".cs-page-header .cs-context")).toHaveText("Climbing Logbook");
+      await expect($("h1.cs-title")).toHaveText(`Climbing Logbook\n${title}`);
     }
   });
 
-  it("has the swatch, name and health pill on the overview, with no tabs", async () => {
+  it("has the swatch and name on the overview, with no health beside them and no tabs", async () => {
     await mockHub();
     await browser.url("/climbing-logbook");
     const title = $("h1.cs-title");
-    await expect(title).toHaveText("Climbing Logbook");
+    await expect(title).toHaveText("Climbing Logbook\nOverview");
     await expect(title.$(".cs-swatch")).toHaveAttribute("data-colour", "gold");
-    await expect($(".cs-page-header .cs-pill")).toHaveText("Healthy");
+    await expect($(".cs-page-header .cs-pill")).not.toBeExisting();
     await expect($(".cs-tabs, .hub-menu")).not.toBeExisting();
     await browser.mockRestoreAll();
   });
@@ -826,7 +808,7 @@ describe("product hub", () => {
       },
     });
     await browser.url("/climbing-logbook");
-    await expect($("h1.cs-title")).toHaveText("Climbing Logbook");
+    await expect($("h1.cs-title")).toHaveText("Climbing Logbook\nOverview");
     await expect($(".cs-page-header .cs-pill")).not.toBeExisting();
     await expect(panelOf("needs-title")).toHaveText(expect.stringContaining("Nothing needs you here."));
     await browser.mockRestoreAll();
@@ -886,8 +868,6 @@ describe("product hub", () => {
       {},
     );
     await browser.url("/climbing-logbook");
-    await expect($(".cs-page-header .cs-pill")).toHaveText("Failing");
-    await expect($(".cs-page-header .cs-pill .cs-dot")).toHaveElementClass("cs-dot-danger");
     await expect(hubRow("more")).not.toBeExisting();
     const health = hubRow("health");
     await expect(health).toHaveText(expect.stringContaining("Climbing Logbook is failing"));
@@ -3132,6 +3112,12 @@ describe("promoting a beta", () => {
       .then(mock => mock.respond({ release: going, step: "deploying" }, { statusCode: 200, fetchResponse: false }));
     await browser.url(RELEASES);
     await expect(environment().$(".steps .now")).toHaveText(expect.stringContaining("Deploying"));
+    const [steps, column] = await browser.execute(() =>
+      [".environments .steps", ".environments td.next"].map(
+        selector => document.querySelector(selector)?.getBoundingClientRect().right,
+      ),
+    );
+    expect(steps).toBeLessThanOrEqual(column);
     await expect(environment().$("button=Promote")).not.toBeExisting();
     await browser.mockRestoreAll();
     const failed = { ...going, outcome: "failed", endedAt: new Date().toISOString(), runUrl: "https://github.com/x" };
@@ -3394,7 +3380,7 @@ describe("on a phone", () => {
       .map(a => a.getAttribute("href"));
     expect(links.at(-1)).toBe("/other-repositories");
     await list().$('.cs-nav-row a[href="/deaftly"]').click();
-    await expect($("h1")).toHaveText("Deaftly");
+    await expect($("h1")).toHaveText("Deaftly\nOverview");
     await expect(list()).not.toBeDisplayed();
     await expect($(".cs-home")).not.toHaveAttribute("aria-current");
     await $(".cs-home").click();
@@ -3439,7 +3425,7 @@ describe("on a phone", () => {
     await expect($("#nav-pages-deaftly")).not.toBeDisplayed();
     await toggle.click();
     await $('nav[aria-label=Main] a[href="/deaftly/testers"]').click();
-    await expect($("h1")).toHaveText("Testers");
+    await expect($("h1")).toHaveText("Deaftly\nTesters");
     await browser.execute(() => localStorage.clear());
   });
 
@@ -3486,7 +3472,7 @@ describe("on a phone", () => {
     await expect(title).toBeFocused();
     await title.click();
     await sheet().$('a[href="/climbing-logbook/health"]').click();
-    await expect($("h1")).toHaveText("Health");
+    await expect($("h1")).toHaveText("Climbing Logbook\nHealth");
     await expect(sheet()).not.toBeExisting();
     await expect($("button.page-picker")).toBeFocused();
   });
