@@ -52,6 +52,13 @@ function fromLocal(item, product) {
 }
 
 /**
+ * The address a reply to this item comes from.
+ * @param {{ kind?: string, recipientLocal?: string | null }} item
+ * @param {import("../registry.js").Product} product
+ */
+export const replyAddressFrom = (item, product) => `${fromLocal(item, product)}@${product.emailDomain}`;
+
+/**
  * Sends a reply from the product's own address and stores it on the item's thread.
  * @param {OutboundEnv} env
  * @param {{ id: string, product: string, kind?: string, contactEmail: string | null, subject: string | null, recipientLocal?: string | null }} item
@@ -71,7 +78,7 @@ export async function sendReply(env, item, product, text, actor) {
     .bind(item.id)
     .first();
   const inReplyTo = /** @type {string | undefined} */ (inbound?.rfc_message_id ?? undefined);
-  const fromAddress = `${fromLocal(item, product)}@${product.emailDomain}`;
+  const fromAddress = replyAddressFrom(item, product);
 
   /** @type {{ messageId?: string } | undefined} */
   let result;

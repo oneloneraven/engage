@@ -11,18 +11,19 @@ import {
 } from "../api.js";
 import { fact, panel } from "../components.js";
 import { failure, guarded, h, icon, loading, replace } from "../dom.js";
-import { formatSize, formatTime, itemHeading, kindLabel, sourceLabel } from "../format.js";
+import { formatSize, formatTime, itemHeading, kindLabel, senderName, sourceLabel } from "../format.js";
+import { STAR_ICON } from "../message-row.js";
 import { isPhone, onLayoutChange } from "../phone.js";
 import { openSheet } from "../sheet.js";
 
 /** @typedef {import("../api.js").ItemDetail} ItemDetail */
 
-const NO_CONTACT = "No contact email";
+const NO_CONTACT = "They didn't leave an email address, so you can't reply.";
 const NO_CONSENT = "No consent to quote";
-const REPLY_ICON = ["M9 14 4 9l5-5", "M4 9h10a6 6 0 0 1 6 6v5"];
+const BACK_ICON = ["M19 12H5", "M12 19l-7-7 7-7"];
+const OPEN_ICON = ["m9 6 6 6-6 6"];
 const GITHUB_MARK =
   "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.37A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
-const STAR_ICON = ["M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"];
 const ARCHIVE_ICON = ["M3 4h18v4H3z", "M5 8v11h14V8", "M10 12h4"];
 const QUOTE_ICON = ["M4 18v-5c0-4 2-6.5 5-7.5", "M4 13h5v5H4z", "M14 18v-5c0-4 2-6.5 5-7.5", "M14 13h5v5h-5z"];
 const DELETE_ICON = ["M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13", "M10 11v6", "M14 11v6"];
@@ -103,7 +104,19 @@ export function mountItem(pane, id, hooks) {
   /** @type {(() => void) | null} */
   let stopListening = null;
 
-  replace(pane, loading("Loading the item…"));
+  const bar = h("div", { class: "message-bar" }, backLink());
+  const reader = h("div", { class: "reader" }, loading("Loading the message…"));
+  const foot = h("div", { class: "reply-slot" });
+  replace(pane, bar, reader, foot);
+
+  function backLink() {
+    return h(
+      "a",
+      { class: "cs-button icon-button back", href: hooks.backHref, "data-link": "", title: "Back to the inbox" },
+      icon(...BACK_ICON),
+      h("span", { class: "visually-hidden" }, "Back to the inbox"),
+    );
+  }
 
   getItem(id)
     .then(loaded => {
@@ -113,13 +126,13 @@ export function mountItem(pane, id, hooks) {
       hooks.onChanged();
     })
     .catch(error => {
-      if (alive) replace(pane, failure(error.message));
+      if (alive) replace(reader, failure(error.message));
     });
 
   function build() {
     const header = h("header", { class: "item-header" });
     const toolbar = h("div", { class: "toolbar", role: "group", "aria-label": "Actions" });
-    const toolbarNote = h("p", { class: "toolbar-note muted" });
+    const toolbarNote = h("p", { class: "toolbar-note muted wide-only" });
     const productAdmin = h("div", { class: "product-admin" });
     const actionError = h("div", { class: "status" });
     const banner = h("div", { class: "banner-slot" });
@@ -128,33 +141,28 @@ export function mountItem(pane, id, hooks) {
     const thread = h("ol", { class: "thread", "aria-label": "Messages" });
     const attachments = h("div");
 
-    const replyPanel = replyComposer(refresh, () => closePanel(replyPanel.root));
+    const replyPanel = replyComposer(refresh);
     const draftPanel = issueDraftPanel(refresh, () => closePanel(draftPanel.root));
     const quotePanel = quoteComposer(refresh, () => closePanel(quotePanel.root));
 
+    bar.append(toolbar);
     replace(
-      pane,
-      h("p", { class: "back" }, h("a", { href: hooks.backHref, "data-link": "" }, "Back to the inbox")),
-      header,
-      toolbar,
-      toolbarNote,
-      productAdmin,
+      reader,
       actionError,
       banner,
-      replyPanel.root,
+      header,
+      productAdmin,
       draftPanel.root,
       quotePanel.root,
       thread,
+      details,
       attachments,
       quotes,
-      details,
     );
+    replace(foot, replyPanel.root);
 
     document.addEventListener("selectionchange", onSelection);
-    const stopLayout = onLayoutChange(() => {
-      placeReply();
-      drawToolbar();
-    });
+    const stopLayout = onLayoutChange(drawToolbar);
     stopListening = () => {
       document.removeEventListener("selectionchange", onSelection);
       stopLayout();
@@ -201,17 +209,9 @@ export function mountItem(pane, id, hooks) {
       hooks.onChanged();
     }
 
-    /** On a phone the reply box is always there, docked at the bottom. Otherwise Reply opens it, unless it holds a draft. */
-    function placeReply() {
-      replyPanel.dock(isPhone());
-      replyPanel.root.hidden = isPhone() ? !item?.contactEmail : !replyPanel.hasDraft();
-    }
-
-    const docked = (/** @type {HTMLElement} */ panel) => panel === replyPanel.root && isPhone();
-
     /** @param {HTMLElement} panel */
     function closePanel(panel) {
-      if (!docked(panel)) panel.hidden = true;
+      panel.hidden = true;
       for (const opener of toolbar.querySelectorAll("button[aria-expanded]"))
         opener.setAttribute("aria-expanded", "false");
     }
@@ -219,7 +219,7 @@ export function mountItem(pane, id, hooks) {
     /** @param {HTMLElement} panel @param {HTMLButtonElement} opener */
     function togglePanel(panel, opener) {
       const open = panel.hidden;
-      for (const other of [replyPanel.root, draftPanel.root, quotePanel.root]) if (!docked(other)) other.hidden = true;
+      for (const other of [draftPanel.root, quotePanel.root]) other.hidden = true;
       panel.hidden = !open;
       for (const other of toolbar.querySelectorAll("button[aria-expanded]"))
         other.setAttribute("aria-expanded", "false");
@@ -228,7 +228,7 @@ export function mountItem(pane, id, hooks) {
     }
 
     /**
-     * A disabled action says why, in words, in the one line under the toolbar.
+     * A disabled action says why, in words, beside the toolbar, or under it in the phone's sheet.
      * @param {HTMLButtonElement} control
      * @param {string | null} reason
      * @param {string} reasonId
@@ -243,9 +243,6 @@ export function mountItem(pane, id, hooks) {
     function drawToolbar() {
       if (!item) return;
       const current = item;
-      const reply = iconButton("Reply", REPLY_ICON, " cs-primary wide-only");
-      reply.setAttribute("aria-expanded", String(!replyPanel.root.hidden));
-      reply.addEventListener("click", () => togglePanel(replyPanel.root, reply));
       const issueLabel = `View GitHub issue #${current.issueNumber}`;
       const issue = current.issueUrl
         ? h(
@@ -278,11 +275,11 @@ export function mountItem(pane, id, hooks) {
       const star = iconButton("Star", STAR_ICON);
       star.setAttribute("aria-pressed", String(current.starred));
       guarded(star, () => run(async () => adopt(await patchItem(id, { starred: !current.starred }))));
-      const archive = guarded(iconButton(current.archivedAt ? "Unarchive" : "Archive", ARCHIVE_ICON, " in-sheet"), () =>
+      const archive = guarded(iconButton(current.archivedAt ? "Unarchive" : "Archive", ARCHIVE_ICON), () =>
         run(async () => adopt(await patchItem(id, { archived: !current.archivedAt }))),
       );
       const consented = current.kind === "feedback" && current.quoteConsent;
-      const remove = iconButton("Delete", DELETE_ICON, " cs-destructive in-sheet");
+      const remove = iconButton("Delete", DELETE_ICON, " cs-destructive");
       remove.addEventListener("click", () => {
         confirmingDelete = true;
         drawToolbar();
@@ -291,36 +288,51 @@ export function mountItem(pane, id, hooks) {
       const more = iconButton("More actions", MORE_ICON);
       more.setAttribute("aria-haspopup", "dialog");
       more.addEventListener("click", moreActions);
-      const reasons = [
-        withReason(reply, current.contactEmail ? null : NO_CONTACT, "reason-reply"),
-        withReason(quote, consented ? null : NO_CONSENT, "reason-quote"),
-      ].filter(Boolean);
-      replace(toolbarNote, ...reasons.flatMap((reason, n) => (n ? [" ", reason] : [reason])));
-      toolbarNote.hidden = reasons.length === 0;
+      const reason = withReason(quote, consented ? null : NO_CONSENT, "reason-quote");
+      replace(toolbarNote, reason);
+      toolbarNote.hidden = !reason;
       replace(
         toolbar,
-        h("span", { class: "icon-group" }, reply, issue, star, archive, quote, isPhone() && more),
-        confirmingDelete ? deleteConfirmation() : h("span", { class: "push" }, remove),
+        !(confirmingDelete && isPhone()) &&
+          h("span", { class: "icon-group" }, archive, star, issue, quote, isPhone() && more),
+        toolbarNote,
+        confirmingDelete ? deleteConfirmation() : h("span", { class: "push in-sheet" }, remove),
       );
     }
 
-    /** On a phone, every action but Reply and Star is in a sheet. Each presses the toolbar's own button. */
+    /**
+     * On a phone, the actions after Archive and Star are in a sheet, with the product's own links. Each presses the
+     * toolbar's own button.
+     */
     function moreActions() {
+      const button = (/** @type {HTMLButtonElement} */ control, /** @type {() => void} */ close) => {
+        const press = () => {
+          close();
+          control.click();
+        };
+        const attributes = { type: "button", class: "cs-button", disabled: control.disabled, onclick: press };
+        return h("button", attributes, control.title);
+      };
+      const link = (/** @type {HTMLAnchorElement} */ control) =>
+        h(
+          "a",
+          { class: "cs-button", href: control.href, target: "_blank", rel: control.rel },
+          control.title || control.textContent,
+        );
       openSheet("Message", close => [
         h(
           "div",
           { class: "sheet-list" },
-          [...toolbar.querySelectorAll(".in-sheet")].map(control => {
-            const label = /** @type {HTMLElement} */ (control).title;
-            if (control instanceof HTMLAnchorElement)
-              return h("a", { class: "cs-button", href: control.href, target: "_blank", rel: control.rel }, label);
-            const { disabled } = /** @type {HTMLButtonElement} */ (control);
-            const press = () => {
-              close();
-              /** @type {HTMLButtonElement} */ (control).click();
-            };
-            return h("button", { type: "button", class: "cs-button", disabled, onclick: press }, label);
-          }),
+          [...toolbar.querySelectorAll("button.in-sheet, a.in-sheet")].map(control =>
+            control instanceof HTMLAnchorElement
+              ? link(control)
+              : button(/** @type {HTMLButtonElement} */ (control), close),
+          ),
+          toolbarNote.textContent && h("p", { class: "muted" }, toolbarNote.textContent),
+          [...productAdmin.querySelectorAll("a")].map(link),
+          [...toolbar.querySelectorAll(".push button")].map(control =>
+            button(/** @type {HTMLButtonElement} */ (control), close),
+          ),
         ),
       ]);
     }
@@ -352,21 +364,7 @@ export function mountItem(pane, id, hooks) {
       if (!item) return;
       const current = item;
       const heading = h("h2", { class: "cs-title", tabindex: "-1" }, itemHeading(current));
-      replace(
-        header,
-        h(
-          "ul",
-          { class: "item-chips", "aria-label": "About this item" },
-          h(
-            "li",
-            { class: "cs-pill" },
-            current.source === "email"
-              ? kindLabel(current.kind)
-              : `${kindLabel(current.kind)} from the ${sourceLabel(current.source).toLowerCase()}`,
-          ),
-        ),
-        heading,
-      );
+      replace(header, heading);
       return heading;
     }
 
@@ -405,12 +403,7 @@ export function mountItem(pane, id, hooks) {
             h(
               "p",
               { class: "message-head" },
-              h(
-                "strong",
-                null,
-                message.direction === "out" ? "You" : (current.contactName ?? message.fromAddr ?? "Them"),
-              ),
-              " · ",
+              h("strong", null, message.direction === "out" ? "You" : senderName(current)),
               h("time", { datetime: message.createdAt }, formatTime(message.createdAt)),
             ),
             h("p", { class: "message-body" }, message.bodyText),
@@ -579,24 +572,30 @@ export function mountItem(pane, id, hooks) {
         ],
       ];
       const shown = rows.filter(([, value]) => value);
+      const isOpen = details.querySelector("details")?.open ?? false;
+      const origin =
+        current.source === "email"
+          ? kindLabel(current.kind)
+          : `${kindLabel(current.kind)} from the ${sourceLabel(current.source).toLowerCase()}`;
+      const summary = [origin, current.appVersion && `version ${current.appVersion}`].filter(Boolean).join(", ");
       replace(
         details,
-        shown.length > 0 &&
-          panel(
-            "details-title",
-            "Details",
-            h(
-              "dl",
-              { class: "cs-kv" },
-              shown.flatMap(([name, value]) => fact(name, value)),
-            ),
-            { scroll: false },
+        h(
+          "details",
+          { class: "message-details", open: isOpen },
+          h("summary", null, icon(...OPEN_ICON), summary, h("span", { class: "visually-hidden" }, ", details")),
+          h(
+            "dl",
+            { class: "cs-kv" },
+            shown.flatMap(([name, value]) => fact(name, value)),
           ),
+        ),
       );
     }
 
     function draw() {
       const heading = drawHeader();
+      replyPanel.show(/** @type {ItemDetail} */ (item));
       drawToolbar();
       drawBanner();
       drawThread();
@@ -607,29 +606,21 @@ export function mountItem(pane, id, hooks) {
       return heading;
     }
 
-    placeReply();
-    drawHeader()?.focus();
-    draw();
-    if (hooks.openReply && isPhone()) replyPanel.focus();
-    else if (hooks.openReply) {
-      const opener = /** @type {HTMLButtonElement | null} */ (
-        toolbar.querySelector("button.cs-primary[aria-expanded]")
-      );
-      if (opener && !opener.disabled) togglePanel(replyPanel.root, opener);
-    }
+    draw()?.focus();
+    if (hooks.openReply) replyPanel.focus();
   }
 
   /**
+   * The reply box at the bottom: one line until it's used, then it grows and says who it goes to and from which address.
    * @param {() => Promise<void>} refresh
-   * @param {() => void} close
    */
-  function replyComposer(refresh, close) {
+  function replyComposer(refresh) {
     const error = h("div", { class: "status" });
     const text = h("textarea", {
       id: "reply-text",
       name: "text",
       class: "cs-input",
-      rows: "6",
+      rows: "1",
       maxlength: String(REPLY_MAX),
     });
     const send = guarded(h("button", { type: "button", class: "cs-button cs-primary" }, "Send reply"), async () => {
@@ -641,27 +632,34 @@ export function mountItem(pane, id, hooks) {
       try {
         await sendReply(id, text.value);
         text.value = "";
-        close();
         await refresh();
       } catch (caught) {
         replace(error, failure(/** @type {Error} */ (caught).message));
       }
     });
-    const root = h(
+    const addresses = h("p", { class: "muted reply-addresses" });
+    const form = h(
       "section",
-      { class: "composer dock", hidden: true, "aria-label": "Reply" },
-      labelled("reply-text", "Your reply", text),
-      h("p", { class: "muted" }, "Plain text, sent to the person's email address."),
+      { class: "composer dock reply", "aria-label": "Reply" },
+      addresses,
       error,
-      h("div", { class: "buttons" }, send, button("Cancel", close, " wide-only")),
+      h("label", { class: "visually-hidden", for: "reply-text" }, "Your reply"),
+      text,
+      send,
     );
+    const root = h("div");
     return {
       root,
-      hasDraft: () => text.value.trim() !== "",
       focus: () => text.focus(),
-      /** @param {boolean} on */
-      dock(on) {
-        text.placeholder = on ? "Write a reply" : "";
+      /** @param {ItemDetail} current */
+      show({ contactName, contactEmail, replyFrom }) {
+        if (!contactEmail) {
+          replace(root, h("p", { class: "no-reply muted" }, NO_CONTACT));
+          return;
+        }
+        text.placeholder = `Reply to ${contactName?.trim() || contactEmail}`;
+        addresses.textContent = `To ${contactEmail}${replyFrom ? `, from ${replyFrom}` : ""}. Plain text.`;
+        if (!form.isConnected) replace(root, form);
       },
     };
   }

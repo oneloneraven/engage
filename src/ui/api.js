@@ -1,7 +1,7 @@
 import { sentenceFor } from "./errors.js";
 
 /** @typedef {import("../admin/items.js").ItemSummary} ItemSummary */
-/** @typedef {import("../admin/items.js").ItemDetail} ItemDetail */
+/** @typedef {import("../admin/items.js").ItemDetail & { replyFrom: string | null }} ItemDetail */
 /** @typedef {import("../github/app.js").IssueDraft} IssueDraft */
 /**
  * @typedef {{ status: string, reason: string | null, link: string | null, checkedAt: string | null }} HealthSignal

@@ -1,7 +1,6 @@
 import { deleteItem, listItems, patchItem } from "../api.js";
-import { panel } from "../components.js";
 import { emptyState, failure, guarded, h, loading, prefersReducedMotion, replace } from "../dom.js";
-import { formatDay, itemTitle, kindLabel } from "../format.js";
+import { messageRow } from "../message-row.js";
 
 /**
  * One product's junk, a view of its inbox.
@@ -22,7 +21,8 @@ export function junkPage(container, { product, base }) {
       h("p", { class: "back-to" }, h("a", { href: base, "data-link": "" }, "Back to the inbox")),
       h("p", { class: "muted" }, "Spam and anything you've marked as junk. Engage deletes it after 30 days."),
       status,
-      panel("junk-title", "Junk", [body, more], { scroll: false }),
+      h("h2", { class: "cs-heading", id: "junk-title" }, "Junk"),
+      h("div", { class: "junk-rows" }, body, more),
     ),
   );
   let alive = true;
@@ -93,28 +93,12 @@ export function junkPage(container, { product, base }) {
     }
 
     drawActions();
-    li.append(
-      h(
-        "a",
-        { class: "row-link", href: `${base}/${encodeURIComponent(item.id)}`, "data-link": "" },
-        h(
-          "span",
-          { class: "row-body" },
-          h("span", { class: "row-title" }, itemTitle(item)),
-          item.preview && h("span", { class: "row-preview" }, item.preview),
-          h("span", { class: "row-meta" }, `${kindLabel(item.kind)}, ${formatDay(item.createdAt)}`),
-        ),
-      ),
-      actions,
-    );
+    li.append(messageRow(item, { href: `${base}/${encodeURIComponent(item.id)}` }), actions);
     return li;
   }
 
   function showEmpty() {
-    replace(
-      body,
-      h("div", { class: "panel-body" }, emptyState("No junk. Anything Engage filters out as spam lands here.")),
-    );
+    replace(body, emptyState("No junk. Anything Engage filters out as spam lands here."));
   }
 
   async function load() {

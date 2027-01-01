@@ -4,10 +4,13 @@ import {
   agoText,
   cellWord,
   checksFailing,
+  dayGroup,
   healthTone,
   healthWord,
+  mailTime,
   monitorTone,
   requestText,
+  senderName,
   todayText,
   usageChange,
   usageText,
@@ -91,4 +94,22 @@ test.each([
   [{ today: null, current: false }, "Up to yesterday"],
 ])("todayText(%o) is %s", (metric, text) => {
   expect(todayText(metric)).toBe(text);
+});
+
+test("messages are grouped and timed by UK date, not by hours passed", () => {
+  const now = new Date("2026-07-02T00:30:00+01:00");
+  expect(dayGroup("2026-07-01T23:10:00Z", now)).toBe("Today");
+  expect(dayGroup("2026-07-01T22:50:00Z", now)).toBe("Yesterday");
+  expect(dayGroup("2026-06-30T22:50:00Z", now)).toBe("Earlier");
+  expect(dayGroup("2026-07-01T23:40:00Z", now)).toBe("Today");
+  expect(mailTime("2026-07-01T23:10:00Z", now)).toBe("00:10");
+  expect(mailTime("2026-07-01T09:04:00Z", now)).toBe("10:04");
+  expect(mailTime("2026-06-29T09:04:00Z", now)).toBe("29 Jun");
+  expect(mailTime("2025-12-29T09:04:00Z", now)).toBe("29 Dec 2025");
+});
+
+test("a message is from a name, or the address it came from", () => {
+  expect(senderName({ contactName: "Sam", contactEmail: "sam@example.test" })).toBe("Sam");
+  expect(senderName({ contactName: " ", contactEmail: "sam@example.test" })).toBe("sam@example.test");
+  expect(senderName({ contactName: null, contactEmail: null })).toBe("No name given");
 });

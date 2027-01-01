@@ -2,7 +2,7 @@ import app from "../../android/version.json" with { type: "json" };
 import { readGuardian } from "../guardian/read.js";
 import * as v from "valibot";
 import { recordAudit } from "../audit.js";
-import { sendReply } from "../email/outbound.js";
+import { replyAddressFrom, sendReply } from "../email/outbound.js";
 import { createIssue } from "../github/app.js";
 import { issueDraft } from "../github/issue-draft.js";
 import { json, notFound } from "../lib/http.js";
@@ -172,6 +172,13 @@ async function requireItem(env, id) {
   return item;
 }
 
+/** An item as the admin app shows it, with the address a reply would come from. @param {string} id */
+async function shownItem(env, id) {
+  const item = await requireItem(env, id);
+  const product = await getProduct(env, item.product);
+  return json({ ...item, replyFrom: product && replyAddressFrom(item, product) });
+}
+
 /** @param {string} filename */
 function safeFilename(filename) {
   const cleaned = [...filename.replace(/[^A-Za-z0-9._ -]/g, "_")].slice(0, FILENAME_MAX).join("").replace(/^\.+/, "");
@@ -194,16 +201,15 @@ async function itemsList({ env, url }) {
 /** @param {RouteContext} context */
 async function itemRead({ env, actor, params: [id] }) {
   const item = await requireItem(env, id);
-  if (item.readAt !== null) return json(item);
-  await setFlags(env, id, { read: true }, actor);
-  return json(await requireItem(env, id));
+  if (item.readAt === null) await setFlags(env, id, { read: true }, actor);
+  return shownItem(env, id);
 }
 
 /** @param {RouteContext} context */
 async function itemPatch({ env, actor, request, params: [id] }) {
   const change = await bodyOf(flagsSchema, request);
   await setFlags(env, id, change, actor);
-  return json(await requireItem(env, id));
+  return shownItem(env, id);
 }
 
 /** @param {RouteContext} context */
