@@ -2036,10 +2036,9 @@ button:disabled {
     cursor: pointer;
   }
 
-  /* From standing on that baseline, the circle drops until its middle meets the middle of the name's capitals. */
+  /* From standing on that baseline, the circle drops until its top meets the name's top baseline, 0.775em up in this font. */
   .page-picker .cs-expand {
-    translate: 0 calc((var(--expand) - 1cap) / 2);
-    font: 700 var(--text-title) / 1.2 var(--font-display);
+    translate: 0 calc(var(--expand) - 0.775 * var(--text-title));
   }
 
   .page-picker::after {

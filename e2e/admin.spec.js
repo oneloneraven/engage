@@ -3486,7 +3486,7 @@ describe("on a phone", () => {
     }
   });
 
-  it("centres the title's expander on the capitals of the product's name", async () => {
+  it("tops the title's expander with the top baseline of the product's name", async () => {
     try {
       for (const [width, path] of [
         [320, "/climbing-logbook/releases"],
@@ -3505,7 +3505,11 @@ describe("on a phone", () => {
           name.prepend(probe);
           const context = document.createElement("canvas").getContext("2d");
           context.font = getComputedStyle(name).font;
-          const capMiddle = probe.getBoundingClientRect().bottom - context.measureText("H").actualBoundingBoxAscent / 2;
+          const ascent = (/** @type {CanvasTextBaseline} */ baseline) => {
+            context.textBaseline = baseline;
+            return context.measureText("H").actualBoundingBoxAscent;
+          };
+          const top = probe.getBoundingClientRect().bottom - (ascent("alphabetic") - ascent("top"));
           probe.remove();
           const words = document.createRange();
           words.selectNodeContents(name.firstChild);
@@ -3514,7 +3518,7 @@ describe("on a phone", () => {
           page.selectNodeContents(name.querySelector(".title-page"));
           const under = page.getBoundingClientRect();
           return {
-            off: (circle.top + circle.bottom) / 2 - capMiddle,
+            off: circle.top - top,
             clear: circle.left >= under.right || circle.bottom <= under.top,
             gap: circle.left - first.right,
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
