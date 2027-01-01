@@ -2,6 +2,7 @@ import { changeNotificationSetting, getNotifications, removeDevice, testDevice }
 import { emptyRow, panel, stackedTable } from "../components.js";
 import { failure, guarded, h, loading, replace } from "../dom.js";
 import { formatDay, formatTime } from "../format.js";
+import { updatedStamp } from "../live.js";
 import { isApp, thisPhone, turnOffPhone, turnOnPhone } from "../this-phone.js";
 import { canNotify, isBlocked, thisDevice, turnOff, turnOn } from "../push.js";
 
@@ -36,15 +37,12 @@ const button = (label, action, className, about) =>
  * @param {HTMLElement} container
  * @returns {import("../router.js").Page}
  */
-export function notificationsPage(container) {
-  document.title = "Notifications – Engage";
+export function settingsPage(container) {
+  document.title = "Settings – Engage";
+  updatedStamp().hidden = true;
   const status = h("div", { class: "status" });
   const body = h("div", { class: "signal-page notifications" }, loading());
-  container.append(
-    h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Notifications")),
-    status,
-    body,
-  );
+  container.append(h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Settings")), status, body);
   let alive = true;
 
   /** @param {string} text */

@@ -119,16 +119,6 @@ export function waitedFor(iso, now = Date.now()) {
 export const agoText = (iso, now = Date.now()) =>
   now - Date.parse(iso) < 60_000 ? "just now" : `${waitedFor(iso, now)} ago`;
 
-const TODAY = new Intl.DateTimeFormat("en-GB", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  timeZone: "Europe/London",
-});
-
-/** @param {Date} date */
-export const formatToday = date => TODAY.format(date);
-
 /**
  * A list row has no message text, so it is named by its subject or, failing that, what it is and who it is from.
  * @param {{ subject: string | null, kind: string, contactName: string | null }} item
@@ -217,28 +207,6 @@ export function requestText({ errorRate, p95Ms }) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-/** @typedef {{ connected: boolean, failing: number, total: number, stale: boolean }} GuardianState */
-
-/**
- * Guardian's state in words, long and short, and its dot's tone.
- * @param {GuardianState} guardian
- * @returns {{ text: string, short: string, tone: "" | "attention" | "danger" | "muted" }}
- */
-export function guardianStatus({ connected, failing, total, stale }) {
-  if (!connected) return { text: "Guardian not connected", short: "Not connected", tone: "muted" };
-  const repositories = (/** @type {number} */ n) => `${n} ${n === 1 ? "repository" : "repositories"}`;
-  if (stale) {
-    const text = "Guardian results out of date";
-    return failing > 0
-      ? { text: `${text}, ${repositories(failing)} failing`, short: "Out of date", tone: "danger" }
-      : { text, short: "Out of date", tone: "attention" };
-  }
-  if (failing > 0) return { text: `${repositories(failing)} failing`, short: `${failing} failing`, tone: "danger" };
-  if (total === 0) return { text: "No Guardian results yet", short: "No results", tone: "muted" };
-  const passing = `${repositories(total)} passing`;
-  return { text: total === 1 ? passing : `All ${passing}`, short: "All passing", tone: "" };
 }
 
 const MONITOR_WORDS = {

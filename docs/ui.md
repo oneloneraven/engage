@@ -47,21 +47,20 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ## The shell
 
-- **Top bar** (48px): the product switcher, then Guardian's state and a bell at the far end. The bell opens Notifications.
+- **Top bar** (48px): the product switcher, then when the page last updated and a settings icon at the far end. A page that doesn't refresh itself shows no time.
   - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
-  - Guardian's state is its mark, a dot and a line in words, linking to Guardian. It says its results are out of date when Engage last read them over 30 minutes ago, or most repositories were last checked over 36 hours ago.
-- **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the arrow beside it opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
+- **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
   - **A page shows only when the product can use it.** In order: Overview, Inbox (it takes feedback or email), Releases, Health, Usage (it has a usage figure configured), its own pages, then Repositories (Guardian checks at least one). An address for a page a product can't use is Not found.
   - **Two counts.** Orange is what needs you: replies owed, releases waiting, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
-- **Below 768px** a bar at the bottom has Home and Products. Products opens the sidebar's list in place of the page, and closing it goes back to where you were. A product page's title opens a sheet of that product's other pages. Whatever a page docks at the bottom, such as a reply box, takes the bar's place. Guardian's state shortens to a few words. Below 400px the switcher also drops its visible name, keeping the mark and chevron, so the status is never cut short.
+- **Below 768px** the sidebar's list is Home, with larger icons, and a home icon at the start of the top bar comes back to it from anywhere. There's no menu button and no bar at the bottom. A product page's title opens a sheet of that product's other pages.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
-- **Page header:** the title, then a muted context line (a date, counts) beside it.
+- **Page header:** the title, then a muted context line (the product, counts) beside it.
 
 ## Pages
 
 ### Home
 
-A page header with today's date, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
+Below 768px Home is the list of products, as the shell describes. At 768px and above it's a page header, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
 
 1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), messages owed a reply (Reply, which opens the message with the composer), then failing repositories. Releases and replies are oldest first across every product. A repository with one failing check, or several with the same fix, has its Guardian buttons here; any other has Review, which opens it on its Repositories page. A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. With nothing to do, the section says so.
 2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Both times read the same way, as how long ago. Zero is muted, and a reply owed takes the attention colour.
@@ -73,8 +72,6 @@ A page header with today's date, then three sections, each a panel with a one-li
    - A cell with nothing to show says which: "Not tracked" (no release source), "Not monitored", "No pre-release" or "No data yet", with a Set up link where a runbook turns it on.
 
 When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. Nothing scrolls sideways.
-
-Below 768px Home is a shorter overview. Needs you has one button a row, the attention one if there is one. Inbox lists only products with new messages, and how many. Products shows each part's health, its production version, and its pre-release if it has one. Usage and Promote are on the product's Overview.
 
 ### Product hub
 
@@ -104,9 +101,9 @@ Below 768px Home is a shorter overview. Needs you has one button a row, the atte
 
 A Waiting table (release, repository, time waiting), then an Earlier table with each release's state and date. The open release shows its facts, the PRs included and CI status with a link to the run, with Approve in Coraxia (the attention fill, used only here) and Reject (a destructive outline). Below 768px both are docked at the bottom.
 
-### Notifications
+### Settings
 
-`/notifications`, opened by the bell.
+`/settings`, opened from the top bar. The old `/notifications` goes there.
 
 - **This browser** turns notifications on or off here. Only Firefox can get them: Engage sends through its push service and no other. If Firefox is blocking them, the page says how to allow them.
 - **What to send** has a tick box for each kind: releases waiting, something going down, new messages, and testers. Each applies to every device, and saves as you tick it.

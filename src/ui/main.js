@@ -1,17 +1,19 @@
 import "@oneloneraven/core-suite-ui/index.css";
 import "./styles.css";
 import { h } from "./dom.js";
+import { updatedStamp } from "./live.js";
 import { homePage } from "./pages/home.js";
 import { hubPage } from "./pages/hub.js";
-import { notificationsPage } from "./pages/notifications.js";
 import {
   homeRedirectPage,
   inboxRedirectPage,
   itemRedirectPage,
   releaseRedirectPage,
   repositoriesRedirectPage,
+  settingsRedirectPage,
 } from "./pages/redirects.js";
 import { otherRepositoriesPage } from "./pages/repositories.js";
+import { settingsPage } from "./pages/settings.js";
 import { createRouter } from "./router.js";
 import { mountShell } from "./shell.js";
 
@@ -22,7 +24,8 @@ const router = createRouter({
   routes: [
     { key: "home", pattern: /^\/$/, mount: homePage },
     { key: "other-repositories", pattern: /^\/other-repositories$/, mount: otherRepositoriesPage },
-    { key: "notifications", pattern: /^\/notifications$/, mount: notificationsPage },
+    { key: "settings", pattern: /^\/settings$/, mount: settingsPage },
+    { key: "settings-redirect", pattern: /^\/notifications$/, mount: settingsRedirectPage },
     { key: "home-redirect", pattern: /^\/(?:search|releases)$/, mount: homeRedirectPage },
     { key: "repositories-redirect", pattern: /^\/repositories$/, mount: repositoriesRedirectPage },
     { key: "item-redirect", pattern: /^\/items\/([^/]+)$/, mount: itemRedirectPage },
@@ -32,6 +35,7 @@ const router = createRouter({
   ],
   notFound: container => {
     document.title = "Not found – Engage";
+    updatedStamp().hidden = true;
     container.append(
       h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Not found")),
       h(

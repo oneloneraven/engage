@@ -30,7 +30,7 @@ const PAGES = [
   { name: "Testers", path: () => "/deaftly/testers", ready: "#testers-title" },
   { name: "Repositories", path: () => "/climbing-logbook/repositories", ready: ".passing li" },
   { name: "Other repositories", path: () => "/other-repositories", ready: ".run-line" },
-  { name: "Notifications", path: () => "/notifications", ready: "#kinds-title" },
+  { name: "Settings", path: () => "/settings", ready: "#kinds-title" },
   { name: "Not found", path: () => "/no-such-page", ready: "h1.cs-title" },
 ];
 
@@ -298,7 +298,7 @@ for (const colorScheme of ["light", "dark"])
 
       it("the open product switcher has no WCAG 2.2 AA violations", async () => {
         await browser.url("/");
-        await $(".cs-topbar-status").waitForExist();
+        await $("#nav-toggle-cl").waitForExist();
         await $(".cs-switcher-button").click();
         await $('.cs-switcher [role="menu"]').waitForDisplayed();
         expect(await violations()).toEqual([]);
@@ -308,7 +308,6 @@ for (const colorScheme of ["light", "dark"])
       if (label === "phone") {
         it("the list of products has no WCAG 2.2 AA violations", async () => {
           await browser.url("/");
-          await $("nav.phone-bar").$("button=Products").click();
           await $("#nav-toggle-deaftly").click();
           expect(await violations()).toEqual([]);
           await browser.execute(() => localStorage.clear());

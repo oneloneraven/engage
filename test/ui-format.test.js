@@ -4,7 +4,6 @@ import {
   agoText,
   cellWord,
   checksFailing,
-  guardianStatus,
   healthTone,
   healthWord,
   monitorTone,
@@ -67,24 +66,6 @@ test("a health status and a monitor status each pick the colour of their dot", (
     "muted",
     "muted",
   ]);
-});
-
-test.each([
-  [{ connected: false, failing: 0, total: 0, stale: false }, "Guardian not connected", "Not connected", "muted"],
-  [{ connected: true, failing: 0, total: 3, stale: false }, "All 3 repositories passing", "All passing", ""],
-  [{ connected: true, failing: 0, total: 1, stale: false }, "1 repository passing", "All passing", ""],
-  [{ connected: true, failing: 2, total: 3, stale: false }, "2 repositories failing", "2 failing", "danger"],
-  [{ connected: true, failing: 1, total: 3, stale: false }, "1 repository failing", "1 failing", "danger"],
-  [{ connected: true, failing: 0, total: 0, stale: false }, "No Guardian results yet", "No results", "muted"],
-  [{ connected: true, failing: 0, total: 3, stale: true }, "Guardian results out of date", "Out of date", "attention"],
-  [
-    { connected: true, failing: 2, total: 3, stale: true },
-    "Guardian results out of date, 2 repositories failing",
-    "Out of date",
-    "danger",
-  ],
-])("Guardian's status line for %j says it in words", (guardian, text, short, tone) => {
-  expect(guardianStatus(guardian)).toEqual({ text, short, tone });
 });
 
 test("usage has its unit and its change on the 30 days before", () => {

@@ -123,3 +123,12 @@ export function homeRedirectPage() {
   queueMicrotask(() => navigate("/", { replace: true }));
   return { update() {}, destroy() {} };
 }
+
+/**
+ * The old `/notifications`, which the Android app and older notifications still open.
+ * @returns {import("../router.js").Page}
+ */
+export function settingsRedirectPage() {
+  queueMicrotask(() => navigate("/settings", { replace: true }));
+  return { update() {}, destroy() {} };
+}

@@ -16,7 +16,7 @@ export const BLANK = "–";
  */
 export const productIcon = ({ icon, colour }, size) =>
   icon
-    ? h("img", { class: `product-icon product-icon-${size}`, src: icon, alt: "" })
+    ? h("img", { class: `cs-icon product-icon product-icon-${size}`, src: icon, alt: "" })
     : h("span", {
         class: `cs-swatch product-icon product-icon-${size}`,
         "data-colour": colour ?? "",

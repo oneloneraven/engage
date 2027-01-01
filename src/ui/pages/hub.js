@@ -26,6 +26,7 @@ const REFRESHED = ["", "inbox", "releases", "health", "usage", "repositories"];
  */
 function notFound(container) {
   document.title = "Not found – Engage";
+  updatedStamp().hidden = true;
   replace(
     container,
     h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Not found")),
@@ -94,7 +95,6 @@ export function hubPage(container, context) {
           pagesButton(route, product.name, page.id),
         ),
         page.id === "" ? health : h("span", { class: "cs-context" }, product.name),
-        updatedStamp(),
       ),
       body,
     );
