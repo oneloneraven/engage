@@ -19,7 +19,7 @@ export function navigate(url, { replace = false } = {}) {
 /**
  * A small History API router. A route whose key matches the page already on screen updates it in place,
  * so the inbox list survives the move from one item to the next.
- * @param {{ container: HTMLElement, routes: Route[], notFound: (container: HTMLElement) => Page, onChange: (context: RouteContext) => void }} options
+ * @param {{ container: HTMLElement, routes: Route[], notFound: (container: HTMLElement) => Page, onChange: (context: RouteContext, key: string) => void }} options
  */
 export function createRouter({ container, routes, notFound, onChange }) {
   /** @type {{ key: string, page: Page } | null} */
@@ -46,14 +46,14 @@ export function createRouter({ container, routes, notFound, onChange }) {
         active = { key: route.key, page: route.mount(container, context) };
         container.focus();
       }
-      onChange(context);
+      onChange(context, route.key);
       return;
     }
     active?.page.destroy();
     container.replaceChildren();
     active = { key: "not-found", page: notFound(container) };
     container.focus();
-    onChange({ params: [], query, path });
+    onChange({ params: [], query, path }, "not-found");
   }
 
   window.addEventListener("popstate", render);

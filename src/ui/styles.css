@@ -280,11 +280,13 @@ main:focus,
   list-style: none;
 }
 
+/* The title and its note, then the chevron or buttons beside both. */
 .summary li {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: var(--step-3);
   position: relative;
-  align-items: center;
-  gap: var(--step-3);
   min-height: 62px;
   padding: var(--step-2) 0;
   border-bottom: 1px solid var(--line);
@@ -299,19 +301,91 @@ main:focus,
 }
 
 .summary .steps {
-  flex-flow: row wrap;
+  flex-flow: row nowrap;
+}
+
+/* Its top meets the top of the title's capitals, however long the note is. */
+.summary li > :first-child {
+  grid-area: 1 / 1 / span 2;
+  align-self: start;
+  margin-top: calc((1.5 * 15px - 1cap) / 2 - 1px);
+  font-size: 15px;
 }
 
 .summary li > svg {
-  flex: none;
   color: var(--muted);
 }
 
+.summary li > :last-child {
+  grid-area: 1 / 3 / span 2;
+  align-self: center;
+}
+
 .summary .going-on {
-  flex: 1;
-  min-width: 0;
+  display: contents;
   overflow-wrap: anywhere;
   font-size: 13px;
+}
+
+.summary .going-on > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+/* Steps take the row under the title and the chevron, to stay on one line. */
+.summary li:has(.steps) > :last-child {
+  grid-row: 1;
+}
+
+.summary li:has(.steps) .going-on > .muted {
+  grid-column: 2 / -1;
+}
+
+/* Three steps fit a phone's width with less room between and inside them, and smaller type on the narrowest. */
+@media (max-width: 47.99rem) {
+  .summary .steps {
+    column-gap: 5px;
+  }
+
+  .summary .steps > span {
+    gap: 3px;
+  }
+
+  .summary .steps svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .summary .steps i {
+    width: 7px;
+    height: 7px;
+    margin: 2px;
+  }
+}
+
+@media (max-width: 22.4375rem) {
+  .summary li {
+    column-gap: var(--step-2);
+  }
+
+  .summary .steps {
+    column-gap: 5px;
+    font-size: 12px;
+  }
+
+  .summary .steps > span {
+    gap: 2px;
+  }
+
+  .summary .steps svg {
+    width: 10px;
+    height: 10px;
+  }
+
+  .summary .steps i {
+    width: 6px;
+    height: 6px;
+  }
 }
 
 .summary .going-on > a {
@@ -329,7 +403,6 @@ main:focus,
 
 .summary .row-actions {
   position: relative;
-  flex: none;
 }
 
 .cs-table .what a,
@@ -560,6 +633,15 @@ main:focus,
   gap: 2px;
 }
 
+/* A sentence, so it wraps where the short steps don't. */
+.starting .steps {
+  white-space: normal;
+}
+
+.starting .steps .now {
+  font-weight: 400;
+}
+
 .not-loaded {
   padding: var(--step-5);
 }
@@ -727,8 +809,10 @@ button:disabled {
   font: 400 var(--text-table) / 1 var(--font-text);
 }
 
-.views button:hover {
-  color: var(--text);
+@media (hover: hover) {
+  .views button:hover {
+    color: var(--text);
+  }
 }
 
 .views button[aria-pressed="true"] {
@@ -797,9 +881,11 @@ button:disabled {
   text-decoration: none;
 }
 
-.row-link:hover {
-  background: color-mix(in srgb, var(--raised) 60%, transparent);
-  text-decoration: none;
+@media (hover: hover) {
+  .row-link:hover {
+    background: color-mix(in srgb, var(--raised) 60%, transparent);
+    text-decoration: none;
+  }
 }
 
 .row-link:focus-visible {
@@ -1296,9 +1382,14 @@ button:disabled {
   text-decoration: none;
 }
 
-.inbox-counts a:hover .inbox-count-label,
 .inbox-counts a:focus-visible .inbox-count-label {
   text-decoration: underline;
+}
+
+@media (hover: hover) {
+  .inbox-counts a:hover .inbox-count-label {
+    text-decoration: underline;
+  }
 }
 
 .inbox-count {
@@ -1859,8 +1950,16 @@ button:disabled {
     height: 44px;
   }
 
-  .cs-menu {
-    width: 44px;
+  /* Its box matches the product icons under it, and the pseudo-element keeps the target 44px. */
+  .cs-topbar > .cs-menu {
+    width: 40px;
+    height: 40px;
+  }
+
+  .cs-menu::after {
+    position: absolute;
+    inset: -3px;
+    content: "";
   }
 
   .cs-topbar {
@@ -1904,12 +2003,32 @@ button:disabled {
     min-height: 44px;
   }
 
+  /* The expander's circle sits on the baseline of the product's name: the title and the button share it. */
+  .page-name {
+    align-items: baseline;
+    min-height: 44px;
+  }
+
+  .page-name .cs-title > span:last-child {
+    align-self: baseline;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* The page's name takes no width, so the expander follows the product's name rather than the longer of the two. */
+  .title-page {
+    width: 0;
+    min-width: 100%;
+    white-space: nowrap;
+  }
+
   .page-picker {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 32px;
-    height: 44px;
+    height: 24px;
+    margin-top: -12px;
     padding: 0;
     background: transparent;
     border: 0;

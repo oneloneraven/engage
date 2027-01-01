@@ -3,6 +3,7 @@ import { h } from "./dom.js";
 import { agoText, aheadText, waitedFor } from "./format.js";
 import { setUpReleases } from "./part-status.js";
 import { promoteControl } from "./promote.js";
+import { settle } from "./promotions-started.js";
 import { alphaText } from "./promotions.js";
 import { latest, progressOf, progressSteps, releaseRow } from "./release-progress.js";
 
@@ -104,13 +105,17 @@ export function environments({ product: { slug }, base, parts, active, open }) {
     { text: "Next" },
     { text: "Action", class: "cs-actions" },
   ];
+  settle(active);
   const rows = environmentRows(parts, active).map(({ name, part, release }) => {
     const progress = release && progressOf(release);
     const promotion = part && promoteControl({ slug, part, releases: active });
     const note = !release && !part?.beta && promotion?.note;
+    const starting = promotion?.starting;
+    const id = part && `environment-${part.id}`;
+    const focusable = Boolean(id) && (Boolean(starting) || document.activeElement?.id === id);
     return h(
       "tr",
-      { "data-part": part?.id, "data-release": release?.id },
+      { "data-part": part?.id, "data-release": release?.id, id, tabindex: focusable && "-1" },
       h("th", { scope: "row" }, name),
       h("td", null, part ? production(part) : BLANK),
       hasAlpha && h("td", { class: "alpha-testers" }, part?.alpha ? alphaText(part.alpha) : BLANK),
@@ -118,8 +123,8 @@ export function environments({ product: { slug }, base, parts, active, open }) {
         "td",
         { class: "next" },
         release && (progress !== "live" || !part)
-          ? nextRelease(base, release, release.id === open)
-          : [part && next(part), note, release && progressSteps(release)],
+          ? [nextRelease(base, release, release.id === open), starting]
+          : [starting ?? (part && next(part)), note, release && progressSteps(release)],
       ),
       h(
         "td",

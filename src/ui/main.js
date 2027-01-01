@@ -51,10 +51,10 @@ const router = createRouter({
     );
     return { update() {}, destroy() {} };
   },
-  onChange: ({ path }) => {
+  onChange: ({ path }, key) => {
     if (path !== shown) leavePage();
     shown = path;
-    shell.highlight(path);
+    shell.highlight(path, { passing: key.endsWith("-redirect") });
   },
 });
 

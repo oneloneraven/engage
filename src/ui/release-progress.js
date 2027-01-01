@@ -34,6 +34,11 @@ const announcer = h("div", { class: "visually-hidden", role: "status", id: "rele
 /** Says each change once to screen readers. It stays in the page, outside anything redrawn. */
 export const progressAnnouncer = () => announcer;
 
+/** Says `text` to screen readers. @param {string} text */
+export const announce = text => {
+  announcer.textContent = text;
+};
+
 /** @param {Release} release */
 export const versionOf = release => release.ref ?? release.sha.slice(0, 7);
 

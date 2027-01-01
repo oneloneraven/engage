@@ -1,8 +1,9 @@
 import { promotePart, promotePartToAlpha } from "./api.js";
 import { failure, guarded, h, loading, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
-import { latest } from "./release-progress.js";
+import { recordStarted, startedFor } from "./promotions-started.js";
 import { alphaChanges, alphaText, productionChanges, untestedText } from "./promotions.js";
+import { announce, latest } from "./release-progress.js";
 
 /**
  * @typedef {import("./api.js").PartSignal} PartSignal
@@ -13,7 +14,7 @@ import { alphaChanges, alphaText, productionChanges, untestedText } from "./prom
  * Somewhere a version can be released: what that changes, the request that starts it, and whether it has
  * already started. A target that isn't open can't take the version now, and `state` says why. `untested` is why
  * releasing there needs a second look: testers haven't had the version.
- * @typedef {{ kind: "alpha" | "production", name: string, tag: string, open: boolean, state: string | null, untested: string | null, changes: import("./promotions.js").Changes, onItsWay: boolean, start: typeof promotePart }} Target
+ * @typedef {{ kind: "alpha" | "production", name: string, repo: string, tag: string, open: boolean, state: string | null, untested: string | null, changes: import("./promotions.js").Changes, onItsWay: boolean, start: typeof promotePart }} Target
  */
 
 /**
@@ -49,6 +50,7 @@ function targetsOf(slug, part, releases) {
     targets.push({
       kind: "alpha",
       name: "Alpha",
+      repo,
       tag,
       open: part.alpha.status !== "released" && part.alpha.status !== "in-review",
       state: alphaText(part.alpha),
@@ -63,6 +65,7 @@ function targetsOf(slug, part, releases) {
     targets.push({
       kind: "production",
       name: "Production",
+      repo: part.promoteRepo,
       tag,
       open: true,
       state: null,
@@ -75,12 +78,41 @@ function targetsOf(slug, part, releases) {
   return targets;
 }
 
+const STARTING = "Starting. Waiting for GitHub to ask for your approval.";
+const LATE = "GitHub hasn't asked for your approval yet.";
+
+/**
+ * What a part's row says of a release started here that GitHub hasn't asked about yet.
+ * @param {NonNullable<ReturnType<typeof startedFor>>} started
+ */
+function startingNotice({ repo, tag, kind, slow }) {
+  const [name, workflow] = kind === "alpha" ? ["Alpha", "promote-alpha.yml"] : ["Production", "promote.yml"];
+  const run = h(
+    "a",
+    {
+      href: `https://github.com/${repo}/actions/workflows/${workflow}`,
+      target: "_blank",
+      rel: "noopener noreferrer",
+    },
+    "Open the run on GitHub",
+    h("span", { class: "visually-hidden" }, ` for ${tag}`),
+  );
+  return h(
+    "div",
+    { class: "environment starting" },
+    h("div", null, `${tag} to ${name}`),
+    slow
+      ? h("div", { class: "muted" }, `${LATE} `, run)
+      : h("div", { class: "steps" }, h("span", { class: "now" }, h("i", { "aria-hidden": "true" }), STARTING)),
+  );
+}
+
 /**
  * Asks where a version should go, saying what each choice changes, and asks again before releasing to production one
  * that testers haven't had. A modal dialog keeps focus inside it and closes on Escape.
- * @param {{ slug: string, part: PartSignal, targets: Target[], opener: HTMLElement }} options
+ * @param {{ slug: string, part: PartSignal, targets: Target[], releases: Release[], opener: HTMLElement }} options
  */
-function choosePromotion({ slug, part, targets, opener }) {
+function choosePromotion({ slug, part, targets, releases, opener }) {
   const title = h("h2", { class: "cs-heading", id: `promote-title-${part.id}` });
   const body = h("div", { class: "promote-body" });
   const status = h("div", { class: "status" });
@@ -104,7 +136,7 @@ function choosePromotion({ slug, part, targets, opener }) {
    * @param {HTMLButtonElement} button
    * @param {{ skipAlpha?: boolean }} [options]
    */
-  const release = async ({ name, tag, start }, button, options) => {
+  const release = async ({ kind, name, repo, tag, start }, button, options) => {
     (button.closest(".buttons") ?? button).after(status);
     say(loading(`Starting the release to ${name}…`));
     let result;
@@ -114,15 +146,16 @@ function choosePromotion({ slug, part, targets, opener }) {
       say(failure(/** @type {Error} */ (error).message));
       return;
     }
-    if (!result.started && !result.release) {
-      say(h("p", { role: "status" }, `Release to ${name} already started for ${tag}. Waiting for GitHub.`));
-      button.remove();
-      cancel.textContent = "Close";
-      cancel.focus({ preventScroll: true });
+    close();
+    if (result.release) {
+      refreshNow();
       return;
     }
-    close();
-    refreshNow();
+    recordStarted({ slug, part: part.id, repo, tag, kind }, releases);
+    announce(`${tag} to ${name}: ${STARTING}`);
+    const row = document.getElementById(`environment-${part.id}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
   };
 
   /** @param {Target} target */
@@ -213,10 +246,13 @@ function choosePromotion({ slug, part, targets, opener }) {
 /**
  * What can be done with a part's newest version: a button to promote it. The note says what the button can't: which
  * version would go when there's no beta to show, or that Google is reviewing one. Null when there's nothing to say or
- * do, or when that version is already on its way, as its release has its own row.
+ * do, or when that version is already on its way, as its release has its own row. A release started here and not yet
+ * listed takes the button's place with `starting`.
  * @param {{ slug: string, part: PartSignal, releases: Release[] }} options
  */
 export function promoteControl({ slug, part, releases }) {
+  const started = startedFor(slug, part.id);
+  if (started) return { action: null, note: null, starting: startingNotice(started) };
   const targets = targetsOf(slug, part, releases);
   if (!targets.length || targets.some(target => target.onItsWay)) return null;
   if (!targets.some(target => target.open)) {
@@ -230,7 +266,7 @@ export function promoteControl({ slug, part, releases }) {
     "Promote",
     h("span", { class: "visually-hidden" }, ` ${tag} for ${part.name}`),
   );
-  button.addEventListener("click", () => choosePromotion({ slug, part, targets, opener: button }));
+  button.addEventListener("click", () => choosePromotion({ slug, part, targets, releases, opener: button }));
   return {
     action: h("span", { class: "promote" }, button),
     note: part.beta ? null : h("span", { class: "cell-text" }, `${tag} can go to Alpha`),

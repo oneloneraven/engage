@@ -312,6 +312,12 @@ describe("shell", () => {
   it("marks the current page in the sidebar as the route changes", async () => {
     for (const path of ["/", "/other-repositories", "/climbing-logbook/inbox", "/deaftly", "/deaftly/testers"]) {
       await browser.url(path);
+      const [, route, page] = path.split("/");
+      if (route && route !== "other-repositories") {
+        const closed = page ? `/${route}` : path;
+        await expect($(`nav[aria-label=Main] .cs-nav-row a[href="${closed}"]`)).toHaveAttribute("aria-current", "page");
+        await $(`nav[aria-label=Main] a[href="/${route}"] + button`).click();
+      }
       await expect($("nav[aria-label=Main] [aria-current=page]")).toHaveAttribute("href", path);
       await expect($$("nav[aria-label=Main] [aria-current=page]")).toBeElementsArrayOfSize(1);
     }
@@ -332,7 +338,16 @@ describe("shell", () => {
     await expect($("h1")).toHaveText("Core Suite\nReleases");
   });
 
-  it("opens and closes a product with its arrow without leaving the page, and remembers it", async () => {
+  it("lists the products in their fixed order", async () => {
+    await browser.url("/");
+    await $("#nav-toggle-core").waitForExist();
+    const order = await browser.execute(() =>
+      [...document.querySelectorAll("nav[aria-label=Main] .cs-nav-branch")].map(branch => branch.dataset.product),
+    );
+    expect(order).toEqual(["core", "deaftly", "cl", "beyond-borders", "brand"]);
+  });
+
+  it("opens and closes a product with its arrow without leaving the page", async () => {
     await browser.url("/");
     await expect(navToggle("deaftly")).toHaveAttribute("aria-label", "Deaftly pages");
     await browser.execute(el => el.focus(), await navToggle("deaftly"));
@@ -340,13 +355,28 @@ describe("shell", () => {
     await expect(navLink("/deaftly/releases")).toBeDisplayed();
     await expect(navToggle("deaftly")).toBeFocused();
     expect(new URL(await browser.getUrl()).pathname).toBe("/");
-    await browser.url("/other-repositories");
-    await expect(navLink("/deaftly/releases")).toBeDisplayed();
     await navToggle("deaftly").click();
     await expect(navLink("/deaftly/releases")).not.toBeDisplayed();
+  });
+
+  it("starts with every product closed, even on a product's page, and opens one you move to", async () => {
+    await browser.url("/");
+    await navToggle("deaftly").click();
+    await expect(navToggle("deaftly")).toHaveAttribute("aria-expanded", "true");
     await browser.url("/deaftly/releases");
-    await expect(navToggle("deaftly")).toHaveAttribute("aria-expanded", "false");
+    await $("#environments-title").waitForExist();
     await expect(navItem("Deaftly")).toHaveAttribute("aria-current", "page");
+    await expect($$('nav[aria-label=Main] .cs-nav-toggle[aria-expanded="true"]')).toBeElementsArrayOfSize(0);
+    await $(".cs-brand").click();
+    await expect($("h1")).toHaveText("Home");
+    await $('.summary li[data-product="cl"][data-kind="post"] a').click();
+    await expect(navToggle("cl")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps products closed when an old address sends you into one", async () => {
+    await browser.url(`/items/${SHARED_OWED}`);
+    await $(".item-header .cs-title").waitForExist();
+    await expect(navToggle("cl")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("counts what needs you once: on a closed product, or on an open product's pages", async () => {
@@ -396,16 +426,20 @@ describe("shell", () => {
   });
 
   it("opens deep links inside the shell with the right item current", async () => {
+    const openCl = () => navToggle("cl").click();
     await browser.url(`/items/${SHARED_OWED}`);
     await $(".item-header .cs-title").waitForExist();
     await expect($(".cs-app .cs-main .item-header .cs-title")).toBeExisting();
+    await openCl();
     await expect(navLink(CL_INBOX)).toHaveAttribute("aria-current", "page");
     await browser.url(`/releases/${SHARED_RELEASE}`);
     await $("#release-title").waitForExist();
     await expect($(".cs-app .cs-main #release-title")).toBeExisting();
+    await openCl();
     await expect(navLink("/climbing-logbook/releases")).toHaveAttribute("aria-current", "page");
     await browser.url("/inbox?product=deaftly");
     await browser.waitUntil(async () => (await browser.getUrl()).includes("/deaftly"));
+    await navToggle("deaftly").click();
     await expect(navLink(DEAFTLY_INBOX)).toHaveAttribute("aria-current", "page");
   });
 });
@@ -590,6 +624,101 @@ const TWO_CHECKS = [
   failedCheck("ruleset", "Default branch ruleset", "`e2e` isn't a required check"),
   failedCheck("labels", "Labels", "A label is missing"),
 ];
+
+describe("home cards", () => {
+  const SHORT = "Passkeys";
+  const LONG =
+    "The nightly backup of the logbook database has not finished for two days and the last good copy is from Sunday";
+  const alpha = (id, changes) =>
+    waitingRelease(id, { environment: "release", ref: "v2.1.0", alphaTag: "v2.1.0", ...changes });
+  const approved = { state: "approved", decidedAt: new Date().toISOString(), outcome: null };
+
+  async function cards() {
+    const repository = (name, reason) => ({
+      repo: `oneloneraven/${name}`,
+      name,
+      failing: 1,
+      stale: false,
+      checks: [{ id: "x", title: "Backup", reason, fix: null }],
+    });
+    const counts = homeCounts({
+      releasesWaiting: 1,
+      guardianConnected: true,
+      noProductRepositoriesFailing: [repository("one-line", SHORT), repository("two-line", LONG)],
+    });
+    const releases = [
+      alpha("flown", { ...approved, outcome: "live", endedAt: new Date().toISOString() }),
+      alpha("going", approved),
+      waitingRelease("waiting"),
+    ];
+    await mockHome({ counts, releases: { releases } });
+    await browser
+      .mock(api("/api/releases/going/progress"))
+      .then(mock =>
+        mock.respond({ release: releases[1], step: "deploying" }, { statusCode: 200, fetchResponse: false }),
+      );
+  }
+
+  const measure = () =>
+    browser.execute(async () => {
+      await document.fonts.ready;
+      return [...document.querySelectorAll(".summary li")].map(card => {
+        const title = card.querySelector(".going-on > a");
+        const style = getComputedStyle(title);
+        const context = document.createElement("canvas").getContext("2d");
+        context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const probe = document.createElement("span");
+        probe.style.display = "inline-block";
+        title.prepend(probe);
+        const capTop = probe.getBoundingClientRect().bottom - context.measureText("H").actualBoundingBoxAscent;
+        probe.remove();
+        const box = card.getBoundingClientRect();
+        const last = card.lastElementChild.getBoundingClientRect();
+        const steps = [...card.querySelectorAll(".steps > span")].map(step => step.getBoundingClientRect());
+        const note = card.querySelector(".going-on > .muted");
+        return {
+          id: card.dataset.release ?? title.lastChild.textContent,
+          noteLines: Math.round(note.getBoundingClientRect().height / 19.5),
+          iconOff: card.firstElementChild.getBoundingClientRect().top - capTop,
+          trailingOff: last.top + last.height / 2 - (box.top + box.height / 2),
+          tops: steps.map(step => step.top),
+          stepsRight: steps.length ? Math.max(...steps.map(step => step.right)) : 0,
+          cardRight: box.right,
+          overlaps: steps.some(
+            step =>
+              step.right > last.left && step.left < last.right && step.bottom > last.top && step.top < last.bottom,
+          ),
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+    });
+
+  for (const width of [320, 360, 375, 1280]) {
+    it(`at ${width}px tops the icon with the title's capitals and keeps the steps on one line`, async () => {
+      await browser.setViewport({ width, height: 900 });
+      try {
+        await cards();
+        await browser.url("/");
+        await $('.summary li[data-release="going"] .steps .now').waitForExist();
+        const found = await measure();
+        console.log("cards", width, JSON.stringify(found));
+        expect(found.filter(card => card.tops.length === 3).length).toBe(2);
+        expect(found.some(card => card.noteLines === 1)).toBe(true);
+        if (width < 768) expect(found.some(card => card.noteLines >= 2)).toBe(true);
+        for (const card of found) {
+          expect(Math.abs(card.iconOff)).toBeLessThanOrEqual(1);
+          expect(new Set(card.tops).size).toBeLessThanOrEqual(1);
+          expect(card.stepsRight).toBeLessThanOrEqual(card.cardRight);
+          expect(card.overlaps).toBe(false);
+          expect(card.overflow).toBeLessThanOrEqual(0);
+          if (!card.tops.length) expect(Math.abs(card.trailingOff)).toBeLessThanOrEqual(1);
+        }
+      } finally {
+        await browser.setViewport({ width: 1280, height: 900 });
+      }
+    });
+  }
+});
 
 describe("product hub", () => {
   it("names the product and the page you're on", async () => {
@@ -1875,6 +2004,7 @@ describe("product pages", () => {
     await browser.url("/climbing-logbook/climbs");
     await expect($(".climbs-total .cs-stat-value")).toHaveText("200");
     await expect($(".climbs-total .cs-stat-note")).toHaveText("Climbs logged, not counting internal accounts");
+    await $("#nav-toggle-cl").click();
     const pages = await $$("#nav-pages-cl .cs-nav-text").map(el => el.getText());
     expect(pages).toEqual(["Overview", "Inbox", "Releases", "Health", "Usage", "Climbs", "Repositories"]);
     await expect($('nav a[href="/climbing-logbook/climbs"]')).toHaveAttribute("aria-current", "page");
@@ -2768,6 +2898,8 @@ describe("promoting a beta", () => {
   const RELEASES = "/deaftly/releases";
   const environment = (part = "app") => $(`.environments tr[data-part="${part}"]`);
   const dialog = () => $("dialog.promote-dialog");
+  // One selector, so a redraw of the table can't leave the search inside a row that's gone.
+  const starting = () => $('.environments tr[data-part="app"] .starting');
   const changes = target =>
     dialog()
       .$(`[data-target="${target}"]`)
@@ -2878,18 +3010,17 @@ describe("promoting a beta", () => {
     expect(mock.calls[0].postData).toBe("{}");
   });
 
-  it("says the release already started, instead of closing, when a Promote for the tag was just requested", async () => {
+  it("closes and says in the row that it's starting, when a Promote for the tag was just requested", async () => {
     const mock = await browser.mock(api(PROMOTE), { method: "post" });
-    await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
+    await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200, fetchResponse: false });
     await browser.url(RELEASES);
     await environment().$("button=Promote").click();
     await dialog().$("button=Release to Production").click();
-    await expect(dialog().$('[role="status"]')).toHaveText(
-      "Release to Production already started for v1.17.0. Waiting for GitHub.",
-    );
-    await expect(dialog().$("button=Release to Production")).not.toBeExisting();
-    await dialog().$("button=Close").click();
     await expect(dialog()).not.toBeExisting();
+    await expect(starting()).toHaveText(
+      "v1.17.0 to Production\nStarting. Waiting for GitHub to ask for your approval.",
+    );
+    await expect(environment().$("button=Promote")).not.toBeExisting();
   });
 
   it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
@@ -3066,9 +3197,12 @@ describe("promoting a beta", () => {
         await expect(progress).toBeDisplayedInViewport();
         await expect($("body")).toHaveAttribute("data-sent", `${ALPHA} {}`);
         await browser.execute(() => window.answerWith({ tag: "v1.17.0", started: false, release: null }, 200));
-        await expect(progress).toHaveText("Release to Alpha already started for v1.17.0. Waiting for GitHub.");
-        await expect(progress).toBeDisplayedInViewport();
-        await dialog().$("button=Close").click();
+        await expect(dialog()).not.toBeExisting();
+        const row = environment();
+        await expect(starting()).toHaveText(expect.stringContaining("v1.17.0 to Alpha"));
+        await expect(row).toBeDisplayedInViewport();
+        await expect(row).toBeFocused();
+        await browser.url(RELEASES);
         await $("button=Promote").click();
         await dialog().$("button=Release to Alpha").click();
         await dialog().$("button=Release to Production").click();
@@ -3078,6 +3212,58 @@ describe("promoting a beta", () => {
         await script.remove();
         await browser.setViewport({ width: 1280, height: 900 });
       }
+    });
+
+    it("says it's starting until the release arrives, then offers Approve, without reloading", async () => {
+      const mock = await browser.mock(api(ALPHA), { method: "post" });
+      await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+      const releases = await browser.mock(api("/api/releases?*"));
+      await releases.respond({ releases: [] }, { statusCode: 200, fetchResponse: false });
+      await browser.mock(api("/api/counts")).then(counts => counts.respond(alphaCounts()));
+      await browser.url(RELEASES);
+      await browser.execute(() => {
+        window.sameLoad = true;
+      });
+      await environment().$("button=Promote").click();
+      await dialog().$("button=Release to Alpha").click();
+      await expect(starting()).toHaveText("v1.17.0 to Alpha\nStarting. Waiting for GitHub to ask for your approval.");
+      await expect(environment().$("button=Promote")).not.toBeExisting();
+      await expect($("#release-progress")).toHaveText(
+        expect.stringContaining("v1.17.0 to Alpha: Starting. Waiting for GitHub to ask for your approval."),
+      );
+      await $(".cs-brand").click();
+      await expect($("h1")).toHaveText("Home");
+      await browser.back();
+      await expect(starting()).toBeExisting();
+      const alpha = { ...promoteRelease(null), ref: "v1.17.0", alphaTag: "v1.17.0" };
+      await releases.respond({ releases: [alpha] }, { statusCode: 200, fetchResponse: false });
+      await $('.environments tr[data-part="app"] a[href^="https://coraxia.example"]').waitForExist({ timeout: 8000 });
+      await expect(starting()).not.toBeExisting();
+      await expect(environment().$("a*=v1.17.0 is waiting to go to Alpha")).toBeExisting();
+      expect(await browser.execute(() => window.sameLoad)).toBe(true);
+    });
+
+    it("links to the run when GitHub still hasn't asked after two minutes", async () => {
+      const mock = await browser.mock(api(ALPHA), { method: "post" });
+      await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+      await mockHome({ counts: alphaCounts(), releases: { releases: [] } });
+      await browser.url(RELEASES);
+      await environment().$("button=Promote").click();
+      await dialog().$("button=Release to Alpha").click();
+      await expect(starting()).toBeExisting();
+      await browser.execute(() => {
+        const now = Date.now;
+        Date.now = () => now() + 3 * 60_000;
+      });
+      const run = $('.environments tr[data-part="app"] .starting a');
+      await run.waitForExist({ timeout: 8000 });
+      await expect(run).toHaveAttribute(
+        "href",
+        "https://github.com/oneloneraven/deaftly/actions/workflows/promote-alpha.yml",
+      );
+      await expect(run).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(starting()).toHaveText(expect.stringContaining("GitHub hasn't asked for your approval yet."));
+      await expect(environment().$("button=Promote")).not.toBeExisting();
     });
 
     it("offers only Alpha, and names the version, when no beta is ahead of production", async () => {
@@ -3247,8 +3433,6 @@ describe("on a phone", () => {
 
   it("shows a product's pages from its chevron without leaving the menu, keeping the focus", async () => {
     await browser.url("/");
-    await browser.execute(() => localStorage.clear());
-    await browser.url("/");
     const toggle = $("#nav-toggle-deaftly");
     await menu().click();
     await toggle.click();
@@ -3262,7 +3446,83 @@ describe("on a phone", () => {
     await toggle.click();
     await $('nav[aria-label=Main] a[href="/deaftly/testers"]').click();
     await expect($("h1")).toHaveText("Deaftly\nTesters");
-    await browser.execute(() => localStorage.clear());
+  });
+
+  it("gives the menu button the same edges as the product icons under it, with a 44px target", async () => {
+    await browser.setViewport({ width: 375, height: 800 });
+    try {
+      await browser.url("/");
+      await menu().click();
+      await $(".cs-nav-branch[data-product=cl] img.product-icon").waitForDisplayed();
+      const found = await browser.execute(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect();
+        const button = box(".cs-menu");
+        const icon = box(".cs-nav-branch .product-icon");
+        const name = box(".cs-home");
+        const x = button.left + button.width / 2;
+        const y = button.top + button.height / 2;
+        const hits = [
+          [x - 21, y],
+          [x + 21, y],
+          [x, y - 21],
+          [x, y + 21],
+        ].every(([left, top]) => document.elementFromPoint(left, top)?.closest(".cs-menu"));
+        const bar = box(".cs-topbar");
+        return {
+          button: [button.left, button.width, button.height],
+          icon: [icon.left, icon.width, icon.height],
+          hits,
+          clear: name.left >= button.right + 2,
+          offCentre: Math.abs(y - (bar.top + bar.height / 2)),
+        };
+      });
+      console.log("menu", JSON.stringify(found));
+      expect(found.button).toEqual(found.icon);
+      expect(found.hits).toBe(true);
+      expect(found.clear).toBe(true);
+      expect(found.offCentre).toBeLessThanOrEqual(1);
+    } finally {
+      await browser.setViewport({ width: 360, height: 800 });
+    }
+  });
+
+  it("sits the title's expander on the baseline of the product's name", async () => {
+    try {
+      for (const width of [320, 375]) {
+        await browser.setViewport({ width, height: 800 });
+        await browser.url("/climbing-logbook/releases");
+        await $("button.page-picker").waitForExist();
+        const found = await browser.execute(async () => {
+          await document.fonts.ready;
+          const name = document.querySelector(".page-name h1 > span:last-child");
+          const circle = document.querySelector(".page-picker .cs-expand").getBoundingClientRect();
+          const probe = document.createElement("span");
+          probe.style.display = "inline-block";
+          name.prepend(probe);
+          const baseline = probe.getBoundingClientRect().bottom;
+          probe.remove();
+          const words = document.createRange();
+          words.selectNodeContents(name.firstChild);
+          const first = words.getClientRects()[0];
+          return {
+            baseline,
+            bottom: circle.bottom,
+            gap: circle.left - first.right,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            // The button's ::after covers the whole title, so the title's height is its touch target's.
+            target: document.querySelector(".page-name").getBoundingClientRect().height,
+          };
+        });
+        console.log("expander", width, JSON.stringify(found));
+        expect(Math.abs(found.bottom - found.baseline)).toBeLessThanOrEqual(1);
+        expect(found.gap).toBeGreaterThanOrEqual(0);
+        expect(found.gap).toBeLessThanOrEqual(12);
+        expect(found.overflow).toBeLessThanOrEqual(0);
+        expect(found.target).toBeGreaterThanOrEqual(44);
+      }
+    } finally {
+      await browser.setViewport({ width: 360, height: 800 });
+    }
   });
 
   it("shows the list beside Home when the window widens, without a reload", async () => {
@@ -3413,7 +3673,7 @@ describe("on a phone", () => {
             .map(el => el.className || el.tagName),
           small: [
             ...document.querySelectorAll(
-              "button, .cs-button, .cs-nav-item, .cs-home, .cs-menu, select, input[type=search]",
+              "button:not(.cs-menu, .page-picker), .cs-button, .cs-nav-item, .cs-home, select, input[type=search]",
             ),
           ]
             .filter(el => shown(el) && el.getBoundingClientRect().height < 44)
@@ -3450,5 +3710,43 @@ describe("on a phone", () => {
     );
     await browser.mockRestoreAll();
     expect(lines).toBe(1);
+  });
+});
+
+describe("on a touchscreen", () => {
+  /** Sends a Chrome DevTools command, which WebdriverIO reaches only through chromedriver's own endpoint. */
+  async function cdp(command, params) {
+    const { hostname, port, path = "/" } = browser.options;
+    const base = `http://${hostname}:${port}${path === "/" ? "" : path}`;
+    const response = await fetch(`${base}/session/${browser.sessionId}/goog/cdp/execute`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cmd: command, params }),
+    });
+    if (!response.ok) throw new Error(`${command} failed with ${response.status}`);
+  }
+
+  before(function () {
+    if (browser.capabilities.browserName !== "chrome") this.skip();
+  });
+
+  afterEach(async () => {
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await browser.setViewport({ width: 1280, height: 900 });
+  });
+
+  it("leaves a cell of the Releases table as it was when it's tapped", async () => {
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    await browser.setViewport({ width: 375, height: 800 });
+    await browser.url("/climbing-logbook/releases");
+    const cell = $(".environments tbody tr:first-child td:nth-child(2)");
+    await cell.waitForExist();
+    const element = await cell;
+    expect(await browser.execute(() => matchMedia("(hover: none)").matches)).toBe(true);
+    const background = () => browser.execute(el => getComputedStyle(el).backgroundColor, element);
+    const before = await background();
+    await cell.moveTo();
+    expect(await browser.execute(el => el.matches(":hover"), element)).toBe(true);
+    expect(await background()).toBe(before);
   });
 });
