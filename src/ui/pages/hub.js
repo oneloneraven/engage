@@ -8,6 +8,7 @@ import { junkPage } from "./junk.js";
 import { overview } from "./overview.js";
 import { releasesPage } from "./releases.js";
 import { repositoriesPage } from "./repositories.js";
+import { follow, onProgress, redrawRelease } from "../release-progress.js";
 import { pagesFor } from "../products/pages.js";
 import { PRODUCT_PAGES } from "../products/registry.js";
 import { healthPage, usagePage } from "./signals.js";
@@ -106,6 +107,7 @@ export function hubPage(container, context) {
       document.title = `${product.name} – Engage`;
       body.append(...overview(entry, hub.counts.links?.guardian));
       live.overview = body;
+      follow(entry.needs.releases);
       inner = null;
     } else if (page.mount) {
       document.title = `${page.title} – ${product.name} – Engage`;
@@ -144,7 +146,16 @@ export function hubPage(container, context) {
     const entry = entryFor(current.params[0]);
     if (!entry || !live) return;
     redraw(live.health, healthParts(entry.product));
-    if (live.overview) redraw(live.overview, overview(entry, hub.counts.links?.guardian));
+    if (live.overview) {
+      redraw(live.overview, overview(entry, hub.counts.links?.guardian));
+      follow(entry.needs.releases);
+    }
+  }
+
+  /** @param {string} id */
+  function showProgress(id) {
+    const entry = entryFor(current.params[0]);
+    if (entry && live?.overview) redrawRelease(live.overview, overview(entry, hub?.counts.links?.guardian), id);
   }
 
   /**
@@ -193,6 +204,7 @@ export function hubPage(container, context) {
     if (alive) replace(root, failure(error.message));
   });
   const stop = onRefresh(() => first.then(load, load));
+  const stopProgress = onProgress(showProgress);
 
   return {
     update(next) {
@@ -204,6 +216,7 @@ export function hubPage(container, context) {
     destroy() {
       alive = false;
       stop();
+      stopProgress();
       inner?.page.destroy();
     },
   };

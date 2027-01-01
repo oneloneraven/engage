@@ -1,9 +1,10 @@
 import { getCounts, listItems, listReleases } from "./api.js";
 import { BLANK, action, emptyRow, table } from "./components.js";
 import { h, link } from "./dom.js";
-import { agoText, checksFailing, destination, itemTitle, waitedFor } from "./format.js";
+import { agoText, checksFailing, itemTitle, waitedFor } from "./format.js";
 import { guardianActions, sharedFix } from "./guardian-links.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
+import { latest, progressOf, releaseRow, versionOf, withFinished } from "./release-progress.js";
 
 const MOST_REPLIES = "200";
 export const UNHEALTHY = ["failing", "degraded"];
@@ -35,12 +36,13 @@ export function unhealthyOf(product) {
 export async function loadHub() {
   const [counts, waiting, owed] = await Promise.all([
     getCounts(),
-    listReleases({ state: "pending" }),
+    listReleases({ state: "active" }),
     listItems({ state: "reply-owed", limit: MOST_REPLIES }),
   ]);
+  const active = withFinished(waiting.releases);
   const products = Object.entries(counts.byProduct).map(([slug, product]) => {
     const needs = {
-      releases: waiting.releases.filter(release => release.product === slug),
+      releases: active.filter(release => release.product === slug),
       replies: owed.items.filter(item => item.product === slug),
     };
     return { slug, product, needs };
@@ -51,7 +53,7 @@ export async function loadHub() {
 /**
  * One thing that needs you. `who` names the product, and the part when one is known; `what` says what's wrong under
  * that name, and `alone` says it where the name isn't shown.
- * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, who: string, since: string, what: Child, alone: Child, detail: string, waiting: string | null, actions: Child[] }} NeedRow
+ * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, who: string, since: string, what: Child, alone: Child, detail: Child, waiting: string | null, actions: Child[], release?: string }} NeedRow
  */
 
 /**
@@ -72,7 +74,7 @@ export function needsTable(rows, empty) {
       ? rows.map(row =>
           h(
             "tr",
-            { "data-kind": row.kind, "data-product": row.slug },
+            { "data-kind": row.kind, "data-product": row.slug, "data-release": row.release },
             h("td", { class: "what cs-truncate" }, row.alone),
             h("td", { class: "cs-truncate muted" }, row.detail),
             h("td", { class: "cs-num muted", "data-label": row.waiting && "Waiting" }, row.waiting ?? BLANK),
@@ -173,28 +175,24 @@ export function needRows(products, unowned, guardian) {
   for (const { slug, product, release } of waiting) {
     const hub = `/${encodeURIComponent(product.route ?? slug)}`;
     const href = `${hub}/releases/${encodeURIComponent(release.id)}`;
-    const what = link(href, `${release.ref ?? release.sha.slice(0, 7)} is waiting to go to ${destination(release)}`);
-    const approve = release.approveUrl;
+    const { title, detail, actions } = releaseRow(release);
+    const what = link(href, title);
+    const progress = progressOf(release);
+    const isWaiting = progress !== "failed" && latest(release).state === "pending";
     releases.push({
       kind: "release",
       slug,
       product: look(product),
       who: named(product, partOf(product, release.repo)),
-      since: `Waiting ${waitedFor(release.createdAt)}`,
+      since: isWaiting
+        ? `Waiting ${waitedFor(release.createdAt)}`
+        : `Approved ${agoText(latest(release).decidedAt ?? release.createdAt)}`,
       what,
       alone: what.cloneNode(true),
-      detail: release.repo,
-      waiting: waitedFor(release.createdAt),
-      actions: [
-        action(href, "Review", release.ref ?? release.sha.slice(0, 7)),
-        approve &&
-          h(
-            "a",
-            { class: "cs-button cs-small cs-attention", href: approve },
-            "Approve release",
-            h("span", { class: "visually-hidden" }, ` ${release.ref ?? release.sha.slice(0, 7)}`),
-          ),
-      ],
+      detail,
+      waiting: isWaiting ? waitedFor(release.createdAt) : null,
+      release: release.id,
+      actions: [isWaiting && progress !== "confirming" && action(href, "Review", versionOf(release)), ...actions],
     });
   }
   const owed = products

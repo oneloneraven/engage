@@ -1,6 +1,7 @@
 import { getCounts, getItem, getRelease } from "../api.js";
 import { failure, loading, replace } from "../dom.js";
 import { OTHER_REPOSITORIES } from "../products/pages.js";
+import { finishApproval, pageApprovedFrom } from "../release-progress.js";
 import { navigate } from "../router.js";
 
 /**
@@ -63,7 +64,8 @@ export function inboxRedirectPage(container, context) {
 }
 
 /**
- * `/releases/<id>` from notifications and older links: sends you to the release in its product's hub.
+ * `/releases/<id>` from Coraxia, notifications and older links. Coming back from approving, it goes to the page you left
+ * and finishes the approval there; otherwise it opens the release in its product's hub.
  * @param {HTMLElement} container
  * @param {import("../router.js").RouteContext} context
  * @returns {import("../router.js").Page}
@@ -72,6 +74,12 @@ export function releaseRedirectPage(container, context) {
   container.append(loading("Opening the release…"));
   let alive = true;
   const [id] = context.params;
+  const from = pageApprovedFrom(id);
+  if (from) {
+    finishApproval(id, { expected: true });
+    queueMicrotask(() => navigate(from, { replace: true }));
+    return { update() {}, destroy() {} };
+  }
   Promise.all([getRelease(id), getCounts()])
     .then(([{ release }, counts]) => {
       if (!alive) return;

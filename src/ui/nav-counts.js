@@ -16,7 +16,7 @@ import { PRODUCT_PAGES } from "./products/registry.js";
  */
 function needsOn(id, product) {
   if (id === "inbox") return [product.replyOwed, "owed a reply"];
-  if (id === "releases") return [product.releasesWaiting ?? 0, "waiting"];
+  if (id === "releases") return [(product.releasesWaiting ?? 0) + (product.releasesFailed ?? 0), "need you"];
   if (id === "health") return [unhealthyOf(product).length, "not healthy"];
   if (id === "repositories") return [product.repositoriesFailing?.length ?? 0, "failing"];
   return [0, ""];
