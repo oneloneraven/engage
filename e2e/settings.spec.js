@@ -49,16 +49,16 @@ afterEach(async () => {
 const ownKind = () => (isFirefox() ? "testers" : "messages");
 
 describe("settings", () => {
-  it("opens from the top bar, and from the old Notifications address", async () => {
+  it("opens from the navigation, and from the old Notifications address", async () => {
     await browser.url("/");
-    await $(".cs-topbar").$("a[aria-label=Settings]").click();
+    await $("nav[aria-label=Main] a[href='/settings']").click();
     await expect($("h1")).toHaveText("Settings");
-    await expect($(".settings-link")).toHaveAttribute("aria-label", "Close settings");
+    await expect($("nav[aria-label=Main] a[href='/settings']")).toHaveAttribute("aria-current", "page");
     await browser.url("/notifications");
     await expect($("h1")).toHaveText("Settings");
     expect(new URL(await browser.getUrl()).pathname).toBe("/settings");
     await expect(panel("devices")).toHaveText(expect.stringContaining("No devices get notifications yet."));
-    await $(".settings-link").click();
+    await $(".cs-brand").click();
     await expect($("h1")).toHaveText("Home");
   });
 

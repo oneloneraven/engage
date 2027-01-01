@@ -1,10 +1,10 @@
 import { getCounts, listItems, listReleases } from "./api.js";
 import { BLANK, action, emptyRow, table } from "./components.js";
 import { h, link } from "./dom.js";
-import { agoText, checksFailing, itemTitle, waitedFor } from "./format.js";
+import { checksFailing, destination, itemTitle, waitedFor } from "./format.js";
 import { guardianActions, sharedFix } from "./guardian-links.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
-import { latest, progressOf, releaseRow, versionOf, withFinished } from "./release-progress.js";
+import { latest, problemWith, progressOf, releaseRow, versionOf, withFinished } from "./release-progress.js";
 
 const MOST_REPLIES = "200";
 export const UNHEALTHY = ["failing", "degraded"];
@@ -51,9 +51,8 @@ export async function loadHub() {
 }
 
 /**
- * One thing that needs you. `who` names the product, and the part when one is known; `what` says what's wrong under
- * that name, and `alone` says it where the name isn't shown.
- * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, who: string, since: string, what: Child, alone: Child, detail: Child, waiting: string | null, actions: Child[], release?: string }} NeedRow
+ * One thing that needs you. `name`, `href` and `note` are how Home says it, among other products.
+ * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, name: string, href: string, note: Child, what: Child, detail: Child, waiting: string | null, actions: Child[], release?: Release }} NeedRow
  */
 
 /**
@@ -74,8 +73,8 @@ export function needsTable(rows, empty) {
       ? rows.map(row =>
           h(
             "tr",
-            { "data-kind": row.kind, "data-product": row.slug, "data-release": row.release },
-            h("td", { class: "what cs-truncate" }, row.alone),
+            { "data-kind": row.kind, "data-product": row.slug, "data-release": row.release?.id },
+            h("td", { class: "what cs-truncate" }, row.what),
             h("td", { class: "cs-truncate muted" }, row.detail),
             h("td", { class: "cs-num muted", "data-label": row.waiting && "Waiting" }, row.waiting ?? BLANK),
             h("td", { class: "cs-actions" }, h("span", { class: "row-actions" }, row.actions)),
@@ -100,6 +99,13 @@ function rowPerApp(failing) {
     .map(checks => ({ ...failing, checks, failing: checks.length }));
 }
 
+/** @param {string} slug @param {ProductCounts} product */
+export const hubOf = (slug, product) => `/${encodeURIComponent(product.route ?? slug)}`;
+
+/** @param {string | null | undefined} product @param {Release} release */
+const waitingNote = (product, release) =>
+  [product, `To ${destination(release)}`, `Waiting ${waitedFor(release.createdAt)}`].filter(Boolean).join(" · ");
+
 /**
  * What needs you, most urgent first: a part that is failing, a release waiting, a message owed a reply (each oldest
  * first, whichever its product), then a repository Guardian reports failing.
@@ -116,8 +122,6 @@ export function needRows(products, unowned, guardian) {
   const replies = [];
   /** @type {NeedRow[]} */
   const repositories = [];
-  const named = (/** @type {ProductCounts} */ product, /** @type {{ name: string } | null | undefined} */ part) =>
-    part ? `${product.name} · ${part.name}` : product.name;
   const partOf = (/** @type {ProductCounts} */ product, /** @type {string} */ repo) =>
     product.signals?.parts?.find(part => part.repos.some(own => own.toLowerCase() === repo.toLowerCase()));
   const look = (/** @type {ProductCounts} */ product) => ({
@@ -127,7 +131,6 @@ export function needRows(products, unowned, guardian) {
   const repository = (
     /** @type {import("./api.js").FailingRepository} */ failing,
     /** @type {string} */ slug,
-    /** @type {string} */ who,
     /** @type {NeedRow["product"]} */ product,
     /** @type {string} */ page,
   ) => {
@@ -138,30 +141,32 @@ export function needRows(products, unowned, guardian) {
       ? `${only.title}: ${only.reason.replaceAll("`", "")}`
       : failing.checks.map(check => check.title).join(", ");
     const about = only ? `${failing.name}: ${only.title}` : failing.name;
-    const what = link(href, `${failing.name} has ${checksFailing(failing.failing)}`);
+    const name = `${failing.name} has ${checksFailing(failing.failing)}`;
+    const detail = failing.stale ? `${why.replace(/\.$/, "")}. Last checked over 36 hours ago.` : why;
     repositories.push({
       kind: "repository",
       slug,
       product,
-      who,
-      since: "",
-      what,
-      alone: what,
-      detail: failing.stale ? `${why.replace(/\.$/, "")}. Last checked over 36 hours ago.` : why,
+      name,
+      href,
+      note: detail,
+      what: link(href, name),
+      detail,
       waiting: null,
       actions: guardian && shared ? guardianActions(guardian, shared, about) : [action(href, "Review", failing.name)],
     });
   };
   for (const { slug, product } of products) {
-    for (const { part, health: signal } of unhealthyOf(product))
+    for (const { part, health: signal } of unhealthyOf(product)) {
+      const name = `${part?.name ?? product.name} is ${signal.status}`;
       health.push({
         kind: "health",
         slug,
         product: look(product),
-        who: named(product, part),
-        since: signal.checkedAt ? `Checked ${agoText(signal.checkedAt)}` : "",
-        what: `Health is ${signal.status}`,
-        alone: h("span", null, `${part?.name ?? product.name} is ${signal.status}`),
+        name,
+        href: `${hubOf(slug, product)}/health`,
+        note: [part && product.name, signal.reason].filter(Boolean).join(" · "),
+        what: h("span", null, name),
         detail: signal.reason ?? "",
         waiting: null,
         actions: [
@@ -170,42 +175,34 @@ export function needRows(products, unowned, guardian) {
               "a",
               { class: "cs-button cs-small", href: signal.link, target: "_blank", rel: "noopener noreferrer" },
               "Open in Better Stack",
-              h("span", { class: "visually-hidden" }, ` for ${named(product, part)}`),
+              h("span", { class: "visually-hidden" }, ` for ${part ? `${product.name} · ${part.name}` : product.name}`),
             ),
         ],
       });
+    }
     for (const failing of (product.repositoriesFailing ?? []).flatMap(rowPerApp))
-      repository(
-        failing,
-        slug,
-        named(product, partOf(product, failing.repo)),
-        look(product),
-        `/${encodeURIComponent(product.route ?? slug)}/repositories`,
-      );
+      repository(failing, slug, look(product), `${hubOf(slug, product)}/repositories`);
   }
   const waiting = products
     .flatMap(({ slug, product, needs }) => needs.releases.map(release => ({ slug, product, release })))
     .sort((a, b) => a.release.createdAt.localeCompare(b.release.createdAt));
   for (const { slug, product, release } of waiting) {
-    const hub = `/${encodeURIComponent(product.route ?? slug)}`;
-    const href = `${hub}/releases/${encodeURIComponent(release.id)}`;
+    const href = `${hubOf(slug, product)}/releases/${encodeURIComponent(release.id)}`;
     const { title, detail, actions } = releaseRow(release);
-    const what = link(href, title);
+    const part = partOf(product, release.repo);
     const progress = progressOf(release);
     const isWaiting = progress !== "failed" && latest(release).state === "pending";
     releases.push({
       kind: "release",
       slug,
       product: look(product),
-      who: named(product, partOf(product, release.repo)),
-      since: isWaiting
-        ? `Waiting ${waitedFor(release.createdAt)}`
-        : `Approved ${agoText(latest(release).decidedAt ?? release.createdAt)}`,
-      what,
-      alone: what.cloneNode(true),
+      name: `${part?.name ?? product.name} ${versionOf(release)}`,
+      href,
+      note: progress === "waiting" && !problemWith(release.id) ? waitingNote(part && product.name, release) : detail,
+      what: link(href, title),
       detail,
       waiting: isWaiting ? waitedFor(release.createdAt) : null,
-      release: release.id,
+      release,
       actions: [isWaiting && progress !== "confirming" && action(href, "Review", versionOf(release)), ...actions],
     });
   }
@@ -213,24 +210,23 @@ export function needRows(products, unowned, guardian) {
     .flatMap(({ slug, product, needs }) => needs.replies.map(item => ({ slug, product, item })))
     .sort((a, b) => (a.item.replyOwedAt ?? "").localeCompare(b.item.replyOwedAt ?? ""));
   for (const { slug, product, item } of owed) {
-    const href = `/${encodeURIComponent(product.route ?? slug)}/inbox/${encodeURIComponent(item.id)}`;
+    const href = `${hubOf(slug, product)}/inbox/${encodeURIComponent(item.id)}`;
     const title = itemTitle(item);
-    const what = link(href, title);
     const waited = item.replyOwedAt ? waitedFor(item.replyOwedAt) : null;
     replies.push({
       kind: "reply",
       slug,
       product: look(product),
-      who: product.name,
-      since: waited ? `Waiting ${waited}` : "",
-      what,
-      alone: what.cloneNode(true),
+      name: title,
+      href,
+      note: product.name,
+      what: link(href, title),
       detail: item.preview ?? "Owed a reply",
       waiting: waited,
       actions: [action(`${href}?reply`, "Reply", `to ${title}`)],
     });
   }
   for (const failing of unowned.flatMap(rowPerApp))
-    repository(failing, "repositories", "Other repositories", { icon: null, colour: null }, OTHER_REPOSITORIES);
+    repository(failing, "repositories", { icon: null, colour: null }, OTHER_REPOSITORIES);
   return [...health, ...releases, ...replies, ...repositories];
 }

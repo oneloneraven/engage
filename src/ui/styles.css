@@ -241,20 +241,99 @@ main:focus,
   min-height: 44px;
 }
 
-.home,
-.home-body {
+.summary {
   display: flex;
   flex-direction: column;
-  gap: var(--step-5);
+  gap: 36px;
+  max-width: 720px;
+  padding: var(--step-2) 0 var(--step-5);
+}
+
+.summary h2 {
+  width: fit-content;
+  margin: 0;
+  font: 700 27px / 1.14 var(--font-display);
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.summary .fires h2,
+.summary .calm h2 {
+  font-size: 38px;
+  line-height: 1.08;
+}
+
+.summary .fires h2 {
+  background: linear-gradient(90deg, var(--flame), var(--attention), var(--gold)) text;
+  color: transparent;
+}
+
+.summary p {
+  margin: var(--step-1) 0 0;
+  font-size: 15px;
+}
+
+.summary ul {
+  margin: var(--step-3) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.summary li {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: var(--step-3);
+  min-height: 62px;
+  padding: var(--step-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.summary .nav-icon {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  background: var(--raised);
+  border-radius: 7px;
+}
+
+.summary .steps {
+  flex-flow: row wrap;
+}
+
+.summary li > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.summary .going-on {
+  flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
 }
 
-.home {
-  container: home / inline-size;
+.summary .going-on > a {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
 }
 
-.cs-table:not(.home-table) .what a,
-.cs-table:not(.home-table) .what span {
+/* The whole row opens what it names, except where it has a button. */
+.summary .going-on > a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.summary .row-actions {
+  position: relative;
+  flex: none;
+}
+
+.cs-table .what a,
+.cs-table .what span {
   color: var(--text);
   font-weight: 600;
 }
@@ -1389,12 +1468,8 @@ button:disabled {
   --icon: 16px;
 }
 
-.product-icon-20 {
-  --icon: 20px;
-}
-
-.product-icon-24 {
-  --icon: 24px;
+.product-icon-32 {
+  --icon: 32px;
 }
 
 .product-icon-36 {
@@ -1409,138 +1484,6 @@ button:disabled {
   display: none;
 }
 
-.home .cs-panel-meta {
-  margin-left: 0;
-}
-
-.home-table {
-  table-layout: fixed;
-}
-
-.home-table td,
-.home-table th {
-  height: auto;
-  overflow: hidden;
-  vertical-align: middle;
-}
-
-.home-table tbody td,
-.home-table tbody th {
-  padding: 6px var(--step-3);
-  border-bottom: 1px solid var(--line);
-  color: var(--text);
-  font-size: var(--text-table);
-  font-weight: 400;
-  text-align: left;
-}
-
-.home-table tbody:last-child tr:last-child > * {
-  border-bottom: 0;
-}
-
-.home-table.needs th:nth-child(3),
-.home-table.needs tbody td.cs-actions,
-.home-table.inbox th:nth-child(n + 2):nth-child(-n + 4),
-.home-table.inbox tbody td.cs-num {
-  text-align: right;
-}
-
-.home-table.needs .what a {
-  color: var(--text);
-}
-
-/* Only where there are columns: on stacked rows the widths would squeeze the names. */
-@container home (min-width: 881px) {
-  .home-table tbody tr:last-child > td {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .home-table tbody:last-child tr:last-child > td {
-    border-bottom: 0;
-  }
-
-  .home-table.needs th:nth-child(1) {
-    width: 280px;
-  }
-
-  .home-table.needs th:nth-child(3) {
-    width: 290px;
-  }
-
-  .home-table.inbox th:nth-child(1) {
-    width: 24%;
-  }
-
-  .home-table.inbox th:nth-child(n + 2):nth-child(-n + 4) {
-    width: 11%;
-  }
-
-  .home-table.products th:nth-child(1) {
-    width: 20%;
-  }
-}
-
-.named {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.named > a {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.named > .cell {
-  flex: 1;
-}
-
-.home-table .product-group > th {
-  height: 40px;
-  background: color-mix(in srgb, var(--raised) 55%, transparent);
-}
-
-.product-group .named > a {
-  font: 700 var(--text-heading) / 1.4 var(--font-display);
-}
-
-.home-table .part-name {
-  padding-left: calc(var(--step-3) + 34px);
-}
-
-.cell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.cell-primary,
-.cell-secondary {
-  display: flex;
-  align-items: center;
-  gap: var(--step-2);
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.cell-primary {
-  min-height: 26px;
-  font-weight: 600;
-}
-
-.cell-secondary {
-  min-height: 18px;
-  color: var(--muted);
-  font-size: var(--text-small);
-  font-weight: 400;
-}
-
 .cell-text {
   min-width: 0;
   overflow: hidden;
@@ -1548,52 +1491,15 @@ button:disabled {
   white-space: nowrap;
 }
 
-.cell-primary .figure-today {
-  flex-shrink: 1000;
-  color: var(--muted);
-  font-size: var(--text-small);
-  font-weight: 400;
-}
-
-.cell-muted .cell-primary,
-div.cell-muted {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.cell-indent .cell-secondary {
-  padding-left: calc(6px + var(--step-2));
-}
-
-.cell-secondary a {
-  flex: none;
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-.cell-primary .figure-link {
-  display: flex;
-  min-width: 0;
-}
-
-.cell .promote,
 .version-line .promote {
   flex: none;
   flex-wrap: nowrap;
   margin: 0;
 }
 
-.cell .promote .cs-button,
 .version-line .promote .cs-button {
   height: 24px;
   padding: 0 var(--step-2);
-}
-
-/* Focus would be cut off by the lines' clipping if it sat outside. */
-.cell a:focus-visible,
-.cell button:focus-visible,
-.named a:focus-visible {
-  outline-offset: -2px;
 }
 
 .beta-version {
@@ -1606,135 +1512,9 @@ div.cell-muted {
   background: color-mix(in srgb, var(--attention) 16%, transparent);
 }
 
-.up {
-  color: var(--text);
-}
-
-.down {
-  color: var(--danger);
-}
-
-.inbox-number {
-  color: inherit;
-  display: inline-block;
-  min-width: 24px;
-  min-height: 24px;
-  font: 700 16px / 24px var(--font-display);
-  text-align: right;
-}
-
-.inbox-number.zero {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.inbox-number.owed {
-  color: var(--attention-text);
-}
-
 @media (pointer: coarse), (max-width: 47.99rem) {
-  .cell-primary:has(a, button) {
-    min-height: 44px;
-  }
-
-  .cell .promote .cs-button,
   .version-line .promote .cs-button {
     height: 44px;
-  }
-
-  .inbox-number {
-    min-width: 44px;
-    min-height: 44px;
-    line-height: 44px;
-  }
-}
-
-/* Too narrow for columns: each row becomes a block, and each cell carries its column's name. */
-@container home (width < 881px) {
-  .home-table,
-  .home-table tbody {
-    display: block;
-  }
-
-  .home-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .home-table tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--step-2) var(--step-3);
-    padding: var(--step-3);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .home-table tbody:last-child tr:last-child {
-    border-bottom: 0;
-  }
-
-  .home-table tbody tr > * {
-    display: block;
-    min-width: 0;
-    padding: 0;
-    border: 0;
-  }
-
-  .home-table tbody tr > :first-child,
-  .home-table tbody tr > [colspan],
-  .home-table.needs tbody tr > * {
-    grid-column: 1 / -1;
-  }
-
-  .home-table.needs tbody td.cs-actions {
-    text-align: left;
-  }
-
-  .home-table.inbox tr {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .home-table.inbox tbody td.cs-num {
-    grid-column: span 2;
-  }
-
-  .home-table.inbox tbody td.cs-num,
-  .home-table.inbox .inbox-number {
-    text-align: left;
-  }
-
-  .home-table.inbox .owed-since,
-  .home-table.inbox .latest {
-    grid-column: span 3;
-  }
-
-  .home-table tbody tr > .part-name {
-    padding: 0;
-  }
-
-  .home-table .product-group {
-    padding: var(--step-2) var(--step-3);
-    background: color-mix(in srgb, var(--raised) 55%, transparent);
-  }
-
-  .home-table .product-group > th {
-    height: auto;
-    background: transparent;
-  }
-
-  .home-table .part-name {
-    font-weight: 600;
-  }
-
-  .home-table.inbox .cell[data-label]::before,
-  .home-table.products .cell[data-label]::before {
-    content: attr(data-label);
-    color: var(--muted);
-    font-size: var(--text-small);
-    font-weight: 400;
   }
 }
 
@@ -1791,22 +1571,6 @@ div.cell-muted {
   }
 }
 
-.settings-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-control);
-  color: var(--muted);
-}
-
-.settings-link:hover,
-.settings-link[data-open] {
-  background: var(--raised);
-  color: var(--text);
-}
-
 .notifications .panel-body {
   font-size: var(--text-body);
 }
@@ -1857,17 +1621,16 @@ div.cell-muted {
   height: 100%;
 }
 
-/* A way out to the other tool, at the foot of the navigation and plainer than a product. */
-.cs-nav > .nav-tool {
-  gap: 4px;
+/* Settings and the way out to the other tool, plainer than a product. */
+.nav-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin-top: var(--step-3);
-  color: var(--muted);
-  font-size: var(--text-small);
 }
 
-.nav-tool svg {
-  width: 14px;
-  height: 14px;
+.nav-foot .cs-nav-item:not([aria-current]) {
+  color: var(--muted);
 }
 
 .steps {
@@ -1965,7 +1728,7 @@ div.cell-muted {
   height: 44px;
 }
 
-/* The phone layout: Home is the list of products, and a page may dock its actions at the bottom. */
+/* The phone layout: the navigation takes the page's place when it's open, and a page may dock its actions at the bottom. */
 @media (max-width: 47.99rem) {
   html:has(.dock:not([hidden])) {
     scroll-padding-bottom: 11rem;
@@ -1976,18 +1739,13 @@ div.cell-muted {
     display: none;
   }
 
-  .settings-link {
-    width: 44px;
-    height: 44px;
-  }
-
   .setting label {
     display: flex;
     align-items: center;
     min-height: 44px;
   }
 
-  .cs-body[data-nav-open] .cs-main:not(:has([role="alert"])),
+  .cs-body[data-nav-open] .cs-main,
   .skip:has(~ .cs-app .cs-body[data-nav-open]),
   .cs-nav > .cs-nav-item[href="/"] {
     display: none;
@@ -2001,11 +1759,7 @@ div.cell-muted {
     border-bottom: 0;
   }
 
-  .cs-body:has([role="alert"]) .cs-nav.cs-wide {
-    flex: none;
-  }
-
-  .cs-body[data-nav-open]:not(:has([role="alert"])) .nav-loading {
+  .nav-loading {
     display: block;
     margin: 0;
     padding: var(--step-4);
@@ -2054,13 +1808,25 @@ div.cell-muted {
     --icon: 40px;
   }
 
-  .cs-nav > .nav-tool {
-    gap: 6px;
-    justify-content: center;
-    height: 52px;
+  .nav-foot {
+    gap: 0;
     margin-top: auto;
-    font-size: 14px;
-    font-weight: 400;
+    padding: var(--step-2) 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav-foot .cs-nav-item {
+    gap: 14px;
+    height: 48px;
+    padding-left: var(--step-4);
+    border-radius: 0;
+    font-size: 15px;
+  }
+
+  .nav-foot .nav-icon {
+    height: 20px;
+    padding: 0;
+    background: none;
   }
 
   .cs-nav-toggle,
@@ -2088,11 +1854,17 @@ div.cell-muted {
   .cs-segmented button,
   .cs-nav-item,
   .cs-nav-toggle,
+  .cs-menu,
   .cs-home {
     height: 44px;
   }
 
+  .cs-menu {
+    width: 44px;
+  }
+
   .cs-topbar {
+    gap: var(--step-3);
     height: 72px;
     overflow: hidden;
   }
@@ -2111,6 +1883,7 @@ div.cell-muted {
     opacity: 0.06;
   }
 
+  .cs-topbar > .cs-menu,
   .cs-topbar > .cs-home,
   .cs-topbar > .cs-topbar-end {
     position: relative;
@@ -2150,9 +1923,7 @@ div.cell-muted {
     content: "";
   }
 
-  .cell-secondary a,
   .inbox-counts a,
-  .named > a,
   .passing a,
   .stack a:not(.cs-button) {
     display: inline-flex;

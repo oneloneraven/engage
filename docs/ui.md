@@ -47,11 +47,11 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ## The shell
 
-- **Top bar** (48px): the Engage mark and name, then when the page last updated and a settings icon at the far end. A page that doesn't refresh itself shows no time.
-- **Sidebar:** Home, each product, Other repositories, then a small link out to Guardian when its address is configured. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
+- **Top bar** (48px): the Engage mark and name, which lead to Home, then when the page last updated at the far end. A page that doesn't refresh itself shows no time.
+- **Sidebar:** Home, each product, Other repositories, then at the foot, plainer than the products and lined up with them, Settings and a link out to Guardian when its address is configured. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
   - **A page shows only when the product can use it.** In order: Overview, Inbox (it takes feedback or email), Releases, Health, Usage (it has a usage figure configured), its own pages, then Repositories (Guardian checks at least one). An address for a page a product can't use is Not found.
   - **Two counts.** Orange is what needs you: replies owed, releases waiting or failed, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. Every count ends at the same place, whether or not its row has a chevron. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
-- **Below 768px** the sidebar's list is Home, with larger icons. The top bar is 72px, with Engage's name in the fire colours over a faint flock, and the name comes back to Home from anywhere. There's no menu button and no bar at the bottom. A product page's title opens a sheet of that product's other pages.
+- **Below 768px** a menu button opens the sidebar's list, with larger icons, in place of the page; choosing something or pressing the button again closes it. The top bar is 72px, with Engage's name in the fire colours over a faint flock, and the name leads to Home from anywhere. There's no bar at the bottom. A product page's title opens a sheet of that product's other pages.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
 - **Page header:** the title, then a muted context line (such as counts) beside it. On a product's pages the title is the product's icon and name, with the page's name below it.
 
@@ -59,24 +59,19 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 ### Home
 
-Below 768px Home is the list of products, as the shell describes. At 768px and above it's a page header, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
+Home says what's going on in a few lines, the same at every width. Each part is a large heading over a plain ruled list, and shows only when there's something in it:
 
-1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), going out or failed, messages owed a reply (Reply, which opens the message with the composer), then failing repositories. Releases and replies are oldest first across every product. A repository with one failing check, or several with the same fix, has its Guardian buttons here; any other has Review, which opens it on its Repositories page. Each app Guardian doesn't recognise has a row of its own, with Allow the app. A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. With nothing to do, the section says so.
-2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Both times read the same way, as how long ago. Zero is muted, and a reply owed takes the attention colour.
-3. **Products**, one table in registry order: a header row per product with its icon and name, then a row per part (the registry's `parts`) with Production, Pre-release, Health, and Usage over the last 30 days.
-   - **Production** is the version and when Engage first saw it. A new version, here or as a pre-release, shows once its deploy has finished, not when its release is published or while it waits for approval.
-   - **Pre-release** is the newest one that isn't out to everyone, with how many releases and how long it is ahead of production, turning to the attention tint after the product's set number of days. It leads to the product's Releases, where it can be promoted.
-   - **Health** is a dot and word, then why it isn't healthy, or the part's 30-day error rate and latest p95, or when it was last checked if it has no request figures.
-   - **Usage** is the part's first headline figure with today's count so far and its change, leading to its details. Internal tools say so instead.
-   - A cell with nothing to show says which: "Not tracked" (no release source), "Not monitored", "No pre-release" or "No data yet", with a Set up link where a runbook turns it on.
+1. **"Things are on fire."**, in the fire colours: each failing or degraded part, failed release and repository with failing checks.
+2. **"A fledgling is ready to leave the nest."**: releases waiting, with Approve on the row, and those on their way out with the step they've reached. They are oldest first across every product. The heading counts those waiting, or says what has left when none is.
+3. **"There is post waiting for you."**: a row per product, with how many messages are owed a reply, how long the oldest has waited and how many are unread. It opens the product's inbox, filtered to the replies owed when there are any. Products owed a reply come first.
 
-When the page is too narrow for columns, each row becomes a block and each cell carries its column's name. Nothing scrolls sideways.
+With nothing in any of them it says "All quiet in the nest." A row opens what it names from anywhere on it: the product's Health, the release, or the repository on its Repositories page. Approving comes back here. A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. What else can be done about something, such as Guardian's buttons, is in its product's Needs you.
 
 ### Product hub
 
 `/<route>` is a product's Overview, and its other pages are at `/<route>/<page>`. Each is titled with the product's icon (or its swatch when it has none) and name, with the page's name below. The sidebar moves between them.
 
-- **Overview** is the product's Needs you table (each row stacks where it's too narrow for columns), an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, then a panel for each of the product's parts: each headline usage figure with its sparkline, its health, its production version, its pre-release (how far ahead it is and what its Alpha testers have) and its latest release. It links to where things are done: versions lead to Releases.
+- **Overview** is the product's Needs you table (each row stacks where it's too narrow for columns; most urgent first: failing or degraded parts, releases, messages owed a reply, then failing repositories, each with its actions), an Inbox card with its counts by status (new, open, reply owed), each linking to the inbox filtered to it, then a panel for each of the product's parts: each headline usage figure with its sparkline, its health, its production version, its pre-release (how far ahead it is and what its Alpha testers have) and its latest release. It links to where things are done: versions lead to Releases.
 - Releases and Health show for every product. One that isn't set up says what it would show and links to the runbook that turns it on.
 - **Health** is a table of the product's monitors with a status dot and word each, then a panel per Worker with its production requests, availability and server-error rate over 30 days and its latest day's p95, each with a 90-day line and a link to the Cloudflare saved query that breaks it down, with a button to the Cloudflare dashboard above them. A product that doesn't record its requests says they aren't measured yet. Below them, Cloudflare usage lists the product's Workers and D1 usage over the last 30 days, read hourly, beside the whole account's and what the Workers Paid plan includes each month, because the allowance is shared. **Usage** is a panel per engagement figure with its 30-day number, its change and a 90-day sparkline.
 - **Every usage figure says how far it goes.** The 30-day number, its change and its line cover finished days, and today's count so far, read hourly, sits beside them ("12 so far today"). A figure that is a level rather than a count per day, such as active climbers, shows its latest reading instead ("Up to date today"). One with no reading in the last two hours says "Up to yesterday". GitHub's downloads have no count for today until the 03:17 UTC job has stored the total they're counted from.
@@ -119,7 +114,7 @@ The open release shows its facts, the PRs included and CI status with a link to 
 **How a release is going** shows in its row, in place: Confirming, Approved, Deploying, then Live, or Failed with its GitHub run. Infrastructure says Applied and an Alpha says Sent to Google, because Google still reviews it.
 
 - The GitHub run is the evidence. Its result is stored on the release (`outcome`, `ended_at`) once it finishes, by whichever asks first: the page, every five seconds for up to 30 minutes, or the five-minute job, for up to a week. Releases from before this have no outcome and say Approved.
-- A live release stays in Needs you until you leave the page, and isn't counted.
+- A live release stays in Needs you and on Home until you leave the page, and isn't counted.
 - A failed release needs you, and is counted, until a later one to the same place goes live or you dismiss it. Dismissing only hides it, and is recorded in the audit log.
 - Each step is announced once, and focus doesn't move. `src/ui/release-progress.js` holds all of this for every page.
 
@@ -140,7 +135,7 @@ The open release shows its facts, the PRs included and CI status with a link to 
 - **A panel per repository with something failing or unknown**, failing ones first. Each check has its mark, name and state, then the reason with quoted names as code. Unknown checks follow the failing ones and aren't counted.
 - **Every check's buttons open Guardian**, never a file on GitHub. The first is named for the fix: Review and accept, Allow the app, or Open in Guardian when there's no more exact name. The second is Add exception. Opening one saves nothing. Guardian sends each as a path, and Engage drops anything that isn't a path on Guardian's page.
 - **Passing every check** is a line per repository, linking to it on GitHub.
-- Only Fail needs you: each failing repository is a row in Home's Needs you table, and so is each unrecognised app.
+- Only Fail needs you: each failing repository is a row in its product's Needs you and under Home's fire heading, and so is each unrecognised app.
 
 ## Components and conventions
 
@@ -149,7 +144,7 @@ The open release shows its facts, the PRs included and CI status with a link to 
 - **Tables:** a wide table scrolls inside its panel and never scrolls the page sideways. Below 768px a table with more than a name and a number (`stackedTable`) becomes a block per row, each cell under its column's name. Long subjects and names truncate in the cell and keep their actions in view.
 - **Sparklines** are a line in the product colour with a fill below, and each has `role="img"` and a label saying what it shows and which way it's going.
 - **Empty states** are one sentence and the next action, if there is one. They are never styled as errors.
-- **Fire:** the mark, the short rule beside a Needs you heading, and the attention fill on approve actions. Nothing else.
+- **Fire:** the mark, Engage's name on a phone, Home's fire heading, and the attention fill on a product's approve actions. Nothing else.
 - **Copy:** second person, plain verbs, sentence case. Errors say what happened and what to do.
 - **Live updates:** every minute while the page is visible, at once when you come back to it, and after a decision made in Engage, the open page checks for changes: the navigation counts, Home, a product's header and Overview, its Inbox list, Releases (the lists, and the open release when it was decided elsewhere), Health, Usage and Repositories. A request with no answer after 10 seconds is given up, and a check that fails is tried again 5 seconds later, up to three times, before the next minute's. Only what changed is redrawn. Focus stays on the same control, or the same link in the same panel; a redraw waits while you're typing in a field it would replace, and the open release waits while a note is written or a decision is settling. The open message doesn't refresh, so a reply being written is never disturbed, and nor does a figure's breakdown, which is daily data read from outside Engage on each request. Home and the product header say "Updated" with the time every part of the page last refreshed; views that don't refresh (a breakdown, the junk view, a product's own pages) don't show it.
 - **Motion:** responses to actions only (a short fade when a row leaves a list, the composer expanding). `prefers-reduced-motion` removes it.
@@ -159,4 +154,3 @@ The open release shows its facts, the PRs included and CI status with a link to 
 - The UI is vanilla JavaScript modules in `src/ui/`, built with Vite. The package's `index.css` loads first, then `src/ui/styles.css` for what is Engage's own. No inline `style` attributes: the CSP forbids them.
 - Engage keeps only the styles the package doesn't cover, and a rule no page uses is deleted.
 - **Tests:** the end-to-end and axe suites cover every page in both themes at phone and desktop widths, as the [coding standards](coding-standards.md#web-app) require.
-- Home's actions reuse the existing item, quote and reply operations.

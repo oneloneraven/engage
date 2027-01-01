@@ -2,6 +2,7 @@ import { h, link } from "./dom.js";
 import { environmentName } from "./format.js";
 
 export const BLANK = "–";
+export const REPOSITORY_ICON = ["M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"];
 
 /**
  * @typedef {import("./dom.js").Child} Child
@@ -11,7 +12,7 @@ export const BLANK = "–";
 /**
  * A product's icon, or its colour swatch at the same size when it has none. Its name is always beside it.
  * @param {{ icon?: string | null, colour: string | null }} product
- * @param {16 | 20 | 24 | 36} size
+ * @param {16 | 32 | 36} size
  * @returns {HTMLElement}
  */
 export const productIcon = ({ icon, colour }, size) =>
@@ -116,43 +117,6 @@ export function stackedTable(columns, rows, className = "") {
  */
 export const emptyRow = (columns, text) =>
   h("tr", { "data-kind": "empty" }, h("td", { class: "quiet", colspan: columns }, text));
-
-const CONTROLS = ".visually-hidden, .cs-button";
-
-/**
- * One line of a cell. Plain strings are wrapped so they can be cut short, and the whole line is in its title, without
- * the names of any buttons in it.
- * @param {string} name
- * @param {Child | Child[]} content
- */
-function cellLine(name, content) {
-  const parts = [content].flat();
-  const line = h(
-    "span",
-    { class: name },
-    parts.map(part => (typeof part === "string" ? h("span", { class: "cell-text" }, part) : part)),
-  );
-  const words = /** @type {HTMLElement} */ (line.cloneNode(true));
-  for (const control of words.querySelectorAll(CONTROLS)) control.remove();
-  const title = words.textContent?.trim();
-  if (title) line.title = title;
-  return line;
-}
-
-/**
- * A two-line cell: a value, then its detail. Neither line wraps, and an empty detail keeps its height.
- * @param {string} label the column's name, shown when a narrow screen stacks the row
- * @param {Child | Child[]} primary
- * @param {Child | Child[]} [secondary]
- * @param {{ muted?: boolean, indent?: boolean }} [options] `muted` says there's no value, and `indent` lines the detail up after a status dot
- */
-export const cell = (label, primary, secondary = null, { muted = false, indent = false } = {}) =>
-  h(
-    "div",
-    { class: `cell${muted ? " cell-muted" : ""}${indent ? " cell-indent" : ""}`, "data-label": label },
-    cellLine("cell-primary", primary),
-    cellLine("cell-secondary", secondary),
-  );
 
 /**
  * A small button-styled link for a table row.

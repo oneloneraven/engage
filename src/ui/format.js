@@ -197,23 +197,6 @@ export const aheadText = (beta, now = Date.now()) =>
  */
 export const environmentName = environment => (environment === "beta" ? "pre-release" : environment);
 
-const UNITS = /** @type {Record<string, [string, string]>} */ ({
-  visits: ["visit", "visits"],
-  downloads: ["download", "downloads"],
-  "site-downloads": ["download", "downloads"],
-  "active-users": ["active climber", "active climbers"],
-});
-
-/**
- * A usage figure with its unit, or the bare number for a metric with no known unit.
- * @param {string} metric
- * @param {number} value
- */
-export function usageText(metric, value) {
-  const unit = Object.hasOwn(UNITS, metric) ? UNITS[metric][value === 1 ? 0 : 1] : "";
-  return `${formatCount(value)}${unit && ` ${unit}`}`;
-}
-
 /** @param {number | null} change */
 export function usageChange(change) {
   if (change === null) return "";

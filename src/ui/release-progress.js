@@ -227,10 +227,10 @@ export function pageApprovedFrom(id) {
  * The link that goes to Coraxia to approve a release, and remembers where you were.
  * @param {Release} release
  * @param {string} text
- * @param {{ small?: boolean, about?: string }} [options]
+ * @param {{ small?: boolean, about?: string, tone?: "attention" | "primary" }} [options]
  */
-export function approveLink(release, text, { small = true, about = versionOf(release) } = {}) {
-  const attributes = { class: `cs-button${small ? " cs-small" : ""} cs-attention`, href: release.approveUrl ?? "" };
+export function approveLink(release, text, { small = true, about = versionOf(release), tone = "attention" } = {}) {
+  const attributes = { class: `cs-button${small ? " cs-small" : ""} cs-${tone}`, href: release.approveUrl ?? "" };
   const link = h("a", attributes, text, small && h("span", { class: "visually-hidden" }, ` ${about}`));
   link.addEventListener("click", () => rememberApproving(release.id));
   return link;
