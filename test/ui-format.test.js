@@ -13,7 +13,6 @@ import {
   senderName,
   todayText,
   usageChange,
-  usageText,
 } from "../src/ui/format.js";
 
 test("how long ago, in the largest whole unit", () => {
@@ -71,10 +70,7 @@ test("a health status and a monitor status each pick the colour of their dot", (
   ]);
 });
 
-test("usage has its unit and its change on the 30 days before", () => {
-  expect(usageText("visits", 1420)).toBe("1,420 visits");
-  expect(usageText("downloads", 1)).toBe("1 download");
-  expect(usageText("something-else", 7)).toBe("7");
+test("usage has its change on the 30 days before", () => {
   expect(usageChange(40)).toBe("▲ 40% on previous 30 days");
   expect(usageChange(-5)).toBe("▼ 5% on previous 30 days");
   expect(usageChange(0)).toBe("Same as previous 30 days");

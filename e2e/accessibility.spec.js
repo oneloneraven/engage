@@ -7,7 +7,7 @@ const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
 const PAGES = [
-  { name: "Home", path: () => "/", ready: "#products-title" },
+  { name: "Home", path: () => "/", ready: ".summary" },
   { name: "Product overview", path: () => "/climbing-logbook", ready: "#part-web-app" },
   { name: "Core Suite overview", path: () => "/core", ready: "#part-engage" },
   { name: "Core Suite releases", path: () => "/core/releases", ready: "#environments-title" },
@@ -257,7 +257,7 @@ for (const colorScheme of ["light", "dark"])
           ],
         });
         await browser.url("/");
-        await $("tr[data-kind=release]").waitForExist();
+        await $(".summary li[data-kind=release]").waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
       });
@@ -302,6 +302,7 @@ for (const colorScheme of ["light", "dark"])
       if (label === "phone") {
         it("the list of products has no WCAG 2.2 AA violations", async () => {
           await browser.url("/");
+          await $("button[aria-label=Menu]").click();
           await $("#nav-toggle-deaftly").click();
           expect(await violations()).toEqual([]);
           await browser.execute(() => localStorage.clear());

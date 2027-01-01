@@ -4,7 +4,6 @@ import { agoText, healthTone, healthWord, requestText } from "./format.js";
 /** @typedef {import("./api.js").PartSignal} PartSignal */
 
 const HEALTH_RUNBOOK = "health-and-engagement.md#1-health-from-better-stack";
-const USAGE_RUNBOOK = "health-and-engagement.md";
 const RELEASE_RUNBOOK = "release-gate.md";
 
 /**
@@ -15,9 +14,6 @@ const setUp = (runbook, what) => runbookLink(runbook, "Set up", h("span", { clas
 
 /** @param {PartSignal} part */
 export const setUpReleases = ({ name }) => setUp(RELEASE_RUNBOOK, `releases for ${name}`);
-
-/** @param {PartSignal} part */
-export const setUpUsage = ({ name }) => setUp(USAGE_RUNBOOK, `usage for ${name}`);
 
 /** A part's health as a dot and a word. @param {PartSignal} part */
 export function healthMark({ health }) {

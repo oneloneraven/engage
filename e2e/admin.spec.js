@@ -185,9 +185,10 @@ describe("shell", () => {
       for (const width of [1280, 375]) {
         await browser.setViewport({ width, height: 900 });
         await browser.url("/");
+        if (width === 375) await $("button[aria-label=Menu]").click();
         await expect(navItem("Guardian")).toHaveAttribute("href", "http://127.0.0.1:4177");
         await expect(navItem("Guardian")).toBeDisplayed();
-        await expect($("nav[aria-label=Main] > :last-child")).toHaveText("Guardian");
+        await expect($("nav[aria-label=Main] > :last-child > :last-child")).toHaveText("Guardian");
       }
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
@@ -212,6 +213,7 @@ describe("shell", () => {
           },
           noProductRepositoriesFailing: [{ repo: "oneloneraven/x", failing: [] }],
         }));
+        if (width === 375) await $("button[aria-label=Menu]").click();
         if ((await navToggle("cl").getAttribute("aria-expanded")) === "false") await navToggle("cl").click();
         const ends = await browser.execute(() =>
           [...document.querySelectorAll("nav[aria-label=Main] .cs-nav-count:last-child")]
@@ -226,26 +228,52 @@ describe("shell", () => {
     }
   });
 
-  it("says when it updated and links to Settings at the far end, with no state of Guardian's", async () => {
+  it("says when it updated at the far end, except on a page that doesn't refresh itself", async () => {
     await browser.url("/");
     await expect($(".cs-topbar time.updated")).toHaveText(expect.stringMatching(/^Updated \d\d:\d\d$/));
     await expect($(".cs-topbar")).not.toHaveText(expect.stringContaining("repositories"));
-    await $(".cs-topbar").$("a[aria-label=Settings]").click();
+    await navItem("Settings").click();
     await expect($("h1")).toHaveText("Settings");
     await expect($(".cs-topbar time.updated")).not.toBeDisplayed();
-    await expect($(".cs-home")).not.toBeDisplayed();
   });
 
-  it("closes Settings from the same icon, back to the page before it", async () => {
-    await browser.url("/climbing-logbook/inbox?status=replied");
-    await $("a[aria-label=Settings]").click();
-    await expect($("h1")).toHaveText("Settings");
-    await $("a[aria-label='Close settings']").click();
-    await expect(browser).toHaveUrl(expect.stringMatching(/\/climbing-logbook\/inbox\?status=replied$/));
-    await expect($("a[aria-label=Settings]")).toBeExisting();
-    await browser.url("/settings");
-    await $("a[aria-label='Close settings']").click();
-    await expect(browser).toHaveUrl(expect.stringMatching(/:\d+\/$/));
+  it("links to Settings and Guardian at the foot of the navigation, lined up with the products", async () => {
+    try {
+      for (const width of [1280, 375]) {
+        await browser.setViewport({ width, height: 900 });
+        await browser.url("/");
+        if (width === 375) await $("button[aria-label=Menu]").click();
+        await expect(navItem("Settings")).toBeDisplayed();
+        await expect(navToggle("deaftly")).toBeDisplayed();
+        const { icons, names } = await browser.execute(() => {
+          const rows = [...document.querySelectorAll(".cs-nav-branch .cs-nav-row, .nav-foot > *")];
+          const centre = (/** @type {Element | null} */ el) => {
+            const { left, width } = /** @type {Element} */ (el).getBoundingClientRect();
+            return Math.round(left + width / 2);
+          };
+          return {
+            icons: rows.map(row => centre(row.querySelector(".product-icon, .nav-icon"))),
+            names: rows.map(row =>
+              Math.round(/** @type {Element} */ (row.querySelector(".cs-nav-text")).getBoundingClientRect().left),
+            ),
+          };
+        });
+        expect(icons.length).toBeGreaterThan(3);
+        expect(new Set(icons).size).toBe(1);
+        expect(new Set(names).size).toBe(1);
+      }
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
+  });
+
+  it("comes back to Home from Engage's name", async () => {
+    await browser.url("/climbing-logbook/inbox");
+    await expect($(".cs-brand")).not.toHaveAttribute("aria-current");
+    await $(".cs-brand").click();
+    await expect($("h1")).toHaveText("Home");
+    expect(new URL(await browser.getUrl()).pathname).toBe("/");
+    await expect($(".cs-brand")).toHaveAttribute("aria-current", "page");
   });
 
   it("opens Home at the very top on a phone, with the top bar showing", async () => {
@@ -261,7 +289,7 @@ describe("shell", () => {
       await browser.execute(() =>
         /** @type {HTMLElement} */ (document.querySelector(".cs-topbar a[href='/']")).click(),
       );
-      await expect($("#main-nav")).toBeFocused();
+      await expect($("h1")).toHaveText("Home");
       expect(await browser.execute(() => window.scrollY)).toBe(0);
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
@@ -382,15 +410,10 @@ describe("shell", () => {
   });
 });
 
-const section = id => $(`section[aria-labelledby="${id}-title"]`);
-const needsRow = kind => $(`[aria-labelledby="needs-title"] tr[data-kind="${kind}"]`);
-const inboxRow = slug => $(`[aria-labelledby="inbox-title"] tr[data-product="${slug}"]`);
-const productRow = slug => $(`[aria-labelledby="products-title"] tr.product-group[data-product="${slug}"]`);
-const partRow = (slug, part) =>
-  $(`[aria-labelledby="products-title"] tr.product-part[data-product="${slug}"][data-part="${part}"]`);
-const cellOf = (row, label) => row.$(`.cell[data-label="${label}"]`);
-const linesOf = async cell => [await cell.$(".cell-primary").getText(), await cell.$(".cell-secondary").getText()];
-const USAGE = "Usage, last 30 days";
+const section = id => $(`.summary section.${id}`);
+const needsRow = kind => $(`.summary li[data-kind="${kind}"]`);
+const postRow = slug => $(`.summary li[data-kind="post"][data-product="${slug}"]`);
+const headings = () => $$(".summary h2").map(el => el.getText());
 
 const PRODUCT_COUNTS = { new: 0, open: 0, replyOwed: 0 };
 const NO_ITEMS = { items: [], next: null };
@@ -415,303 +438,129 @@ const waitingRelease = (id, rest = {}) => ({
   ...rest,
 });
 
+const hoursAgo = hours => new Date(Date.now() - hours * 3_600_000).toISOString();
+
 describe("home", () => {
-  it("is three sections, with no stat tiles", async () => {
+  it("says what's waiting from the real data, with no tables", async () => {
     await browser.url("/");
-    await expect($("h1.cs-title")).toHaveText("Home");
-    await expect($(".cs-page-header .cs-context")).not.toBeExisting();
-    for (const [id, title, description] of [
-      ["needs", "Needs you", "Health, releases, replies and repositories · most urgent first"],
-      ["inbox", "Inbox", "Feedback and email, per product"],
-      ["products", "Products", "What's live where, and how it's running"],
-    ]) {
-      await expect(section(id).$("h2")).toHaveText(title);
-      await expect(section(id).$(".cs-panel-meta")).toHaveText(description);
-    }
-    await expect($$(".home section.cs-panel")).toBeElementsArrayOfSize(3);
-    await expect($(".home .cs-stat, .home svg.sparkline, .home .inbox-counts")).not.toBeExisting();
+    await expect($("h1")).toHaveText("Home");
+    await expect(needsRow("release")).toBeExisting();
+    await expect(section("post").$("h2")).toHaveText("There is post waiting for you.");
+    await expect($("main table")).not.toBeExisting();
   });
 
-  it("says when a healthy part with no request figures was checked, not that something isn't tracked", async () => {
-    await mockHome({ counts: homeCounts() });
-    await browser.url("/");
-    const web = partRow("cl", "web-app");
-    await web.waitForExist();
-    await expect(cellOf(web, "Health").$(".cell-secondary")).toHaveText(
-      expect.stringMatching(/^Checked (just now|\d+ minutes? ago)$/),
-    );
-  });
-
-  it("lists a waiting release under Needs you with its part and how long it has waited", async () => {
-    await browser.url("/");
-    const release = needsRow("release");
-    await expect(release.$(".who .cell-primary")).toHaveText("Climbing Logbook · Web app");
-    await expect(release.$(".who .cell-secondary")).toHaveText(expect.stringMatching(/^Waiting \d+ minutes$/));
-    await expect(release.$("img.product-icon")).toHaveAttribute("alt", "");
-    await expect(release.$(`.what a[href="/climbing-logbook/releases/${SHARED_RELEASE}"]`)).toHaveText(
-      "v1.14.0 is waiting to go to production",
-    );
-    await expect(release.$(".what .cell-secondary")).toHaveText("oneloneraven/climbing-logbook");
-    await expect(release.$("a*=Review")).toBeExisting();
-  });
-
-  it("lists each message owed a reply, linking straight to it, after releases", async () => {
-    await browser.url("/");
-    const reply = needsRow("reply");
-    await expect(reply.$(".who .cell-primary")).toHaveText("Climbing Logbook");
-    await expect(reply.$(".who .cell-secondary")).toHaveText(expect.stringMatching(/^Waiting \d+ minutes$/));
-    await expect(reply.$(`.what a[href="${CL_INBOX}/${SHARED_OWED}"]`)).toHaveText("The map is blank");
-    await expect(reply.$(".what .cell-secondary")).toHaveText("The map stays blank on my phone.");
-    await expect(reply.$("a*=Reply")).toHaveAttribute("href", `${CL_INBOX}/${SHARED_OWED}?reply`);
-    const kinds = await $$('[aria-labelledby="needs-title"] tbody tr').map(tr => tr.getAttribute("data-kind"));
-    expect(kinds.indexOf("reply")).toBeGreaterThan(kinds.indexOf("release"));
-  });
-
-  it("names an unhealthy part and a release, and a release matching no part by its product alone", async () => {
-    await mockHome({
-      counts: homeCounts({ releasesWaiting: 2 }),
-      releases: {
-        releases: [waitingRelease("r1"), waitingRelease("r2", { repo: "oneloneraven/elsewhere", approveUrl: null })],
-      },
+  it("puts out fires first, then releases, then the post", async () => {
+    const counts = homeCounts({
+      releasesWaiting: 1,
+      guardianConnected: true,
+      noProductRepositoriesFailing: [
+        { repo: "oneloneraven/engage", name: "engage", failing: 2, stale: false, checks: TWO_CHECKS },
+      ],
     });
+    await mockHome({ counts, releases: { releases: [waitingRelease("r1")] } });
     await browser.url("/");
+    await expect(section("fires").$("h2")).toHaveText("Things are on fire.");
+    await expect(section("fires").$("p")).toHaveText("Put out the things that are on fire. With haste.");
+    expect(await headings()).toEqual([
+      "Things are on fire.",
+      "A fledgling is ready to leave the nest.",
+      "There is post waiting for you.",
+    ]);
     const health = needsRow("health");
-    await expect(health.$(".who .cell-primary")).toHaveText("Deaftly · Website");
-    await expect(health.$(".who .cell-secondary")).toHaveText(expect.stringMatching(/^Checked \d+ minutes ago$/));
-    await expect(health.$(".what .cell-primary")).toHaveText("Health is degraded");
-    await expect(health.$(".what .cell-secondary")).toHaveText("2 of 5 regions failing");
-    await expect(health.$("a*=Open in Better Stack")).toHaveAttribute("rel", "noopener noreferrer");
-    await expect($$('[aria-labelledby="needs-title"] tr[data-kind="release"]')).toBeElementsArrayOfSize(2);
-    const rows = await $$('[aria-labelledby="needs-title"] tbody tr');
-    expect(await rows.map(row => row.getAttribute("data-kind"))).toEqual(["health", "release", "release"]);
-    await expect(rows[1].$("a*=Approve release")).toHaveElementClass("cs-attention");
-    await expect(rows[2].$(".who .cell-primary")).toHaveText("Climbing Logbook");
-    await expect(rows[2].$("a*=Approve release")).not.toBeExisting();
-    await expect(rows[2].$("a*=Review")).toHaveAttribute("href", "/climbing-logbook/releases/r2");
-    await expect($("nav[aria-label=Main]").$("a*=Deaftly").$(".cs-nav-count")).toHaveText(expect.stringContaining("1"));
-    await browser.mockRestoreAll();
+    await expect(health.$("a")).toHaveText("Website is degraded");
+    await expect(health.$("a")).toHaveAttribute("href", "/deaftly/health");
+    await expect(health.$(".muted")).toHaveText("Deaftly · 2 of 5 regions failing");
+    const repository = needsRow("repository");
+    await expect(repository.$("a")).toHaveText("engage has 2 checks failing");
+    await expect(repository.$("a")).toHaveAttribute("href", "/other-repositories#oneloneraven/engage");
+    await expect(repository.$(".muted")).toHaveText("Default branch ruleset, Labels");
   });
 
-  it("lists waiting releases oldest first, whichever product each belongs to", async () => {
-    const hoursAgo = hours => new Date(Date.now() - hours * 3_600_000).toISOString();
+  it("is all quiet when nothing needs you", async () => {
+    await mockHome({ counts: { new: 0, open: 0, replyOwed: 0, releasesWaiting: 0, byProduct: {} } });
+    await browser.url("/");
+    await expect(section("calm").$("h2")).toHaveText("All quiet in the nest.");
+    await expect(section("calm").$("p")).toHaveText(
+      "Nothing is on fire, the post is answered and every fledgling has flown.",
+    );
+    expect(await headings()).toHaveLength(1);
+    await expect($(".summary ul")).not.toBeExisting();
+  });
+
+  it("lists waiting releases oldest first, each with its part, and Approve where it can be approved", async () => {
     const deaftly = { product: "deaftly", productName: "Deaftly", repo: "oneloneraven/deaftly-website" };
     await mockHome({
-      counts: homeCounts({ releasesWaiting: 4 }),
+      counts: homeCounts({ releasesWaiting: 3 }),
       releases: {
         releases: [
-          waitingRelease("r1", { ...deaftly, ref: "v4.0.0", createdAt: hoursAgo(1) }),
-          waitingRelease("r2", { ref: "v3.0.0", createdAt: hoursAgo(2) }),
-          waitingRelease("r3", { ...deaftly, ref: "v2.0.0", createdAt: hoursAgo(3) }),
-          waitingRelease("r4", { ref: "v1.0.0", createdAt: hoursAgo(4) }),
+          waitingRelease("r1", { ...deaftly, ref: "v3.0.0", createdAt: hoursAgo(1) }),
+          waitingRelease("r2", { ref: "v2.0.0", createdAt: hoursAgo(2), approveUrl: null }),
+          waitingRelease("r3", { ...deaftly, ref: "v1.0.0", createdAt: hoursAgo(3) }),
         ],
       },
     });
     await browser.url("/");
-    const waiting = $$('[aria-labelledby="needs-title"] tr[data-kind="release"] .what a');
-    await expect(waiting).toBeElementsArrayOfSize(4);
-    const links = await waiting.map(a => a.getText());
-    expect(links.map(text => text.split(" ")[0])).toEqual(["v1.0.0", "v2.0.0", "v3.0.0", "v4.0.0"]);
-    await browser.mockRestoreAll();
+    await expect(section("fledglings").$("h2")).toHaveText("3 fledglings are ready to leave the nest.");
+    const rows = $$('.summary li[data-kind="release"]');
+    await expect(rows).toBeElementsArrayOfSize(3);
+    expect(await rows.map(row => row.$(".going-on a").getText())).toEqual([
+      "Website v1.0.0",
+      "Climbing Logbook v2.0.0",
+      "Website v3.0.0",
+    ]);
+    await expect(rows[0].$(".going-on .muted")).toHaveText("Deaftly · To production · Waiting 3 hours");
+    await expect(rows[1].$(".going-on .muted")).toHaveText("To production · Waiting 2 hours");
+    await expect(rows[0].$("a*=Approve")).toHaveAttribute("href", "https://coraxia.example/approve?release=r3");
+    await expect(rows[1].$("a*=Approve")).not.toBeExisting();
+    await expect(rows[1].$(".going-on a")).toHaveAttribute("href", "/climbing-logbook/releases/r2");
   });
 
-  it("shows the inbox of each product that has one, each count opening it filtered", async () => {
+  it("counts each product's post, those owed a reply first, and opens what it counts", async () => {
+    const counts = homeCounts();
+    const { cl, deaftly } = counts.byProduct;
+    Object.assign(cl, { replyOwed: 0, unread: 6, oldestReplyOwedAt: null });
+    Object.assign(deaftly, { replyOwed: 2, unread: 1, oldestReplyOwedAt: hoursAgo(73) });
+    await mockHome({ counts });
+    await browser.url("/");
+    const rows = $$('.summary li[data-kind="post"]');
+    await expect(rows).toBeElementsArrayOfSize(2);
+    await expect(rows[0].$("a")).toHaveText("Deaftly");
+    await expect(rows[0].$("a")).toHaveAttribute("href", `${DEAFTLY_INBOX}?state=reply-owed`);
+    await expect(rows[0].$(".muted")).toHaveText("2 owed a reply, the oldest for 3 days · 1 unread");
+    await expect(rows[1].$("a")).toHaveAttribute("href", CL_INBOX);
+    await expect(rows[1].$(".muted")).toHaveText("6 unread");
+  });
+
+  it("says how long a single reply has been owed", async () => {
     await mockHome({ counts: homeCounts() });
     await browser.url("/");
-    await expect($$('[aria-labelledby="inbox-title"] tbody tr')).toBeElementsArrayOfSize(2);
-    expect(await $$('[aria-labelledby="inbox-title"] thead th').map(th => th.getText())).toEqual([
-      "Product",
-      "New",
-      "Open",
-      "Reply owed",
-      "Oldest reply owed",
-      "Latest message",
-    ]);
-    const cl = inboxRow("cl");
-    for (const [state, count] of [
-      ["new", "6"],
-      ["open", "12"],
-      ["reply-owed", "1"],
-    ])
-      await expect(cl.$(`a[href="${CL_INBOX}?state=${state}"]`)).toHaveText(
-        expect.stringMatching(new RegExp(`^${count}\\b`)),
-      );
-    await expect(cellOf(cl, "Reply owed").$("a")).toHaveElementClass("owed");
-    await expect(cellOf(cl, "Oldest reply owed")).toHaveText("30 minutes ago");
-    await expect(cellOf(cl, "Latest message")).toHaveText("2 hours ago");
-    const deaftly = inboxRow("deaftly");
-    await expect(cellOf(deaftly, "New").$("a")).toHaveElementClass("zero");
-    await expect(cellOf(deaftly, "Reply owed").$("a")).not.toHaveElementClass("owed");
-    await expect(cellOf(deaftly, "Oldest reply owed")).toHaveText("—");
-    await expect(cellOf(deaftly, "Latest message")).toHaveText("None yet");
-    await browser.mockRestoreAll();
+    await expect(postRow("cl").$(".muted")).toHaveText("1 owed a reply for 30 minutes");
   });
 
-  it("shows each product as a header row, then a row per part, from the real data", async () => {
+  it("opens what a row names from anywhere on it", async () => {
     await browser.url("/");
-    await partRow("cl", "web-app").waitForExist();
-    const order = await browser.execute(() =>
-      [...document.querySelectorAll('[aria-labelledby="products-title"] tbody tr')].map(row =>
-        [row.getAttribute("data-product"), row.getAttribute("data-part")].filter(Boolean).join("/"),
-      ),
-    );
-    expect(order).toEqual([
-      "beyond-borders",
-      "beyond-borders/website",
-      "brand",
-      "brand/website",
-      "cl",
-      "cl/web-app",
-      "core",
-      "core/engage",
-      "core/guardian",
-      "core/coraxia",
-      "deaftly",
-      "deaftly/app",
-      "deaftly/website",
-    ]);
-    await expect(productRow("core")).toHaveText("Core Suite");
-    await expect(productRow("core").$("img.product-icon")).toBeExisting();
-    const web = partRow("cl", "web-app");
-    expect(await linesOf(cellOf(web, "Production"))).toEqual(["v1.14.0", "Released 12 days ago"]);
-    await expect(cellOf(web, "Pre-release").$(".beta-version.amber")).toHaveText("v1.15.0");
-    await expect(cellOf(web, "Pre-release").$(".cell-secondary")).toHaveText("9 days ahead");
-    const app = partRow("deaftly", "app");
-    await expect(cellOf(app, "Pre-release").$("a")).toHaveAttribute("href", "/deaftly/releases");
-    await expect($(".home").$("button*=Promote")).not.toBeExisting();
-    expect(await linesOf(cellOf(app, "Production"))).toEqual(["v1.16.4", "Released 20 days ago"]);
-    expect(await linesOf(cellOf(app, "Health"))).toEqual(["Not monitored", expect.stringMatching(/^Set up/)]);
-    expect(await linesOf(cellOf(partRow("deaftly", "website"), "Pre-release"))).toEqual([
-      "No pre-release",
-      "Production is the latest",
-    ]);
-    const engage = partRow("core", "engage");
-    expect(await linesOf(cellOf(engage, USAGE))).toEqual(["Internal tool", ""]);
-    expect(await linesOf(cellOf(engage, "Health"))).toEqual(["Unknown", "Not checked yet"]);
-    expect(await linesOf(cellOf(partRow("core", "guardian"), "Production"))).toEqual([
-      "Not tracked",
-      expect.stringMatching(/^Set up/),
-    ]);
+    await postRow("cl").click({ x: 200 });
+    await expect($("h1")).toHaveText(expect.stringContaining("Inbox"));
   });
 
-  it("rules off each row across the whole table", async () => {
-    await browser.url("/");
-    await partRow("deaftly", "app").waitForExist();
-    const uneven = await browser.execute(
-      () =>
-        [...document.querySelectorAll(".home-table tbody tr")].filter(
-          row => new Set([...row.children].map(c => getComputedStyle(c).borderBottomWidth)).size > 1,
-        ).length,
-    );
-    expect(uneven).toBe(0);
-  });
-
-  it("shows request health, usage with its unit and change, and says what has no data yet", async () => {
+  it("fits at 360px and 1280px with long names", async () => {
     const counts = homeCounts();
-    const [web] = counts.byProduct.cl.signals.parts;
-    web.requests = { errorRate: 0.001, p95Ms: 210 };
-    web.engagement = [
-      {
-        metric: "visits",
-        label: "Visits",
-        value: 1420,
-        series: [],
-        change: 40,
-        link: null,
-        breakdown: true,
-        today: 12,
-        current: true,
-      },
-    ];
-    const [app, website] = counts.byProduct.deaftly.signals.parts;
-    app.requests = { errorRate: null, p95Ms: null };
-    app.engagement = [
-      { metric: "downloads", label: "Downloads", value: null, series: [], change: null, link: null, breakdown: false },
-    ];
-    website.health = { ...web.health };
-    await mockHome({ counts });
-    await browser.url("/");
-    const cl = partRow("cl", "web-app");
-    await cl.waitForExist();
-    expect(await linesOf(cellOf(cl, "Health"))).toEqual(["Healthy", "p95 210 ms · 0.1% errors"]);
-    await expect(cellOf(cl, USAGE).$('a[href="/climbing-logbook/usage/visits"]')).toHaveText(
-      expect.stringContaining("1,420 visits"),
-    );
-    await expect(cellOf(cl, USAGE).$(".figure-today")).toHaveText("12 so far today");
-    await expect(cellOf(cl, USAGE).$(".cell-secondary")).toHaveText("▲ 40% on previous 30 days");
-    const android = partRow("deaftly", "app");
-    expect(await linesOf(cellOf(android, "Health"))).toEqual(["Healthy", "No data yet"]);
-    expect(await linesOf(cellOf(android, USAGE))).toEqual(["No data yet", ""]);
-    const site = partRow("deaftly", "website");
-    expect(await linesOf(cellOf(site, "Health"))).toEqual(["Healthy", "Checked 2 minutes ago"]);
-    expect(await linesOf(cellOf(site, USAGE))).toEqual(["No data yet", expect.stringMatching(/^Set up/)]);
-    await browser.mockRestoreAll();
-  });
-
-  it("keeps a beta when production couldn't be read", async () => {
-    const counts = homeCounts();
-    const [app] = counts.byProduct.deaftly.signals.parts;
-    app.promoteRepo = "oneloneraven/deaftly";
-    app.beta = {
-      version: "v1.17.0",
-      production: null,
-      since: new Date(Date.now() - 3 * 86_400_000).toISOString(),
-      amber: false,
-    };
-    await mockHome({ counts });
-    await browser.url("/");
-    const row = partRow("deaftly", "app");
-    await row.waitForExist();
-    await expect(cellOf(row, "Production").$(".cell-primary")).toHaveText("Not tracked");
-    await expect(cellOf(row, "Pre-release").$(".beta-version")).toHaveText("v1.17.0");
-    await expect(cellOf(row, "Pre-release").$(".cell-secondary")).toHaveText("First seen 3 days ago");
-    await browser.mockRestoreAll();
-  });
-
-  it("truncates long names and versions with the full text in a title, keeping every row the same height", async () => {
-    const counts = homeCounts();
-    const name = "A part with a name forty characters long";
-    const version = "v10.100.1000-rc.12";
-    const [app] = counts.byProduct.deaftly.signals.parts;
-    app.name = name;
-    app.promoteRepo = "oneloneraven/deaftly";
-    app.beta = { version, production: null, since: new Date().toISOString(), amber: false };
-    app.production = { version: `${version}-and-a-good-deal-more`, since: new Date().toISOString() };
-    await mockHome({ counts });
-    await browser.url("/");
-    const row = partRow("deaftly", "app");
-    await row.waitForExist();
-    for (const [selector, text] of [
-      [".part-name .cell-text", name],
-      ['.cell[data-label="Pre-release"] .beta-version', version],
-      ['.cell[data-label="Production"] .cell-primary .cell-text', `${version}-and-a-good-deal-more`],
-    ]) {
-      const element = await row.$(selector);
-      const style = await browser.execute(
-        el => ({ overflow: getComputedStyle(el).textOverflow, title: el.closest("[title]")?.getAttribute("title") }),
-        element,
-      );
-      expect(style).toEqual({ overflow: "ellipsis", title: text });
+    const [, website] = counts.byProduct.deaftly.signals.parts;
+    website.health.reason = "averylongreasonwithnospaces".repeat(8);
+    await mockHome({
+      counts,
+      releases: { releases: [waitingRelease("r1", { ref: "v10.100.1000-rc.12-and-a-good-deal-more" })] },
+    });
+    try {
+      for (const width of [360, 1280]) {
+        await browser.setViewport({ width, height: 800 });
+        await browser.url("/");
+        await needsRow("release").waitForExist();
+        expect(await pageOverflow()).toBeLessThanOrEqual(0);
+      }
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
     }
-    const heights = await browser.execute(() =>
-      [...document.querySelectorAll('[aria-labelledby="products-title"] tr.product-part')].map(el =>
-        Math.round(el.getBoundingClientRect().height),
-      ),
-    );
-    expect(heights.length).toBe(3);
-    expect(new Set(heights).size).toBe(1);
-    await browser.mockRestoreAll();
-  });
-
-  it("says a product with no parts has none", async () => {
-    const counts = homeCounts();
-    counts.byProduct.cl.signals.parts = [];
-    await mockHome({ counts });
-    await browser.url("/");
-    await productRow("cl").waitForExist();
-    await expect($('[aria-labelledby="products-title"] tr[data-product="cl"][data-kind="empty"]')).toHaveText(
-      "No parts registered",
-    );
-    await browser.mockRestoreAll();
   });
 
   it("shows the product's icon in its hub's title", async () => {
@@ -719,70 +568,6 @@ describe("home", () => {
     await expect($("h1.cs-title img.product-icon")).toHaveAttribute("src", "/products/cl.svg");
     await expect($("h1.cs-title img.product-icon")).toHaveAttribute("alt", "");
     await expect($("h1.cs-title .cs-swatch")).not.toBeExisting();
-  });
-
-  it("opens the hubs of the products that take no feedback", async () => {
-    await browser.url("/");
-    for (const [slug, route, name] of [
-      ["core", "core", "Core Suite"],
-      ["beyond-borders", "beyond-borders", "Beyond Borders"],
-    ]) {
-      await productRow(slug).$(`a=${name}`).click();
-      await expect($("h1")).toHaveText(expect.stringContaining(name));
-      expect(new URL(await browser.getUrl()).pathname).toBe(`/${route}`);
-      await browser.url("/");
-    }
-  });
-
-  it("says when nothing needs you and there are no products", async () => {
-    await mockHome({ counts: { new: 0, open: 0, replyOwed: 0, releasesWaiting: 0, byProduct: {} } });
-    await browser.url("/");
-    await expect($('[aria-labelledby="needs-title"] tbody td.quiet')).toHaveText("Nothing needs you");
-    await expect($('[aria-labelledby="products-title"] td.quiet')).toHaveText(
-      "No products yet. Add one to the registry and it appears here.",
-    );
-    await browser.mockRestoreAll();
-  });
-
-  it("shows every section when Guardian isn't connected", async () => {
-    await mockHome({
-      counts: homeCounts({ guardianConnected: false, repositoriesFailing: 0, noProductRepositoriesFailing: [] }),
-    });
-    await browser.url("/");
-    await expect($$(".home section.cs-panel")).toBeElementsArrayOfSize(3);
-    await expect(needsRow("repository")).not.toBeExisting();
-    await browser.mockRestoreAll();
-  });
-
-  it("at 800px stacks each row into labelled blocks without scrolling sideways", async () => {
-    await browser.setViewport({ width: 800, height: 812 });
-    try {
-      await browser.url("/");
-      await partRow("deaftly", "app").waitForExist();
-      expect(await browser.execute(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
-      const labels = await browser.execute(() =>
-        [...document.querySelectorAll('[aria-labelledby="products-title"] tr.product-part .cell[data-label]')]
-          .slice(0, 4)
-          .map(cell => getComputedStyle(cell, "::before").content),
-      );
-      expect(labels).toEqual(['"Production"', '"Pre-release"', '"Health"', `"${USAGE}"`]);
-      await expect(cellOf(inboxRow("cl"), "New")).toBeDisplayed();
-      const cut = await browser.execute(() =>
-        [...document.querySelectorAll(".home .named > a, .home .part-name .cell-text")]
-          .filter(el => el.scrollWidth > el.clientWidth)
-          .map(el => el.textContent),
-      );
-      expect(cut).toEqual([]);
-      const ruled = await browser.execute(
-        () =>
-          [...document.querySelectorAll(".home-table tbody tr > *")].filter(
-            cell => getComputedStyle(cell).borderBottomWidth !== "0px",
-          ).length,
-      );
-      expect(ruled).toBe(0);
-    } finally {
-      await browser.setViewport({ width: 1280, height: 900 });
-    }
   });
 });
 
@@ -1008,11 +793,11 @@ async function mockApproval(statusCode, body) {
 }
 
 describe("releases", () => {
-  it("shows a waiting release on its product's card and in its product's releases", async () => {
+  it("shows a waiting release on Home and in its product's releases", async () => {
     await browser.url("/");
     await expect($('a[href="/releases"]')).not.toBeExisting();
-    const title = needsRow("release").$(`.what a[href="/climbing-logbook/releases/${SHARED_RELEASE}"]`);
-    await expect(title).toHaveText("v1.14.0 is waiting to go to production");
+    const title = needsRow("release").$(`a[href="/climbing-logbook/releases/${SHARED_RELEASE}"]`);
+    await expect(title).toHaveText("Web app v1.14.0");
     await title.click();
     await expect($("#release-title")).toHaveText("v1.14.0 to production");
     await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
@@ -1161,7 +946,7 @@ describe("releases", () => {
     await expect($("#release-title")).toHaveText("v1.14.0 to production");
     expect(new URL(await browser.getUrl()).pathname).toBe(`/climbing-logbook/releases/${SHARED_RELEASE}`);
     await browser.url("/releases");
-    await $("h1.cs-title=Home").waitForExist();
+    await $("h1=Home").waitForExist();
     expect(new URL(await browser.getUrl()).pathname).toBe("/");
   });
 
@@ -1339,7 +1124,7 @@ describe("releases", () => {
         .mock(api(`/api/releases/${SHARED_RELEASE}/progress`))
         .then(mock => mock.respond({ release: approvedNow(), step: "deploying" }));
       await comeBackFromCoraxia(from);
-      const going = $(`tr[data-release="${SHARED_RELEASE}"]`);
+      const going = $(`main [data-release="${SHARED_RELEASE}"]`);
       await expect(going).toHaveText(expect.stringContaining("Deploying"));
       expect(await pathNow()).toBe(from);
       expect(approve.calls).toHaveLength(1);
@@ -1368,7 +1153,7 @@ describe("releases", () => {
     const release = needsRow("release");
     await expect(release).toHaveText(expect.stringContaining("Confirming approval"));
     await expect(release).toHaveText(expect.stringContaining("Coraxia hasn't recorded an approval"), { wait: 10_000 });
-    await expect(release.$("a*=Approve release")).toBeExisting();
+    await expect(release.$("a*=Approve")).toBeExisting();
     expect(approve.calls).toHaveLength(3);
     await release.$("button*=Check again").click();
     await browser.waitUntil(async () => approve.calls.length === 4);
@@ -1386,17 +1171,17 @@ describe("releases", () => {
     await progress.respond(() => ({ release: release(), step }));
     await browser.url("/");
     const row = needsRow("release");
-    await expect(row.$(".what a")).toHaveText("v1.14.0 is going to production");
+    await expect(section("fledglings").$("h2")).toHaveText("A fledgling is on the wing.");
     await expect(row.$(".steps .done")).toHaveText(expect.stringContaining("Approved"));
     await expect(row.$(".steps .now")).not.toBeExisting();
-    await browser.execute(() => /** @type {HTMLElement} */ (document.querySelector(".settings-link")).focus());
+    await browser.execute(() => /** @type {HTMLElement} */ (document.querySelector(".cs-brand")).focus());
     step = "deploying";
     await expect(row.$(".steps .now")).toHaveText(expect.stringContaining("Deploying"), { wait: 10_000 });
     await expect($("#release-progress")).toHaveText("v1.14.0: Deploying");
     step = "live";
-    await expect(row.$(".what a")).toHaveText("v1.14.0 went to production", { wait: 10_000 });
+    await expect(section("fledglings").$("h2")).toHaveText("A fledgling has flown.", { wait: 10_000 });
     await expect($("#release-progress")).toHaveText("v1.14.0: Live");
-    await expect($(".settings-link")).toBeFocused();
+    await expect($(".cs-brand")).toBeFocused();
     const asked = progress.calls.length;
     await browser.pause(6000);
     expect(progress.calls.length).toBe(asked);
@@ -1404,7 +1189,7 @@ describe("releases", () => {
     await browser.mockRestoreAll();
   });
 
-  it("keeps a failed release in Needs you until it's dismissed", async () => {
+  it("puts a failed release on fire on Home, and in its product's Needs you until it's dismissed", async () => {
     let dismissed = false;
     const failed = approvedNow({ outcome: "failed", endedAt: new Date().toISOString() });
     await mockHome({
@@ -1420,12 +1205,15 @@ describe("releases", () => {
       { statusCode: 200, fetchResponse: false },
     );
     await browser.url("/");
-    const row = needsRow("release");
+    await expect(section("fires").$('li[data-kind="release"]')).toHaveText(expect.stringContaining("Failed"));
+    await expect(section("fledglings")).not.toBeExisting();
+    await browser.url("/climbing-logbook");
+    const row = hubRow("release");
     await expect(row.$(".what a")).toHaveText("v1.14.0 failed on its way to production");
     await expect(row.$("a*=Open the run on GitHub")).toHaveAttribute("href", failed.runUrl);
-    await expect(row.$("a*=Approve release")).not.toBeExisting();
+    await expect(row.$("a*=Approve")).not.toBeExisting();
     await row.$("button*=Dismiss").click();
-    await expect(row).not.toBeExisting();
+    await expect($('tr[data-kind="release"]')).not.toBeExisting();
     expect(dismiss.calls).toHaveLength(1);
     await browser.mockRestoreAll();
   });
@@ -1890,7 +1678,7 @@ describe("repositories", () => {
     await expect($(".passing li")).toHaveText("engage");
   });
 
-  it("puts a failing repository under Needs you with its product, and the rest under Other repositories", async () => {
+  it("puts failing repositories on fire on Home, and in their product's Needs you with what fixes them", async () => {
     const record = failedCheck(
       "record",
       "Accepted record",
@@ -1934,22 +1722,24 @@ describe("repositories", () => {
     await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
     await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
-    const owned = $('tr[data-kind="repository"][data-product="cl"]');
     const page = "/climbing-logbook/repositories#oneloneraven/climbing-logbook";
+    const onHome = product => $(`.summary li[data-kind="repository"][data-product="${product}"]`);
+    await expect(onHome("cl").$("a")).toHaveText("climbing-logbook has 1 check failing");
+    await expect(onHome("cl").$("a")).toHaveAttribute("href", page);
+    await expect(onHome("repositories").$("a")).toHaveText("engage has 2 checks failing");
+    await expect(onHome("repositories").$("a")).toHaveAttribute("href", "/other-repositories#oneloneraven/engage");
+    await browser.url("/climbing-logbook");
+    const owned = $('tr[data-kind="repository"][data-product="cl"]');
     await expect(owned.$(".what a")).toHaveText("climbing-logbook has 1 check failing");
     await expect(owned.$(".what a")).toHaveAttribute("href", page);
-    await expect(owned.$(".what .cell-secondary")).toHaveText(
-      "Accepted record: PLAY_KEY isn't in the record you accepted",
+    await expect(owned).toHaveText(
+      expect.stringContaining("Accepted record: PLAY_KEY isn't in the record you accepted"),
     );
     await expect(owned.$("a*=Review and accept")).toHaveAttribute(
       "href",
       `${GUARDIAN}/?open=record&target=climbing-logbook`,
     );
     await expect(owned.$("a*=Add exception")).toHaveAttribute("href", `${GUARDIAN}${exception("record")}`);
-    const other = $('tr[data-kind="repository"][data-product="repositories"]');
-    await expect(other.$(".who .cell-primary")).toHaveText("Other repositories");
-    await expect(other.$(".what a")).toHaveText("engage has 2 checks failing");
-    await expect(other.$("a*=Review")).toHaveAttribute("href", "/other-repositories#oneloneraven/engage");
     await browser.url("/repositories");
     await browser.waitUntil(async () => (await browser.getUrl()).endsWith("/climbing-logbook/repositories"));
   });
@@ -1987,18 +1777,16 @@ describe("repositories", () => {
     await browser.mock(api("/api/items*")).then(mock => mock.respond({ items: [], next: null }));
     await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/");
-    const rows = $$('tr[data-kind="repository"]');
+    const rows = $$('.summary li[data-kind="repository"]');
     await expect(rows).toBeElementsArrayOfSize(3);
-    await expect(rows[0].$(".what .cell-secondary")).toHaveText("Labels: Missing");
+    await expect(rows[0].$(".muted")).toHaveText("Labels: Missing");
     for (const [index, name] of [
       [1, "first-app"],
       [2, "second-app"],
     ]) {
-      await expect(rows[index].$(".what a")).toHaveText("Organisation has 1 check failing");
-      await expect(rows[index].$(".what .cell-secondary")).toHaveText(
-        `Installed apps (${name}): App ${name} is installed`,
-      );
-      await expect(rows[index].$("a*=Allow the app")).toHaveAttribute("href", `${GUARDIAN}/?open=apps&app=${name}`);
+      await expect(rows[index].$("a")).toHaveText("Organisation has 1 check failing");
+      await expect(rows[index].$(".muted")).toHaveText(`Installed apps (${name}): App ${name} is installed`);
+      await expect(rows[index].$("a")).toHaveAttribute("href", "/other-repositories#organisation");
     }
   });
 
@@ -2009,8 +1797,8 @@ describe("repositories", () => {
 
   it("lists no repository when none is failing", async () => {
     await browser.url("/");
-    await productRow("cl").waitForExist();
-    await expect($('tr[data-kind="repository"]')).not.toBeExisting();
+    await $(".summary").waitForExist();
+    await expect(needsRow("repository")).not.toBeExisting();
   });
 
   it("says Guardian isn't connected rather than showing an error", async () => {
@@ -2792,10 +2580,10 @@ describe("live updates", () => {
     gated: [],
   });
 
-  it("shows a release that arrives while Home is open, in Needs you and the nav, and says when it updated", async () => {
+  it("shows a release that arrives while Home is open, in its summary and the nav, and says when it updated", async () => {
     const hub = await quietHub();
     await browser.url("/");
-    await productRow("cl").waitForExist();
+    await postRow("cl").waitForExist();
     await expect(needsRow("release")).not.toBeExisting();
     await expect(stamp()).toHaveText(expect.stringMatching(/^Updated \d\d:\d\d$/));
     await hub.arrive();
@@ -2809,16 +2597,16 @@ describe("live updates", () => {
   it("leaves Home as it is when nothing changed", async () => {
     const hub = await quietHub();
     await browser.url("/");
-    await productRow("cl").waitForExist();
+    await postRow("cl").waitForExist();
     await browser.execute(() => {
-      /** @type {any} */ (document.querySelector('[aria-labelledby="products-title"]')).kept = true;
+      /** @type {any} */ (document.querySelector(".summary section.post")).kept = true;
     });
     const before = hub.countsMock.calls.length;
     await refresh();
     await browser.waitUntil(async () => hub.countsMock.calls.length > before);
     await browser.pause(200);
     const kept = await browser.execute(
-      () => /** @type {any} */ (document.querySelector('[aria-labelledby="products-title"]'))?.kept === true,
+      () => /** @type {any} */ (document.querySelector(".summary section.post"))?.kept === true,
     );
     expect(kept).toBe(true);
   });
@@ -2826,26 +2614,24 @@ describe("live updates", () => {
   it("keeps focus on the same link when Home redraws", async () => {
     const hub = await quietHub();
     await browser.url("/");
-    const href = "/climbing-logbook";
-    await productRow("cl").$(`a[href="${href}"]`).waitForExist();
+    const href = `${CL_INBOX}?state=reply-owed`;
+    await postRow("cl").$(`a[href="${href}"]`).waitForExist();
     await browser.execute(
       selector => /** @type {HTMLElement} */ (document.querySelector(selector)).focus(),
-      `[aria-labelledby="products-title"] a[href="${href}"]`,
+      `.summary a[href="${href}"]`,
     );
     await hub.arrive();
     await refresh();
     await needsRow("release").waitForExist();
     expect(await focusedHref()).toBe(href);
-    const inProducts = await browser.execute(
-      () => document.activeElement?.closest('[aria-labelledby="products-title"]') !== null,
-    );
-    expect(inProducts).toBe(true);
+    const inPost = await browser.execute(() => document.activeElement?.closest(".summary section.post") !== null);
+    expect(inPost).toBe(true);
   });
 
   it("keeps the last update time when a refresh fails", async () => {
     const hub = await quietHub();
     await browser.url("/");
-    await productRow("cl").waitForExist();
+    await postRow("cl").waitForExist();
     const at = await stamp().getAttribute("datetime");
     await hub.countsMock.respond({ error: "internal" }, { statusCode: 500 });
     const before = hub.countsMock.calls.length;
@@ -2853,7 +2639,7 @@ describe("live updates", () => {
     await browser.waitUntil(async () => hub.countsMock.calls.length > before);
     await browser.pause(200);
     await expect(stamp()).toHaveAttribute("datetime", at);
-    await expect(productRow("cl")).toBeExisting();
+    await expect(postRow("cl")).toBeExisting();
   });
 
   it("shows a release that arrives while a product's overview is open", async () => {
@@ -3397,28 +3183,43 @@ describe("promoting a beta", () => {
 describe("on a phone", () => {
   const list = () => $("nav[aria-label=Main]");
   const sheet = () => $("dialog.sheet");
+  const menu = () => $("button[aria-label=Menu]");
 
   before(() => browser.setViewport({ width: 360, height: 800 }));
   after(() => browser.setViewport({ width: 1280, height: 900 }));
 
-  it("has the list of products as Home, and Engage's name that comes back to it", async () => {
+  it("opens the list of products from the menu, and closes it again or on choosing one", async () => {
     await browser.url("/");
+    await postRow("cl").waitForDisplayed();
+    await expect(list()).not.toBeDisplayed();
+    await expect(menu()).toHaveAttribute("aria-expanded", "false");
+    await menu().click();
+    await expect(menu()).toHaveAttribute("aria-expanded", "true");
     await expect(list().$('.cs-nav-row a[href="/deaftly"]')).toBeDisplayed();
     await expect($("main")).not.toBeDisplayed();
-    await expect($("nav.phone-bar")).not.toBeExisting();
-    await expect($("button[aria-label=Menu]")).not.toBeExisting();
-    await expect($(".cs-home")).toHaveAttribute("aria-current", "page");
-    const links = await list()
-      .$$(".cs-nav-row > a, :scope > a[href='/other-repositories']")
-      .map(a => a.getAttribute("href"));
-    expect(links.at(-1)).toBe("/other-repositories");
+    await menu().click();
+    await expect($("main")).toBeDisplayed();
+    await expect(list()).not.toBeDisplayed();
+    await menu().click();
     await list().$('.cs-nav-row a[href="/deaftly"]').click();
     await expect($("h1")).toHaveText("Deaftly\nOverview");
     await expect(list()).not.toBeDisplayed();
+    await expect(menu()).toHaveAttribute("aria-expanded", "false");
+    await menu().click();
+    await list().$('.cs-nav-row a[href="/deaftly"]').click();
+    await expect(list()).not.toBeDisplayed();
+    await expect($("h1")).toBeDisplayed();
+  });
+
+  it("comes back to Home from Engage's name, closing the menu", async () => {
+    await browser.url("/deaftly");
+    await menu().click();
+    await expect(list()).toBeDisplayed();
     await expect($(".cs-home")).not.toHaveAttribute("aria-current");
     await $(".cs-home").click();
-    await expect(list()).toBeDisplayed();
-    await expect(list()).toBeFocused();
+    await expect(list()).not.toBeDisplayed();
+    await expect(postRow("cl")).toBeDisplayed();
+    await expect($(".cs-home")).toHaveAttribute("aria-current", "page");
     expect(new URL(await browser.getUrl()).pathname).toBe("/");
   });
 
@@ -3426,6 +3227,7 @@ describe("on a phone", () => {
     await browser.setViewport({ width: 360, height: 320 });
     try {
       await browser.url("/");
+      await menu().click();
       const last = list().$('a[href="/other-repositories"]');
       await last.waitForExist();
       await browser.waitUntil(() =>
@@ -3443,11 +3245,12 @@ describe("on a phone", () => {
     }
   });
 
-  it("shows a product's pages from its chevron without leaving Home, keeping the focus", async () => {
+  it("shows a product's pages from its chevron without leaving the menu, keeping the focus", async () => {
     await browser.url("/");
     await browser.execute(() => localStorage.clear());
     await browser.url("/");
     const toggle = $("#nav-toggle-deaftly");
+    await menu().click();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(toggle).toBeFocused();
@@ -3462,16 +3265,17 @@ describe("on a phone", () => {
     await browser.execute(() => localStorage.clear());
   });
 
-  it("swaps the list for the dashboard when the window widens, without a reload", async () => {
+  it("shows the list beside Home when the window widens, without a reload", async () => {
     await browser.url("/");
     await browser.execute(() => {
       window.sameLoad = true;
     });
     await browser.setViewport({ width: 800, height: 800 });
-    await expect(productRow("cl")).toBeDisplayed();
+    await expect(postRow("cl")).toBeDisplayed();
     await expect(list()).toBeDisplayed();
     await browser.setViewport({ width: 360, height: 800 });
-    await expect($("main")).not.toBeDisplayed();
+    await expect(postRow("cl")).toBeDisplayed();
+    await expect(list()).not.toBeDisplayed();
     expect(await browser.execute(() => window.sameLoad)).toBe(true);
   });
 
@@ -3480,7 +3284,6 @@ describe("on a phone", () => {
     await mock.respond({ error: "internal" }, { statusCode: 500 });
     await browser.url("/");
     await expect($("main [role=alert]")).toBeDisplayed();
-    await expect($(".nav-loading")).not.toBeDisplayed();
     await mock.restore();
   });
 
@@ -3596,7 +3399,7 @@ describe("on a phone", () => {
       `${CL_INBOX}/${ids().email}`,
     ]) {
       await browser.url(path);
-      await $(path === "/" ? "#nav-toggle-cl" : "h1").waitForExist();
+      await $(path === "/" ? ".summary" : "h1").waitForExist();
       await browser.waitUntil(
         () =>
           browser.execute(() => ![...document.querySelectorAll("main [role=status]")].some(el => el.checkVisibility())),
@@ -3610,7 +3413,7 @@ describe("on a phone", () => {
             .map(el => el.className || el.tagName),
           small: [
             ...document.querySelectorAll(
-              "button, .cs-button, .cs-nav-item, .cs-home, .settings-link, select, input[type=search]",
+              "button, .cs-button, .cs-nav-item, .cs-home, .cs-menu, select, input[type=search]",
             ),
           ]
             .filter(el => shown(el) && el.getBoundingClientRect().height < 44)
