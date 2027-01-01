@@ -1,6 +1,7 @@
 import { getCounts } from "./api.js";
 import { productIcon } from "./components.js";
 import { expandIcon, h, icon } from "./dom.js";
+import { flock } from "./flock.js";
 import { onRefresh, redraw, retrySoon, updatedStamp } from "./live.js";
 import { markIcon, markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
@@ -8,7 +9,8 @@ import { openProducts } from "./nav-open.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
 
-const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
+const AWAY_ICON = ["M8 16 16.5 7.5", "M9 7h8v8"];
+const REPOSITORY_ICON = ["M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"];
 const SETTINGS_ICON = [
   "M10.1 5.3L10.4 2.5L13.6 2.5L13.9 5.3L15.5 5.9L17.5 4.2L19.8 6.5L18.1 8.5L18.7 10.1L21.5 10.4L21.5 13.6L18.7 13.9L18.1 15.5L19.8 17.5L17.5 19.8L15.5 18.1L13.9 18.7L13.6 21.5L10.4 21.5L10.1 18.7L8.5 18.1L6.5 19.8L4.2 17.5L5.9 15.5L5.3 13.9L2.5 13.6L2.5 10.4L5.3 10.1L5.9 8.5L4.2 6.5L6.5 4.2L8.5 5.9z",
   "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
@@ -61,6 +63,7 @@ export function stateFrom(counts) {
 export function renderShell(initial = EMPTY) {
   let state = initial;
   let path = "/";
+  let beforeSettings = "/";
   const opened = openProducts();
   const nav = h("nav", { class: "cs-nav cs-wide", id: "main-nav", "aria-label": "Main", tabindex: "-1" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
@@ -70,13 +73,14 @@ export function renderShell(initial = EMPTY) {
     { class: "settings-link", href: "/settings", "data-link": "", "aria-label": "Settings", title: "Settings" },
     icon(...SETTINGS_ICON),
   );
-  const home = h("a", { class: "cs-home", href: "/", "data-link": "", "aria-label": "Home" }, icon(...HOME_ICON));
+  const home = h("a", { class: "cs-home", href: "/", "data-link": "", "aria-label": "Engage home" }, "Engage");
   const root = h(
     "div",
     { class: "cs-app" },
     h(
       "header",
       { class: "cs-topbar" },
+      flock(),
       home,
       h("span", { class: "cs-brand" }, markIcon("e"), "Engage"),
       h("div", { class: "cs-topbar-end" }, updatedStamp(), settings),
@@ -186,16 +190,12 @@ export function renderShell(initial = EMPTY) {
       item(
         OTHER_REPOSITORIES,
         path === OTHER_REPOSITORIES,
+        h("span", { class: "nav-icon" }, icon(...REPOSITORY_ICON)),
         h("span", { class: "cs-nav-text" }, "Other repositories"),
         countBadge(state.counts.other, "failing"),
       ),
       state.links.guardian &&
-        h(
-          "a",
-          { class: "cs-nav-item nav-tool", href: state.links.guardian },
-          markIcon("g"),
-          h("span", { class: "cs-nav-text" }, "Guardian"),
-        ),
+        h("a", { class: "cs-nav-item nav-tool", href: state.links.guardian }, "Guardian", icon(...AWAY_ICON)),
     ]);
   }
 
@@ -212,16 +212,24 @@ export function renderShell(initial = EMPTY) {
     highlight(next) {
       const moved = routeOf(next) !== routeOf(path);
       path = next;
+      const inSettings = path === "/settings";
+      if (!inSettings && path !== "/notifications") beforeSettings = location.pathname + location.search;
+      settings.setAttribute("href", inSettings ? beforeSettings : "/settings");
+      const name = inSettings ? "Close settings" : "Settings";
+      settings.setAttribute("aria-label", name);
+      settings.setAttribute("title", name);
+      settings.toggleAttribute("data-open", inSettings);
       if (moved) openCurrent(false);
       const wasHidden = !main.checkVisibility();
       body.toggleAttribute("data-nav-open", path === "/");
-      if (path === "/" && !main.checkVisibility()) nav.focus();
-      else if (wasHidden) {
+      if (path === "/" && !main.checkVisibility()) {
+        nav.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      } else if (wasHidden) {
         window.scrollTo(0, 0);
         if (!main.contains(document.activeElement)) main.focus();
       }
       mark(home, path === "/");
-      mark(settings, path === "/settings");
       draw();
     },
   };

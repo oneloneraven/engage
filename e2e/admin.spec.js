@@ -233,7 +233,39 @@ describe("shell", () => {
     await $(".cs-topbar").$("a[aria-label=Settings]").click();
     await expect($("h1")).toHaveText("Settings");
     await expect($(".cs-topbar time.updated")).not.toBeDisplayed();
-    await expect($(".cs-topbar").$("a[aria-label=Home]")).not.toBeDisplayed();
+    await expect($(".cs-home")).not.toBeDisplayed();
+  });
+
+  it("closes Settings from the same icon, back to the page before it", async () => {
+    await browser.url("/climbing-logbook/inbox?status=replied");
+    await $("a[aria-label=Settings]").click();
+    await expect($("h1")).toHaveText("Settings");
+    await $("a[aria-label='Close settings']").click();
+    await expect(browser).toHaveUrl(expect.stringMatching(/\/climbing-logbook\/inbox\?status=replied$/));
+    await expect($("a[aria-label=Settings]")).toBeExisting();
+    await browser.url("/settings");
+    await $("a[aria-label='Close settings']").click();
+    await expect(browser).toHaveUrl(expect.stringMatching(/:\d+\/$/));
+  });
+
+  it("opens Home at the very top on a phone, with the top bar showing", async () => {
+    await browser.setViewport({ width: 375, height: 480 });
+    try {
+      await browser.url("/climbing-logbook/releases");
+      await browser.waitUntil(() =>
+        browser.execute(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          return window.scrollY > 0;
+        }),
+      );
+      await browser.execute(() =>
+        /** @type {HTMLElement} */ (document.querySelector(".cs-topbar a[href='/']")).click(),
+      );
+      await expect($("#main-nav")).toBeFocused();
+      expect(await browser.execute(() => window.scrollY)).toBe(0);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
   });
 
   it("keeps Engage's name and the updated time whole at 360px", async () => {
@@ -241,7 +273,8 @@ describe("shell", () => {
     try {
       await browser.url("/");
       await expect($(".cs-topbar time.updated")).toHaveText(expect.stringMatching(/^Updated/));
-      expect((await sizeOf($(".cs-brand"))).width).toBeGreaterThan(20);
+      await expect($(".cs-home")).toHaveText("Engage");
+      await expect($(".cs-brand")).not.toBeDisplayed();
       expect(await pageOverflow()).toBeLessThanOrEqual(0);
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
@@ -3368,7 +3401,7 @@ describe("on a phone", () => {
   before(() => browser.setViewport({ width: 360, height: 800 }));
   after(() => browser.setViewport({ width: 1280, height: 900 }));
 
-  it("has the list of products as Home, and a home icon that comes back to it", async () => {
+  it("has the list of products as Home, and Engage's name that comes back to it", async () => {
     await browser.url("/");
     await expect(list().$('.cs-nav-row a[href="/deaftly"]')).toBeDisplayed();
     await expect($("main")).not.toBeDisplayed();

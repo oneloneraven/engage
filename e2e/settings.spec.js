@@ -53,11 +53,13 @@ describe("settings", () => {
     await browser.url("/");
     await $(".cs-topbar").$("a[aria-label=Settings]").click();
     await expect($("h1")).toHaveText("Settings");
-    await expect($(".settings-link")).toHaveAttribute("aria-current", "page");
+    await expect($(".settings-link")).toHaveAttribute("aria-label", "Close settings");
     await browser.url("/notifications");
     await expect($("h1")).toHaveText("Settings");
     expect(new URL(await browser.getUrl()).pathname).toBe("/settings");
     await expect(panel("devices")).toHaveText(expect.stringContaining("No devices get notifications yet."));
+    await $(".settings-link").click();
+    await expect($("h1")).toHaveText("Home");
   });
 
   it("keeps a kind turned off", async () => {
