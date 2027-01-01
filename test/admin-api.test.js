@@ -236,6 +236,16 @@ describe("GET /api/items/:id", () => {
     expect(await audit()).toHaveLength(1);
   });
 
+  test("says which address a reply would come from", async () => {
+    await seed("reported", { kind: "issue", source: "app" });
+    await seed("praise", { kind: "feedback" });
+    const from = async id => (await (await call("GET", `/api/items/${id}`)).json()).replyFrom;
+    expect(await from("reported")).toBe("support@climbinglogbook.com");
+    expect(await from("praise")).toBe("hello@climbinglogbook.com");
+    const starred = await call("PATCH", "/api/items/praise", { body: { starred: true } });
+    expect((await starred.json()).replyFrom).toBe("hello@climbinglogbook.com");
+  });
+
   test("an unknown id is 404 and writes nothing", async () => {
     expect((await call("GET", "/api/items/missing")).status).toBe(404);
     expect(await audit()).toEqual([]);

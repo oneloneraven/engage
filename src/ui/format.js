@@ -1,6 +1,8 @@
 const KIND_LABELS = { issue: "Issue report", feedback: "Feedback", email: "Email" };
 const SOURCE_LABELS = { web: "Website", app: "App", email: "Email" };
 const TIME = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London" });
+const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+const SHORT_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
 const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/London" });
 
 /** @param {string} kind */
@@ -14,6 +16,35 @@ export const formatTime = iso => TIME.format(new Date(iso));
 
 /** @param {string} iso */
 export const formatDay = iso => DAY.format(new Date(iso));
+
+const DAY_MS = 86_400_000;
+const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "short", timeZone: "Europe/London" });
+
+/** The UK calendar day, as a number of days. @param {Date} at */
+function ukDay(at) {
+  const [day, month, year] = dayFormat.format(at).split("/").map(Number);
+  return Date.UTC(year, month - 1, day) / DAY_MS;
+}
+
+/** The heading a message sits under in the inbox, by UK date. @param {string} iso @param {Date} [now] */
+export function dayGroup(iso, now = new Date()) {
+  const ago = ukDay(now) - ukDay(new Date(iso));
+  return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : "Earlier";
+}
+
+/** When a message came: the time today or yesterday, or the day, with its year if that isn't this one. @param {string} iso @param {Date} [now] */
+export function mailTime(iso, now = new Date()) {
+  const at = new Date(iso);
+  if (dayGroup(iso, now) !== "Earlier") return CLOCK.format(at);
+  const format = ukYear(at) === ukYear(now) ? SHORT_DAY : DAY;
+  return format.format(at);
+}
+
+/** @param {Date} at */
+const ukYear = at => dayFormat.format(at).slice(-4);
+
+/** Who a message is from: their name, or the address they wrote from. @param {{ contactName: string | null, contactEmail: string | null }} item */
+export const senderName = item => item.contactName?.trim() || item.contactEmail || "No name given";
 
 /** @param {number} bytes */
 export function formatSize(bytes) {

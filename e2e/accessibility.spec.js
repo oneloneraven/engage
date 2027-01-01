@@ -442,8 +442,7 @@ for (const colorScheme of ["light", "dark"])
         const ids = idsFor(String(browser.capabilities.browserName));
         await browser.url(`/items/${ids.email}`);
         await $(".item-header .cs-title").waitForExist();
-        if (label === "phone") await $("#reply-text").click();
-        else await $(".toolbar").$("button=Reply").click();
+        await $("#reply-text").click();
         expect(await violations()).toEqual([]);
         if (label === "phone") {
           await $(".toolbar").$("button=More actions").click();

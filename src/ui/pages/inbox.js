@@ -1,7 +1,9 @@
-import { listItems } from "../api.js";
+import { getCounts, listItems } from "../api.js";
 import { emptyState, failure, guarded, h, icon, prefersReducedMotion, replace } from "../dom.js";
-import { formatDay, itemTitle, kindLabel } from "../format.js";
+import { dayGroup } from "../format.js";
 import { onRefresh } from "../live.js";
+import { messageRow } from "../message-row.js";
+import { countBadge } from "../nav-counts.js";
 import { navigate } from "../router.js";
 import { mountItem } from "./item.js";
 
@@ -68,7 +70,7 @@ function setOptions(element, options) {
 }
 
 /**
- * @typedef {{ slug: string, name: string, colour: string, new: number }} InboxProduct
+ * @typedef {{ slug: string, name: string, colour: string, new: number, replyOwed: number }} InboxProduct
  */
 
 /**
@@ -96,9 +98,10 @@ export function inboxPage(container, context, { product, base }) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let searchTimer;
   const newCount = product.new;
+  let owed = product.replyOwed;
 
   const title = h("h2", { class: "visually-hidden" }, "Inbox");
-  const list = h("ul", { class: "rows" });
+  const list = h("div", { class: "days" });
   const listStatus = h("div", { class: "status" });
   const more = h("button", { type: "button", class: "cs-button more", hidden: true }, "Show more");
   const filterForm = h("form", { class: "filters", role: "search", "aria-label": "Filter the inbox" });
@@ -106,7 +109,13 @@ export function inboxPage(container, context, { product, base }) {
   const split = h(
     "div",
     { class: "split" },
-    h("section", { class: "cs-panel list-pane", "aria-label": "Items" }, title, filterForm, listStatus, list, more),
+    h(
+      "section",
+      { class: "list-pane", "aria-label": "Items" },
+      title,
+      filterForm,
+      h("div", { class: "list-scroll" }, listStatus, list, more),
+    ),
     detail,
   );
   container.append(split);
@@ -120,52 +129,34 @@ export function inboxPage(container, context, { product, base }) {
   const visible = item => filters.state !== "" || filters.q !== "" || item.archivedAt === null;
 
   /** @param {import("../api.js").ItemSummary} item */
-  function rowFor(item) {
-    const unread = item.readAt === null && item.archivedAt === null;
-    const current = item.id === itemId;
-    const initial = [...(item.contactName?.trim() ?? "")][0]?.toUpperCase() ?? "?";
-    const title = itemTitle(item);
-    const kind = kindLabel(item.kind);
-    const li = h(
+  const rowFor = item =>
+    h(
       "li",
-      { "data-id": item.id, "data-colour": product.colour, ...(unread && { "data-unread": "true" }) },
-      h(
-        "a",
-        {
-          class: `row-link${unread ? " unread" : ""}`,
-          href: urlFor(filters, item.id),
-          "data-link": "",
-          ...(current && { "aria-current": "true" }),
-        },
-        h("span", { class: "avatar", "aria-hidden": "true" }, initial),
-        h(
-          "span",
-          { class: "row-body" },
-          h(
-            "span",
-            { class: "row-top" },
-            h(
-              "span",
-              { class: "row-title" },
-              unread && h("span", { class: "cs-dot unread-dot", "aria-hidden": "true" }),
-              unread && h("span", { class: "visually-hidden" }, "Unread: "),
-              title,
-            ),
-            h("span", { class: "row-time" }, formatDay(item.lastActivityAt)),
-          ),
-          item.preview && h("span", { class: "row-preview" }, item.preview),
-          h(
-            "span",
-            { class: "row-tags" },
-            (item.subject?.trim() || !title.startsWith(kind)) && h("span", { class: "tag" }, kind),
-            item.replyOwedAt && h("span", { class: "tag owed" }, "Reply owed"),
-            item.starred && h("span", { class: "tag" }, "Starred"),
-            item.archivedAt && h("span", { class: "tag" }, "Archived"),
-          ),
-        ),
+      {
+        "data-id": item.id,
+        "data-day": dayGroup(item.lastActivityAt),
+        ...(item.readAt === null && item.archivedAt === null && { "data-unread": "true" }),
+      },
+      messageRow(item, { href: urlFor(filters, item.id), isCurrent: item.id === itemId }),
+    );
+
+  const shownRows = () => /** @type {HTMLElement[]} */ ([...list.querySelectorAll("li")]);
+
+  /** Lays the rows out under the day each belongs to. @param {HTMLElement[]} ordered */
+  function layOut(ordered) {
+    /** @type {{ day: string, rows: HTMLElement[] }[]} */
+    const days = [];
+    for (const li of ordered) {
+      const day = li.dataset.day ?? "";
+      if (days.at(-1)?.day !== day) days.push({ day, rows: [] });
+      days.at(-1)?.rows.push(li);
+    }
+    replace(
+      list,
+      ...days.map(({ day, rows: group }) =>
+        h("section", { "aria-label": day }, h("h3", { class: "day" }, day), h("ul", { class: "rows" }, group)),
       ),
     );
-    return li;
   }
 
   /** @param {import("../api.js").ItemSummary[]} items */
@@ -179,17 +170,24 @@ export function inboxPage(container, context, { product, base }) {
     });
     /** @type {[number, Element][]} */
     const leaving = [];
-    [...list.children].forEach((child, index) => {
+    shownRows().forEach((child, index) => {
       const id = child.getAttribute("data-id") ?? "";
       if (wanted.has(id) || child.classList.contains("leaving")) return;
       child.classList.add("leaving");
       rows.delete(id);
       leaving.push([index, child]);
-      setTimeout(() => child.remove(), prefersReducedMotion() ? 0 : FADE_MS);
+      setTimeout(
+        () => {
+          const group = child.closest("section");
+          child.remove();
+          if (group && !group.querySelector("li")) group.remove();
+        },
+        prefersReducedMotion() ? 0 : FADE_MS,
+      );
     });
     for (const [index, child] of leaving)
       ordered.splice(Math.min(index, ordered.length), 0, /** @type {HTMLElement} */ (child));
-    list.replaceChildren(...ordered);
+    layOut(ordered);
   }
 
   /**
@@ -227,6 +225,16 @@ export function inboxPage(container, context, { product, base }) {
     );
   }
 
+  /** Brings the count on Reply owed up to date. The list doesn't depend on it, so a failure leaves the last one. */
+  async function countOwed() {
+    try {
+      const counts = await getCounts();
+      if (!alive) return;
+      owed = counts.byProduct[product.slug]?.replyOwed ?? 0;
+      drawChips();
+    } catch {}
+  }
+
   async function load() {
     const ticket = ++loadCount;
     listStatus.replaceChildren();
@@ -242,6 +250,7 @@ export function inboxPage(container, context, { product, base }) {
   /** Brings the list up to date when it changed, keeping focus on the same message. A load started meanwhile wins. */
   async function refresh() {
     const ticket = loadCount;
+    countOwed();
     const result = await fetchRows(Math.max(TARGET_ROWS, rows.size), null);
     if (!alive || ticket !== loadCount || JSON.stringify(result) === shown) return;
     const active = document.activeElement;
@@ -257,12 +266,14 @@ export function inboxPage(container, context, { product, base }) {
       const result = await fetchRows(TARGET_ROWS, cursor);
       if (!alive || ticket !== loadCount) return;
       cursor = result.next;
-      for (const item of result.collected) {
-        if (rows.has(item.id)) continue;
-        const fresh = rowFor(item);
-        rows.set(item.id, fresh);
-        list.append(fresh);
-      }
+      const added = result.collected
+        .filter(item => !rows.has(item.id))
+        .map(item => {
+          const fresh = rowFor(item);
+          rows.set(item.id, fresh);
+          return fresh;
+        });
+      layOut([...shownRows(), ...added]);
       more.hidden = cursor === null;
     } catch (error) {
       replace(listStatus, failure(/** @type {Error} */ (error).message));
@@ -294,7 +305,7 @@ export function inboxPage(container, context, { product, base }) {
   });
   filterForm.addEventListener("submit", event => event.preventDefault());
 
-  const chips = h("div", { class: "cs-segmented", role: "group", "aria-label": "Show" });
+  const chips = h("div", { class: "views", role: "group", "aria-label": "Show" });
   const moreFilters = h(
     "div",
     { id: "more-filters", class: "more-filters", hidden: true },
@@ -305,7 +316,7 @@ export function inboxPage(container, context, { product, base }) {
     "button",
     {
       type: "button",
-      class: "cs-button icon-button",
+      class: "cs-button cs-quiet icon-button",
       title: "More filters",
       "aria-expanded": "false",
       "aria-controls": "more-filters",
@@ -336,30 +347,29 @@ export function inboxPage(container, context, { product, base }) {
   search.placeholder = "Search messages";
 
   /**
-   * @param {string} label
+   * @param {string} name
+   * @param {import("../dom.js").Child[]} label
    * @param {boolean} pressed
    * @param {() => void} onPress
    */
-  function chip(label, pressed, onPress) {
-    const button = h("button", { type: "button", "aria-pressed": String(pressed) }, label);
+  function chip(name, label, pressed, onPress) {
+    const button = h("button", { type: "button", "data-view": name, "aria-pressed": String(pressed) }, ...label);
     button.addEventListener("click", onPress);
     return button;
   }
 
   function drawChips() {
-    const focused = chips.contains(document.activeElement) ? document.activeElement?.textContent : null;
+    const active = document.activeElement;
+    const focused = active instanceof HTMLElement && chips.contains(active) ? active.dataset.view : null;
     replace(
       chips,
-      chip("All", !filters.state, () => setFilters({ state: "" })),
-      chip("Reply owed", filters.state === "reply-owed", () =>
+      chip("all", ["All"], !filters.state, () => setFilters({ state: "" })),
+      chip("owed", ["Reply owed", countBadge(owed, "waiting")], filters.state === "reply-owed", () =>
         setFilter("state", filters.state === "reply-owed" ? "" : "reply-owed"),
       ),
-      chip("Junk", false, () => navigate(`${base}?state=junk`)),
+      chip("junk", ["Junk"], false, () => navigate(`${base}?state=junk`)),
     );
-    if (focused)
-      /** @type {HTMLElement | undefined} */ (
-        [...chips.querySelectorAll("button")].find(button => button.textContent === focused)
-      )?.focus();
+    if (focused) /** @type {HTMLElement | null} */ (chips.querySelector(`[data-view="${focused}"]`))?.focus();
   }
 
   function syncFilters() {
@@ -396,7 +406,10 @@ export function inboxPage(container, context, { product, base }) {
     itemPane = mountItem(detail, itemId, {
       backHref: urlFor(filters, null),
       openReply,
-      onChanged: () => load(),
+      onChanged: () => {
+        load();
+        countOwed();
+      },
       onGone: () => {
         navigate(urlFor(filters, null), { replace: true });
         load();

@@ -89,12 +89,14 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 
 ### Inbox and item
 
-- **Two panes from 768px:** the message list and the open item. Below 768px there is one pane, the list first, then the item with a way back.
-- **The list:** a search field and filters (All, Reply owed, Junk, and more filters for kind and the archived view), then rows. A row has a 32px avatar in the product's tint, the subject (bold when unread, with an unread dot), the time, a line of preview, and small tags (Reply owed, Issue report, Starred, Archived). A tag never repeats the title.
-- **The item:** chips for the kind, source and any state, the subject as the page title, then a toolbar of icon buttons: Reply (primary), GitHub issue, Star, Archive, Quote, and Delete pushed to the end as a destructive outline. Each has its name as its accessible name and tooltip. An unavailable action is disabled in place, with the reasons in one muted line. Delete confirms inline. Below 768px the toolbar is Star and More actions, which opens a sheet of the rest, and the reply box is always there, docked at the bottom, when there's an address to reply to.
+- **Edge to edge.** The inbox fills the page with no panels (`.cs-main:has(.split, .junk)`). From 768px the list and the open message sit side by side and each scrolls by itself. Below that there's one at a time, and an open message takes the whole screen: its own bar replaces the top bar.
+- **The list** is search, with the filter button (kind, starred, archived) inside it, then All, Reply owed with its count, and Junk. Every filter keeps its address. Rows are grouped under Today, Yesterday and Earlier by UK date.
+- **A row** (`src/ui/message-row.js`) has who it's from, the time with a star if it's starred, the subject, and one line of the message. Who is the name they gave, or the address they wrote from, or "No name given". Unread is bold with a small square, and said to screen readers. Reply owed, and Issue report or Feedback, show underneath only when they apply; an email has no label.
+- **The message:** the bar has Archive, Star, GitHub issue, Quote, and Delete at the far end as a destructive outline. Each is an icon with its name as its accessible name and tooltip. An unavailable action is disabled in place, with the reason beside it. Delete confirms inline. On a phone the bar is Back, Archive, Star and More, a sheet of the rest and the product's admin links.
+- Under the bar: the subject as the title, who sent it and when, then the message as plain text on the page, in a column of at most 72 characters. Later messages follow with a rule between them, and yours are on an `--accent` tint. Formatted views of inbound HTML stay in a sandboxed frame. The source, app version and other details are one line that opens.
+- **The reply box** is always at the bottom. It's one line until it's used, then grows and says who the reply goes to and which address it's from (`replyFrom`, from the server). A half-written reply survives a refresh. With no address to reply to, it says so instead.
 - **Product admin:** one outlined button per link template whose field the item holds, each naming what it opens.
-- **The thread** sits in a column of at most 72 characters: their messages on `--surface`, yours on an `--accent` tint. The composer is docked under it and says who the reply goes to and from which address. Formatted views of inbound HTML stay in a sandboxed frame.
-- **Junk** is the inbox layout at `?state=junk`, with a link back, and Not junk and Delete for good on each row.
+- **Junk** is the same rows at `?state=junk`, with a link back, and Not junk and Delete for good on each.
 - **Search** is the field at the top of the list, and covers that inbox only. Nothing searches across products.
 
 ### Releases

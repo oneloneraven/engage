@@ -2203,26 +2203,83 @@ describe("product pages", () => {
 });
 
 describe("inbox", () => {
-  it("shows dense rows: a 32px avatar, subject, time, a one-line preview and small tags", async () => {
+  it("shows who, when, the subject, a line of the message, and what it needs", async () => {
     await mockList([longItem({ starred: true, replyOwedAt: new Date().toISOString() })]);
     await browser.setViewport({ width: 1280, height: 900 });
     await browser.url(CL_INBOX);
     await row("long").waitForExist();
-    const link = row("long").$("a.row-link");
-    expect(await sizeOf(row("long").$(".avatar"))).toEqual({ width: 32, height: 32 });
-    await expect(row("long").$(".avatar")).toHaveText("S");
-    await expect(row("long").$(".row-title")).toHaveText(expect.stringContaining(LONG_SUBJECT));
-    await expect(row("long").$(".row-time")).toBeDisplayed();
+    await expect(row("long").$(".row-who")).toHaveText(expect.stringMatching(/^Unread:\s+Sam Lee$/));
+    await expect(row("long").$(".unread-mark")).toBeDisplayed();
+    await expect(row("long").$(".row-title")).toHaveText(LONG_SUBJECT);
+    await expect(row("long").$(".row-time")).toHaveText(expect.stringMatching(/^Starred,\s+\d\d:\d\d$/));
     await expect(row("long").$(".row-preview")).toHaveText("I could not find the export button anywhere in the app");
-    const tags = await row("long")
-      .$$(".tag")
-      .map(tag => tag.getText());
-    expect(tags).toEqual(["Feedback", "Reply owed", "Starred"]);
-    expect((await sizeOf(link)).height).toBeLessThanOrEqual(76);
-    expect(await browser.execute(el => getComputedStyle(el).fontSize, await row("long").$(".row-title"))).toBe("13px");
-    expect(await browser.execute(el => getComputedStyle(el).whiteSpace, await row("long").$(".row-preview"))).toBe(
-      "nowrap",
+    expect(
+      await row("long")
+        .$$(".row-tags > *")
+        .map(tag => tag.getText()),
+    ).toEqual(["Reply owed", "Feedback"]);
+    await expect($(".list-pane .avatar")).not.toBeExisting();
+    await browser.mockRestoreAll();
+  });
+
+  it("says when there's no name, gives an email no label, and runs to both edges", async () => {
+    await mockList([
+      longItem({ contactName: null, contactEmail: null, kind: "email", readAt: "2026-12-01T10:00:00Z" }),
+    ]);
+    await browser.url(CL_INBOX);
+    await expect(row("long").$(".row-who")).toHaveText("No name given");
+    await expect(row("long").$$(".row-tags > *")).toBeElementsArrayOfSize(0);
+    const edges = await browser.execute(
+      el => {
+        const pane = el.closest(".list-scroll").getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        return [Math.round(box.left - pane.left), Math.round(pane.right - box.right)];
+      },
+      await row("long"),
     );
+    expect(edges).toEqual([0, 0]);
+    await browser.mockRestoreAll();
+  });
+
+  it("groups messages under Today, Yesterday and Earlier", async () => {
+    const ago = days => new Date(Date.now() - days * 86_400_000).toISOString();
+    await mockList([0, 1, 5, 9].map(days => longItem({ id: `d${days}`, lastActivityAt: ago(days) })));
+    await browser.url(CL_INBOX);
+    await row("d0").waitForExist();
+    const groups = await browser.execute(() =>
+      [...document.querySelectorAll(".days section")].map(section => [
+        section.querySelector("h3").textContent,
+        [...section.querySelectorAll("li")].map(li => li.dataset.id),
+      ]),
+    );
+    expect(groups).toEqual([
+      ["Today", ["d0"]],
+      ["Yesterday", ["d1"]],
+      ["Earlier", ["d5", "d9"]],
+    ]);
+    await browser.mockRestoreAll();
+  });
+
+  it("scrolls the list and the message by themselves, with the reply box always in view", async () => {
+    const list = await browser.mock(api("/api/items?*"));
+    await list.respond({
+      items: Array.from({ length: 30 }, (_, n) => longItem({ id: `m${n}` })),
+      next: null,
+    });
+    await browser.url(`${DEAFTLY_INBOX}/${ids().email}`);
+    await $("#reply-text").waitForExist();
+    await row("m0").waitForExist();
+    const sizes = await browser.execute(() => {
+      const list = document.querySelector(".list-scroll");
+      list.scrollTo(0, list.scrollHeight);
+      return {
+        page: document.documentElement.scrollHeight - window.innerHeight,
+        listScrolled: list.scrollTop > 0,
+        readerScrolled: document.querySelector(".reader").scrollTop,
+      };
+    });
+    expect(sizes).toEqual({ page: 0, listScrolled: true, readerScrolled: 0 });
+    await expect($("#reply-text")).toBeDisplayedInViewport();
     await browser.mockRestoreAll();
   });
 
@@ -2246,31 +2303,27 @@ describe("inbox", () => {
     }
   });
 
-  it("puts the open row on --raised", async () => {
-    const { star } = ids();
+  it("marks the open row", async () => {
+    const { star, archive } = ids();
     await browser.url(`${CL_INBOX}/${star}`);
     await listLoaded();
-    const open = row(star).$("a");
-    await expect(open).toHaveAttribute("aria-current", "true");
-    const colours = await browser.execute(id => {
-      const probe = document.createElement("div");
-      probe.style.background = "var(--raised)";
-      document.body.append(probe);
-      const raised = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      const current = document.querySelector(`li[data-id="${id}"] a`);
-      return [current && getComputedStyle(current).backgroundColor, raised];
-    }, star);
-    expect(colours[0]).toBe(colours[1]);
+    await expect(row(star).$("a")).toHaveAttribute("aria-current", "true");
+    const background = async id =>
+      browser.execute(el => getComputedStyle(el).backgroundColor, await $(`li[data-id="${id}"] a`));
+    expect(await background(star)).not.toBe(await background(archive));
   });
 
-  it("filters with a field, a segmented control and an icon button", async () => {
+  it("has search with the filter button inside it, then All, Reply owed with its count, and Junk", async () => {
     await browser.url(CL_INBOX);
     await listLoaded();
     await expect($("#filter-q")).toHaveElementClass("cs-input");
-    await expect($(".cs-segmented")).toHaveAttribute("aria-label", "Show");
-    await expect($(".cs-segmented").$("button=All")).toHaveAttribute("aria-pressed", "true");
-    await expect($(".cs-segmented").$("button=Reply owed")).toHaveAttribute("aria-pressed", "false");
+    await expect($(".views")).toHaveAttribute("aria-label", "Show");
+    await expect($(".views").$("button=All")).toHaveAttribute("aria-pressed", "true");
+    await expect($(".views").$("button*=Reply owed")).toHaveAttribute("aria-pressed", "false");
+    await expect($(".views").$("button*=Reply owed").$(".cs-nav-count")).toHaveText(
+      expect.stringMatching(/^\d+\s+waiting$/),
+    );
+    await expect($(".views").$("button=Junk")).toBeExisting();
     const more = $(".search-row").$("button=More filters");
     await expect(more).toHaveElementClass("cs-button");
     await expect(more).toHaveAttribute("title", "More filters");
@@ -2290,7 +2343,7 @@ describe("inbox", () => {
       await browser.setViewport({ width: 767, height: 900 });
       await expect($(".list-pane")).not.toBeDisplayed();
       await expect($(".detail-pane")).toBeDisplayed();
-      await $(".detail-pane").$("a=Back to the inbox").click();
+      await $(".message-bar").$("a=Back to the inbox").click();
       await expect($(".list-pane")).toBeDisplayed();
       await expect($(".detail-pane")).not.toBeDisplayed();
       await row(star).$("a").click();
@@ -2340,7 +2393,7 @@ describe("inbox", () => {
     await browser.url(CL_INBOX);
     await listLoaded();
     await expect(row(noEmail)).toBeExisting();
-    await $(".cs-segmented").$("button=Reply owed").click();
+    await $(".views").$("button*=Reply owed").click();
     await browser.waitUntil(async () => !(await row(noEmail).isExisting()));
     await expect(row(SHARED_OWED)).toBeExisting();
     expect(await browser.getUrl()).toContain(`${CL_INBOX}?state=reply-owed`);
@@ -2373,22 +2426,31 @@ describe("inbox", () => {
 });
 
 describe("item", () => {
-  it("shows chips, then the 20px title, then the toolbar", async () => {
+  it("has its actions along the top, then the subject, who wrote it and when, and the message", async () => {
     await openItem(ids().email);
-    const order = await browser.execute(() => {
-      const parts = [".item-chips", ".item-header .cs-title", ".toolbar"].map(selector =>
-        document.querySelector(selector),
-      );
-      return parts
-        .slice(1)
-        .every((part, n) => parts[n]?.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING);
-    });
-    expect(order).toBe(true);
-    await expect($(".item-chips li")).toHaveElementClass("cs-pill");
-    expect(await browser.execute(el => getComputedStyle(el).fontSize, await $(".item-header .cs-title"))).toBe("20px");
+    const parts = [
+      ".toolbar",
+      ".item-header .cs-title",
+      ".message-head",
+      ".message-body",
+      ".message-details",
+      "#reply-text",
+    ];
+    const inOrder = await browser.execute(
+      selectors =>
+        selectors
+          .map(selector => document.querySelector(selector))
+          .every(
+            (part, n, all) => n === 0 || all[n - 1].compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+      parts,
+    );
+    expect(inOrder).toBe(true);
+    await expect($(".message-head strong")).toHaveText("asker@example.test");
+    await expect($(".message-head time")).toBeDisplayed();
   });
 
-  it("has a toolbar of 32px cs-button icons with Delete at the far end, named and with tooltips", async () => {
+  it("has a toolbar of 32px icons with Delete last, at the far end, named and with tooltips", async () => {
     await openItem(ids().email);
     const controls = await $(".toolbar").$$("button, a");
     const names = [];
@@ -2400,12 +2462,11 @@ describe("item", () => {
       expect(await control.$(".visually-hidden").getText()).toBe(title);
       names.push(title);
     }
-    expect(names).toEqual(["Reply", "Create GitHub issue", "Star", "Archive", "Quote", "Delete"]);
-    await expect(controls[0]).toHaveElementClass("cs-primary");
-    await expect(controls[5]).toHaveElementClass("cs-destructive");
+    expect(names).toEqual(["Archive", "Star", "Create GitHub issue", "Quote", "Delete"]);
+    await expect(controls[4]).toHaveElementClass("cs-destructive");
     const edge = await browser.execute(
       (last, group) => last.getBoundingClientRect().right >= group.getBoundingClientRect().right - 1,
-      await controls[5],
+      await controls[4],
       await $(".toolbar"),
     );
     expect(edge).toBe(true);
@@ -2430,10 +2491,13 @@ describe("item", () => {
     expect(widths).toContain("44px");
   });
 
-  it("shows Details as facts in a panel", async () => {
+  it("keeps the other details to one line that opens", async () => {
     await openItem(ids().email);
-    const details = $('section[aria-labelledby="details-title"]');
-    await expect(details.$("h2")).toHaveText("Details");
+    const details = $(".message-details");
+    await expect(details.$("summary")).toHaveText(expect.stringContaining("Email"));
+    await expect(details.$("dl.cs-kv")).not.toBeDisplayed();
+    await details.$("summary").click();
+    await expect(details.$("dl.cs-kv")).toBeDisplayed();
     await expect(details.$("dl.cs-kv").$$("dt")[0]).toHaveText("Received");
   });
 
@@ -2448,28 +2512,35 @@ describe("item", () => {
     expect(body).toContain("\n````\n");
   });
 
-  it("disables replying, with the reason, when there is no contact email", async () => {
+  it("says why you can't reply when there's no address, in place of the reply box", async () => {
     await openItem(ids().noEmail);
-    await expect(toolbarButton("Reply")).toBeDisabled();
-    await expect($("#reason-reply")).toHaveText("No contact email.");
+    await expect($("#reply-text")).not.toBeExisting();
+    await expect($(".no-reply")).toHaveText("They didn't leave an email address, so you can't reply.");
+  });
+
+  it("has a one-line reply box that grows, and says who the reply goes to and from", async () => {
+    await openItem(ids().email);
+    const box = $("#reply-text");
+    expect((await sizeOf(box)).height).toBe(32);
+    await expect($(".reply-addresses")).not.toBeDisplayed();
+    await box.click();
+    await expect($(".reply-addresses")).toHaveText("To asker@example.test, from hello@deaftly.com. Plain text.");
+    expect((await sizeOf(box)).height).toBeGreaterThan(100);
   });
 
   it("sends a reply and appends it to the thread", async () => {
     await openItem(ids().reply);
-    await toolbarButton("Reply").click();
     await $("#reply-text").setValue("Yes: Settings, then Export.");
     await $("button=Send reply").click();
     await expect($$(".message")).toBeElementsArrayOfSize(2);
     await expect($(".message.out .message-body")).toHaveText("Yes: Settings, then Export.");
-    await expect($('[aria-label="Reply"]')).not.toBeDisplayed();
-    await expect(toolbarButton("Reply")).toHaveAttribute("aria-expanded", "false");
+    await expect($("#reply-text")).toHaveValue("");
   });
 
   it("shows why a reply failed, and keeps what was typed", async () => {
     const replies = await browser.mock(api("/api/items/*/replies"), { method: "post" });
     replies.respond({ error: "send-failed" }, { statusCode: 502, fetchResponse: false });
     await openItem(ids().email);
-    await toolbarButton("Reply").click();
     await $("#reply-text").setValue("Yes, it does.");
     await $("button=Send reply").click();
     await expect($('[aria-label="Reply"] [role=alert]')).toHaveText(
@@ -2523,11 +2594,11 @@ describe("item", () => {
 
   it("collapses the opener when a panel is cancelled", async () => {
     await openItem(ids().email);
-    await toolbarButton("Reply").click();
-    await expect(toolbarButton("Reply")).toHaveAttribute("aria-expanded", "true");
-    await $('[aria-label="Reply"]').$("button=Cancel").click();
-    await expect($('[aria-label="Reply"]')).not.toBeDisplayed();
-    await expect(toolbarButton("Reply")).toHaveAttribute("aria-expanded", "false");
+    await toolbarButton("Create GitHub issue").click();
+    await expect(toolbarButton("Create GitHub issue")).toHaveAttribute("aria-expanded", "true");
+    await $('[aria-label="GitHub issue draft"]').$("button=Cancel").click();
+    await expect($('[aria-label="GitHub issue draft"]')).not.toBeDisplayed();
+    await expect(toolbarButton("Create GitHub issue")).toHaveAttribute("aria-expanded", "false");
   });
 
   it("disables quoting, with the reason, when there is no consent", async () => {
@@ -2597,13 +2668,13 @@ describe("item", () => {
 });
 
 describe("junk", () => {
-  it("lists junk in a panel and moves an item back", async () => {
+  it("lists junk and moves an item back", async () => {
     const { junk } = ids();
     await browser.url(CL_INBOX);
     await listLoaded();
-    await $(".cs-segmented").$("button=Junk").click();
+    await $(".views").$("button=Junk").click();
     await expect($(".hub-body h2")).toHaveText("Junk");
-    await expect($('section[aria-labelledby="junk-title"] ul.rows')).toBeExisting();
+    await expect($(".junk-rows ul.rows")).toBeExisting();
     await expect(row(junk)).toBeExisting();
     await expect($("button=Show more")).not.toBeDisplayed();
     await row(junk).$("button=Not junk").click();
@@ -3437,20 +3508,34 @@ describe("on a phone", () => {
     await expect($("#reply-text")).toBeFocused();
   });
 
+  it("has the product's own links in the sheet", async () => {
+    await openItem(ids().noEmail);
+    await expect($(".product-admin")).not.toBeDisplayed();
+    await toolbarButton("More actions").click();
+    await expect(sheet().$("a*=Open this user in Climbing Logbook admin")).toHaveAttribute(
+      "href",
+      "https://admin.climbinglogbook.com/users?q=alex_c",
+    );
+  });
+
   it("has no reply box when there's no address to reply to", async () => {
     await openItem(ids().noEmail);
     await expect($("#reply-text")).not.toBeDisplayed();
   });
 
-  it("keeps Star beside a sheet of the other actions", async () => {
+  it("gives a message the whole screen, with Back, Archive, Star and a sheet of the rest along the top", async () => {
     await openItem(ids().email);
+    await expect($(".cs-topbar")).not.toBeDisplayed();
+    await expect($("h1")).not.toBeDisplayed();
+    await expect($(".message-bar").$("a=Back to the inbox")).toBeDisplayed();
+    await expect(toolbarButton("Archive")).toBeDisplayed();
     await expect(toolbarButton("Star")).toBeDisplayed();
-    await expect(toolbarButton("Archive")).not.toBeDisplayed();
+    await expect(toolbarButton("Quote")).not.toBeDisplayed();
     await toolbarButton("More actions").click();
     const names = await sheet()
       .$$(".sheet-list > *")
       .map(control => control.getText());
-    expect(names).toEqual(["Create GitHub issue", "Archive", "Quote", "Delete"]);
+    expect(names).toEqual(["Create GitHub issue", "Quote", "No consent to quote.", "Delete"]);
     await expect(sheet().$("button=Quote")).toBeDisabled();
     await sheet().$("button=Delete").click();
     await expect(sheet()).not.toBeExisting();
@@ -3459,6 +3544,8 @@ describe("on a phone", () => {
     await toolbarButton("More actions").click();
     await sheet().$("button=Create GitHub issue").click();
     await expect($("#draft-title")).toBeDisplayed();
+    await $(".message-bar").$("a=Back to the inbox").click();
+    await expect($(".cs-topbar")).toBeDisplayed();
   });
 
   it("docks Approve and Reject at the bottom", async () => {

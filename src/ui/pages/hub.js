@@ -126,7 +126,13 @@ export function hubPage(container, context) {
       inner = {
         key: keyOf(current),
         page: inboxPage(body, subContext, {
-          product: { slug: product.slug, name: product.name, colour: product.colour ?? "", new: product.new },
+          product: {
+            slug: product.slug,
+            name: product.name,
+            colour: product.colour ?? "",
+            new: product.new,
+            replyOwed: product.replyOwed,
+          },
           base,
         }),
       };
