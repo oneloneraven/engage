@@ -2036,9 +2036,14 @@ button:disabled {
     cursor: pointer;
   }
 
-  /* From standing on that baseline, the circle drops until its top meets the name's top baseline, 0.775em up in this font. */
+  /*
+   * From standing on that baseline, the circle drops until its top meets the name's top baseline, 0.775em up in this
+   * font. It's in lh, at 1.2em each, because Android's text size setting enlarges an lh with the text but not an em.
+   */
   .page-picker .cs-expand {
-    translate: 0 calc(var(--expand) - 0.775 * var(--text-title));
+    translate: 0 calc(var(--expand) - 0.775lh / 1.2);
+    font-size: var(--text-title);
+    line-height: 1.2;
   }
 
   .page-picker::after {
