@@ -285,7 +285,7 @@ export function progressSteps(given) {
 export function isTracked(given) {
   const release = latest(given);
   if (release.state !== "approved") return false;
-  return release.outcome !== null || Date.now() - Date.parse(release.decidedAt ?? "") < TRACKED_MS;
+  return Boolean(release.outcome) || Date.now() - Date.parse(release.decidedAt ?? "") < TRACKED_MS;
 }
 
 /** A release's state in a word, for the history. @param {Release} given */

@@ -336,7 +336,7 @@ describe("shell", () => {
     await navToggle("cl").click();
     expect(await countsOn(navItem("Climbing Logbook"))).toEqual([]);
     expect(await countsOn(navLink("/climbing-logbook/inbox"))).toEqual(["2 owed a reply", "5 unread"]);
-    expect(await countsOn(navLink("/climbing-logbook/releases"))).toEqual(["1 waiting"]);
+    expect(await countsOn(navLink("/climbing-logbook/releases"))).toEqual(["1 need you"]);
     expect(await countsOn(navLink("/climbing-logbook/health"))).toEqual(["1 not healthy"]);
     expect(await countsOn(navLink("/climbing-logbook/repositories"))).toEqual(["1 failing"]);
   });
@@ -380,7 +380,7 @@ const NO_ITEMS = { items: [], next: null };
 async function mockHome({ counts, items = NO_ITEMS, releases = { releases: [] } }) {
   await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
   await browser.mock(api("/api/items*")).then(mock => mock.respond(items));
-  await browser.mock(api("/api/releases*")).then(mock => mock.respond(releases));
+  await browser.mock(api("/api/releases?*")).then(mock => mock.respond(releases));
 }
 
 const waitingRelease = (id, rest = {}) => ({
@@ -1369,9 +1369,10 @@ describe("releases", () => {
   it("follows a release on Home until it's live, saying each step once and leaving the focus alone", async () => {
     let step = "approved";
     const release = () => approvedNow(step === "live" && { outcome: "live", endedAt: new Date().toISOString() });
-    await mockHome({ counts: hubMocks({ releasesWaiting: 0 }).counts });
-    const list = await browser.mock(api("/api/releases?*"));
-    await list.respond(() => ({ releases: step === "live" ? [] : [release()] }));
+    await mockHome({
+      counts: hubMocks({ releasesWaiting: 0 }).counts,
+      releases: () => ({ releases: step === "live" ? [] : [release()] }),
+    });
     const progress = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/progress`));
     await progress.respond(() => ({ release: release(), step }));
     await browser.url("/");
@@ -1397,10 +1398,10 @@ describe("releases", () => {
   it("keeps a failed release in Needs you until it's dismissed", async () => {
     let dismissed = false;
     const failed = approvedNow({ outcome: "failed", endedAt: new Date().toISOString() });
-    await mockHome({ counts: hubMocks({ releasesWaiting: 0, releasesFailed: 1 }).counts });
-    await browser
-      .mock(api("/api/releases?*"))
-      .then(mock => mock.respond(() => ({ releases: dismissed ? [] : [failed] })));
+    await mockHome({
+      counts: hubMocks({ releasesWaiting: 0, releasesFailed: 1 }).counts,
+      releases: () => ({ releases: dismissed ? [] : [failed] }),
+    });
     const dismiss = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/dismiss`), { method: "post" });
     await dismiss.respond(() => {
       dismissed = true;
