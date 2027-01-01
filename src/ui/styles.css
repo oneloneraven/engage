@@ -965,6 +965,10 @@ button:disabled {
   resize: vertical;
 }
 
+#reply-text::placeholder {
+  white-space: nowrap;
+}
+
 .thread {
   display: flex;
   flex-direction: column;
