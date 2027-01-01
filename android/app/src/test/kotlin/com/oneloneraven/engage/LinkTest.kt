@@ -118,7 +118,7 @@ class LinkTest {
 
     @Test
     fun showsATestWithoutForgettingItsPlace() {
-        connect().say("""{"id":0,"title":"Test from Engage","body":"","path":"/notifications"}""")
+        connect().say("""{"id":0,"title":"Test from Engage","body":"","path":"/settings"}""")
         settle()
         assertEquals(listOf("0 Test from Engage0"), told)
         assertEquals(7L, device.after)

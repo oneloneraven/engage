@@ -10,7 +10,7 @@ const PAGES = [
   { name: "Home", path: () => "/", ready: "#products-title" },
   { name: "Product overview", path: () => "/climbing-logbook", ready: "#part-web-app" },
   { name: "Core Suite overview", path: () => "/core", ready: "#part-engage" },
-  { name: "Core Suite releases", path: () => "/core/releases", ready: "#waiting-title" },
+  { name: "Core Suite releases", path: () => "/core/releases", ready: "#environments-title" },
   { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#part-website" },
   { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "ul.rows li:first-child" },
   {
@@ -21,7 +21,7 @@ const PAGES = [
   { name: "Item", path: ids => `/items/${ids.hostile}`, ready: ".item-header .cs-title" },
   { name: "Item with consent", path: ids => `/items/${ids.consent}`, ready: ".item-header .cs-title" },
   { name: "Junk", path: () => "/climbing-logbook/inbox?state=junk", ready: "ul.rows li:first-child" },
-  { name: "Releases", path: () => "/climbing-logbook/releases", ready: "tr[data-id]" },
+  { name: "Releases", path: () => "/climbing-logbook/releases", ready: "#environments-title" },
   { name: "Release", path: () => `/climbing-logbook/releases/${SHARED_RELEASE}`, ready: "#release-title" },
   { name: "Health", path: () => "/climbing-logbook/health", ready: ".monitors tbody tr" },
   { name: "Usage", path: () => "/climbing-logbook/usage", ready: ".usage svg.sparkline" },
@@ -51,9 +51,8 @@ async function violations() {
   return result.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(" ")).join(", ")}`);
 }
 
-/** Home's Promote on desktop. On a phone it's on the product's Overview. */
-async function openPromote(label) {
-  await browser.url(label === "phone" ? "/deaftly" : "/");
+async function openPromote() {
+  await browser.url("/deaftly/releases");
   await $('button[data-promote="app"]').click();
 }
 
@@ -90,13 +89,13 @@ for (const colorScheme of ["light", "dark"])
           await $('section[aria-labelledby="decide-title"]').$("a=Approve in Coraxia").waitForExist();
           await browser.waitUntil(async () => mock.calls.length === 1);
           if (status !== 409 || body.error !== "release-not-approved-in-coraxia")
-            await $("button=Check again").waitForExist();
+            await $(".release-detail").$("button*=Check again").waitForExist();
           expect(await violations()).toEqual([]);
           await browser.mockRestoreAll();
         });
 
       it("the confirmation to promote a beta has no WCAG 2.2 AA violations", async () => {
-        await openPromote(label);
+        await openPromote();
         await $("dialog.promote-dialog").waitForDisplayed();
         expect(await violations()).toEqual([]);
         await browser.keys("Escape");
@@ -109,7 +108,7 @@ for (const colorScheme of ["light", "dark"])
         Object.assign(app.alpha, { status: "none", testers: "v1.16.3" });
         const mock = await browser.mock(api("/api/counts"));
         await mock.respond(counts);
-        await openPromote(label);
+        await openPromote();
         const dialog = $("dialog.promote-dialog");
         await dialog.waitForDisplayed();
         expect(await violations()).toEqual([]);
@@ -407,7 +406,7 @@ for (const colorScheme of ["light", "dark"])
           }),
         );
         await browser.url("/climbing-logbook/releases");
-        await $("#earlier-title").waitForExist();
+        await $("#history-title").waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
         await browser.mock(api("/api/products/climbing-logbook/climbs")).then(mock =>

@@ -1,7 +1,8 @@
-import { decideRelease, getProduct, getRelease, listReleases } from "../api.js";
+import { decideRelease, getCounts, getProduct, getRelease, listReleases } from "../api.js";
 import { emptyRow, fact, panel, pill, stackedTable, table } from "../components.js";
 import { emptyState, failure, guarded, h, link, loading, replace, setupState } from "../dom.js";
-import { destination, environmentName, formatDay, formatTime, waitedFor } from "../format.js";
+import { environments } from "../environments.js";
+import { destination, environmentName, formatDay, formatTime } from "../format.js";
 import { onRefresh, redraw, refreshNow } from "../live.js";
 import {
   approveLink,
@@ -17,8 +18,10 @@ import {
   progressOf,
   progressSteps,
   runLink,
+  redrawRelease,
   stateWord,
   versionOf,
+  withFinished,
 } from "../release-progress.js";
 
 const NOTE_MAX = 1000;
@@ -38,7 +41,7 @@ const releaseTitle = release => `${versionOf(release)} to ${destination(release)
 const stateOf = ({ state, outcome, dismissedAt }) => `${state} ${outcome ?? ""} ${dismissedAt ? "dismissed" : ""}`;
 
 /**
- * One product's releases, waiting first and then the rest, with the one open beside them.
+ * What's in each of a product's environments and what's next, then the history, with the release open beside it.
  * @param {HTMLElement} container
  * @param {import("../router.js").RouteContext} context its params start at the release id
  * @param {{ product: { slug: string, name: string, route: string }, base: string }} options
@@ -52,24 +55,26 @@ export function releasesPage(container, context, { product, base }) {
   let drawnState = null;
   /** @type {import("../api.js").Release[]} */
   let listed = [];
+  /** @type {import("../api.js").Release[]} every release of this product that needs you or is on its way out */
+  let active = [];
+  /** @type {import("../api.js").PartSignal[]} */
+  let parts = [];
   /** @type {import("../api.js").Release | null} the release drawn beside the list */
   let open = null;
   /** @type {(() => void) | null} redraws what has become of the open release, and nothing else of it */
   let drawDecision = null;
+  const now = h("div", { class: "release-environments" });
   const lists = h("div", { class: "release-lists" });
   const listStatus = h("div", { class: "status" }, loading());
   const detail = h("div", { class: "release-detail" });
-  const root = h("div", { class: "releases" }, listStatus, lists, detail);
+  const root = h("div", { class: "releases" }, listStatus, now, lists, detail);
   container.append(root);
 
-  /**
-   * @param {import("../api.js").Release} release
-   * @param {boolean} decided
-   */
-  const row = (release, decided) =>
+  /** @param {import("../api.js").Release} release */
+  const row = release =>
     h(
       "tr",
-      { "data-id": release.id, "data-release": release.id },
+      { "data-id": release.id },
       h(
         "td",
         { class: "cs-truncate" },
@@ -84,54 +89,58 @@ export function releasesPage(container, context, { product, base }) {
         ),
       ),
       h("td", { class: "cs-truncate muted" }, release.repo),
-      decided
-        ? [h("td", null, stateWord(release)), h("td", { class: "cs-num muted" }, formatDay(release.createdAt))]
-        : h("td", { class: "cs-num muted" }, waitedFor(release.createdAt)),
+      h("td", null, stateWord(release)),
+      h("td", { class: "cs-num muted" }, formatDay(release.endedAt ?? release.decidedAt ?? release.createdAt)),
     );
 
-  function listPanels() {
-    const waiting = listed.filter(release => latest(release).state === "pending");
-    const earlier = listed.filter(release => latest(release).state !== "pending");
-    return [
-      panel(
-        "waiting-title",
-        "Waiting",
-        stackedTable(
-          [{ text: "Release" }, { text: "Repository" }, { text: "Waiting", class: "cs-num" }],
-          waiting.length ? waiting.map(release => row(release, false)) : emptyRow(3, "Nothing is waiting to go out."),
-        ),
+  function history() {
+    const decided = listed.map(latest).filter(release => release.state !== "pending");
+    return panel(
+      "history-title",
+      "History",
+      stackedTable(
+        [{ text: "Release" }, { text: "Repository" }, { text: "State" }, { text: "Date", class: "cs-num" }],
+        decided.length ? decided.map(row) : emptyRow(4, "Nothing has gone out yet."),
       ),
-      earlier.length > 0 &&
-        panel(
-          "earlier-title",
-          "Earlier",
-          stackedTable(
-            [{ text: "Release" }, { text: "Repository" }, { text: "State" }, { text: "Date", class: "cs-num" }],
-            earlier.map(release => row(release, true)),
-          ),
-        ),
-    ];
+    );
   }
 
-  const followShown = () => follow(open ? [...listed, open] : listed);
+  const environmentPanel = () =>
+    environments({
+      product,
+      base,
+      parts,
+      active: withFinished(active).filter(release => release.product === product.slug),
+      open: releaseId,
+    });
+
+  const followShown = () => follow(open ? [...active, open] : active);
 
   /**
    * Draws the lists. A refresh that can't load them throws and leaves them as they were.
    * @param {boolean} [live]
    */
   async function loadList(live = false) {
-    /** @type {[{ releases: import("../api.js").Release[] }, { gated: unknown[] }]} */
+    /** @type {[{ releases: import("../api.js").Release[] }, { releases: import("../api.js").Release[] }, { gated: unknown[] }, import("../api.js").Counts]} */
     let loaded;
     try {
-      loaded = await Promise.all([listReleases({ product: product.slug }), getProduct(product.route)]);
+      loaded = await Promise.all([
+        listReleases({ product: product.slug }),
+        listReleases({ state: "active" }),
+        getProduct(product.route),
+        getCounts(),
+      ]);
     } catch (error) {
       if (live) throw error;
       if (alive) replace(listStatus, failure(/** @type {Error} */ (error).message));
       return;
     }
     if (!alive) return;
-    const [{ releases }, { gated }] = loaded;
+    const [{ releases }, out, { gated }, counts] = loaded;
     listed = releases;
+    active = out.releases;
+    parts = counts.byProduct[product.slug]?.signals?.parts ?? [];
+    redraw(now, parts.length || active.length ? [environmentPanel()] : []);
     if (gated.length === 0 && releases.length === 0) {
       redraw(listStatus, [
         setupState(
@@ -146,7 +155,7 @@ export function releasesPage(container, context, { product, base }) {
       return;
     }
     redraw(listStatus, []);
-    redraw(lists, listPanels());
+    redraw(lists, [history()]);
     followShown();
   }
 
@@ -384,7 +393,8 @@ export function releasesPage(container, context, { product, base }) {
   drawDetail();
   const stop = onRefresh(() => Promise.all([loadList(true), refreshOpen()]));
   const stopProgress = onProgress(id => {
-    redraw(lists, listPanels());
+    redrawRelease(now, [environmentPanel()], id);
+    redraw(lists, [history()]);
     if (id === releaseId) drawDecision?.();
   });
 
@@ -393,11 +403,8 @@ export function releasesPage(container, context, { product, base }) {
       const nextId = next.params[0] || null;
       if (nextId === releaseId) return;
       releaseId = nextId;
-      for (const tr of lists.querySelectorAll("tr[data-id]")) {
-        const a = tr.querySelector("a");
-        if (tr.getAttribute("data-id") === releaseId) a?.setAttribute("aria-current", "true");
-        else a?.removeAttribute("aria-current");
-      }
+      if (now.firstChild) redraw(now, [environmentPanel()]);
+      if (lists.firstChild) redraw(lists, [history()]);
       drawDetail();
     },
     destroy() {

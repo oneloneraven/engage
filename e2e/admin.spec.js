@@ -560,7 +560,8 @@ describe("home", () => {
     await expect(cellOf(web, "Pre-release").$(".beta-version.amber")).toHaveText("v1.15.0");
     await expect(cellOf(web, "Pre-release").$(".cell-secondary")).toHaveText("9 days ahead");
     const app = partRow("deaftly", "app");
-    await expect(cellOf(app, "Pre-release").$("button=Promote")).toBeExisting();
+    await expect(cellOf(app, "Pre-release").$("a")).toHaveAttribute("href", "/deaftly/releases");
+    await expect($(".home").$("button*=Promote")).not.toBeExisting();
     expect(await linesOf(cellOf(app, "Production"))).toEqual(["v1.16.4", "Released 20 days ago"]);
     expect(await linesOf(cellOf(app, "Health"))).toEqual(["Not monitored", expect.stringMatching(/^Set up/)]);
     expect(await linesOf(cellOf(partRow("deaftly", "website"), "Pre-release"))).toEqual([
@@ -630,7 +631,7 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("keeps a beta and its Promote button when production couldn't be read", async () => {
+  it("keeps a beta when production couldn't be read", async () => {
     const counts = homeCounts();
     const [app] = counts.byProduct.deaftly.signals.parts;
     app.promoteRepo = "oneloneraven/deaftly";
@@ -646,7 +647,6 @@ describe("home", () => {
     await row.waitForExist();
     await expect(cellOf(row, "Production").$(".cell-primary")).toHaveText("Not tracked");
     await expect(cellOf(row, "Pre-release").$(".beta-version")).toHaveText("v1.17.0");
-    await expect(cellOf(row, "Pre-release").$("button=Promote")).toBeExisting();
     await expect(cellOf(row, "Pre-release").$(".cell-secondary")).toHaveText("First seen 3 days ago");
     await browser.mockRestoreAll();
   });
@@ -683,7 +683,6 @@ describe("home", () => {
     );
     expect(heights.length).toBe(3);
     expect(new Set(heights).size).toBe(1);
-    await expect(cellOf(row, "Pre-release").$("button=Promote")).toBeDisplayedInViewport();
     await browser.mockRestoreAll();
   });
 
@@ -976,9 +975,13 @@ describe("product hub", () => {
     expect(await doing.$$(".figure-today").map(el => el.getText())).toEqual(["7 so far today", "Up to yesterday"]);
     await expect(doing.$("dt=Usage")).toBeExisting();
     await expect(doing.$("dt=Health").nextElement()).toHaveText("Healthy\nChecked 1 hour ago");
-    await expect(doing.$("dt=Production").nextElement()).toHaveText("v1.14.0\nReleased 30 days ago");
+    await expect(doing.$("dt=Production").nextElement()).toHaveText(
+      expect.stringMatching(/^v1\.14\.0\s*, in Releases\s+Released 30 days ago$/),
+    );
     await expect(doing.$(".beta-version.amber")).toHaveText("v1.15.0");
-    await expect(doing.$("dt=Pre-release").nextElement()).toHaveText("v1.15.0\n9 days ahead of production");
+    await expect(doing.$("dt=Pre-release").nextElement()).toHaveText(
+      expect.stringMatching(/^v1\.15\.0\s*, in Releases\s+9 days ahead of production$/),
+    );
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
     await browser.mockRestoreAll();
   });
@@ -1000,15 +1003,15 @@ describe("releases", () => {
     await title.click();
     await expect($("#release-title")).toHaveText("v1.14.0 to production");
     await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
-    await expect($(`[aria-labelledby="waiting-title"] tr[data-id="${SHARED_RELEASE}"] a`)).toHaveAttribute(
+    await expect($(`.environments tr[data-release="${SHARED_RELEASE}"] .next a`)).toHaveAttribute(
       "aria-current",
       "true",
     );
   });
 
-  it("lists the waiting and earlier releases as tables", async () => {
+  it("shows what's in each environment, then the history of everything decided", async () => {
     const at = ago => new Date(Date.now() - ago).toISOString();
-    const release = (id, state, createdAt) => ({
+    const release = (id, state, createdAt, changes = {}) => ({
       id,
       product: "cl",
       repo: "oneloneraven/climbing-logbook",
@@ -1017,56 +1020,49 @@ describe("releases", () => {
       environment: "production",
       state,
       createdAt,
+      ...changes,
     });
-    await browser.mock(api("/api/releases*")).then(mock =>
+    const waiting = release("2.0.0", "pending", at(2 * 3_600_000));
+    await browser
+      .mock(api("/api/releases?state=active"))
+      .then(mock => mock.respond({ releases: [waiting, { ...waiting, id: "elsewhere", product: "deaftly" }] }));
+    await browser.mock(api("/api/releases?product=cl")).then(mock =>
       mock.respond({
         releases: [
-          release("2.0.0", "pending", at(2 * 3_600_000)),
+          waiting,
+          release("1.9.1", "approved", at(4 * 86_400_000), { outcome: "live", endedAt: at(3 * 86_400_000) }),
           release("1.9.0", "approved", at(5 * 86_400_000)),
           release("1.8.0", "rejected", at(9 * 86_400_000)),
         ],
       }),
     );
     await browser.url("/climbing-logbook/releases");
-    const waiting = $('section[aria-labelledby="waiting-title"]');
-    await expect(waiting.$("h2")).toHaveText("Waiting");
-    expect(await waiting.$$("thead th").map(th => th.getText())).toEqual(["Release", "Repository", "Waiting"]);
-    const first = waiting.$('tr[data-id="2.0.0"]');
-    await expect(first.$("a")).toHaveText("v2.0.0 to production");
-    await expect(first.$("a")).toHaveAttribute("href", "/climbing-logbook/releases/2.0.0");
-    await expect(first).toHaveText(expect.stringContaining("oneloneraven/climbing-logbook"));
-    await expect(first.$(".cs-num")).toHaveText("2 hours");
-    const earlier = $('section[aria-labelledby="earlier-title"]');
-    await expect(earlier.$("h2")).toHaveText("Earlier");
-    expect(await earlier.$$("thead th").map(th => th.getText())).toEqual(["Release", "Repository", "State", "Date"]);
-    await expect(earlier.$('tr[data-id="1.9.0"]')).toHaveText(expect.stringContaining("Approved"));
-    await expect(earlier.$('tr[data-id="1.8.0"]')).toHaveText(expect.stringContaining("Rejected"));
+    const now = $('section[aria-labelledby="environments-title"]');
+    await expect(now.$("h2")).toHaveText("What's in each environment");
+    expect(await now.$$("thead th").map(th => th.getText())).toEqual(["Part", "Production", "Next", "Action"]);
+    await expect(now.$$("tbody tr")).toBeElementsArrayOfSize(1);
+    const web = now.$('tr[data-part="web-app"]');
+    await expect(web.$(".next a")).toHaveText("v2.0.0 is waiting to go to production");
+    await expect(web.$(".next a")).toHaveAttribute("href", "/climbing-logbook/releases/2.0.0");
+    await expect(web.$(".next")).toHaveText(expect.stringContaining("Waiting 2 hours"));
+    const history = $('section[aria-labelledby="history-title"]');
+    await expect(history.$("h2")).toHaveText("History");
+    expect(await history.$$("thead th").map(th => th.getText())).toEqual(["Release", "Repository", "State", "Date"]);
+    expect(await history.$$("tbody tr").map(tr => tr.getAttribute("data-id"))).toEqual(["1.9.1", "1.9.0", "1.8.0"]);
+    await expect(history.$('tr[data-id="1.9.1"]')).toHaveText(expect.stringContaining("Live"));
+    await expect(history.$('tr[data-id="1.9.0"]')).toHaveText(expect.stringContaining("Approved"));
+    await expect(history.$('tr[data-id="1.8.0"]')).toHaveText(expect.stringContaining("Rejected"));
     await expect($(".release-detail")).toHaveText(expect.stringContaining("Pick a release from the list"));
     await browser.mockRestoreAll();
   });
 
-  it("says nothing is waiting, and leaves out Earlier when there is none", async () => {
-    await browser.mock(api("/api/releases*")).then(mock =>
-      mock.respond({
-        releases: [
-          {
-            id: "1.9.0",
-            product: "cl",
-            repo: "oneloneraven/climbing-logbook",
-            ref: "v1.9.0",
-            sha: "abcdef1234567",
-            environment: "production",
-            state: "approved",
-            createdAt: "2026-11-20T10:00:00.000Z",
-          },
-        ],
-      }),
-    );
+  it("says when nothing has gone out yet", async () => {
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [] }));
     await browser.url("/climbing-logbook/releases");
-    await expect($('section[aria-labelledby="waiting-title"]')).toHaveText(
-      expect.stringContaining("Nothing is waiting to go out."),
+    await expect($('section[aria-labelledby="history-title"]')).toHaveText(
+      expect.stringContaining("Nothing has gone out yet."),
     );
-    await expect($('section[aria-labelledby="earlier-title"] tr[data-id="1.9.0"]')).toBeExisting();
+    await expect($('.environments tr[data-part="web-app"]')).toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -1138,9 +1134,9 @@ describe("releases", () => {
     try {
       await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
       await $("#release-title").waitForExist();
-      await expect($('section[aria-labelledby="waiting-title"]')).not.toBeDisplayed();
+      await expect($('section[aria-labelledby="environments-title"]')).not.toBeDisplayed();
       await $("a=Back to releases").click();
-      await expect($('section[aria-labelledby="waiting-title"]')).toBeDisplayed();
+      await expect($('section[aria-labelledby="environments-title"]')).toBeDisplayed();
       await expect($("#release-title")).not.toBeExisting();
     } finally {
       await browser.setViewport({ width: 1280, height: 900 });
@@ -1257,7 +1253,7 @@ describe("releases", () => {
     );
     expect(approve.calls).toHaveLength(3);
     await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
-    await expect($("button=Check again")).toBeExisting();
+    await expect($(".release-detail").$("button*=Check again")).toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -1331,9 +1327,7 @@ describe("releases", () => {
         .then(mock => mock.respond({ release: approvedNow(), step: "deploying" }));
       await comeBackFromCoraxia(from);
       const going = $(`tr[data-release="${SHARED_RELEASE}"]`);
-      await expect(going).toHaveText(
-        expect.stringContaining(from === "/climbing-logbook/releases" ? "Going out" : "Deploying"),
-      );
+      await expect(going).toHaveText(expect.stringContaining("Deploying"));
       expect(await pathNow()).toBe(from);
       expect(approve.calls).toHaveLength(1);
       expect(await browser.execute(() => sessionStorage.getItem("engage.approving"))).toBeNull();
@@ -1429,7 +1423,7 @@ describe("releases", () => {
     await expect($(".error")).toHaveText("Couldn't confirm the approval with Coraxia just now");
     await browser.pause(300);
     expect(approve.calls).toHaveLength(1);
-    await $("button=Check again").click();
+    await $(".release-detail").$("button*=Check again").click();
     await browser.waitUntil(async () => approve.calls.length === 2);
     await browser.pause(300);
     expect(approve.calls).toHaveLength(2);
@@ -1443,7 +1437,7 @@ describe("releases", () => {
     await expect($(".error")).toHaveText(
       "Coraxia's approval is for a different commit: approve this release there again",
     );
-    await expect($("button=Check again")).toBeExisting();
+    await expect($(".release-detail").$("button*=Check again")).toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -2790,7 +2784,7 @@ describe("live updates", () => {
     await expect(release).toBeExisting();
   });
 
-  it("moves a release to Earlier and redraws it when it's decided elsewhere", async () => {
+  it("moves a release to History and redraws it when it's decided elsewhere", async () => {
     const { counts, releases } = hubMocks();
     const [pending] = releases.releases;
     await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
@@ -2800,14 +2794,16 @@ describe("live updates", () => {
     const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
     await detail.respond(releaseDetail("pending"));
     await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
-    const row = id => $(`[aria-labelledby="${id}"] tr[data-id="${SHARED_RELEASE}"]`);
-    await expect(row("waiting-title")).toBeExisting();
+    const waiting = $(`.environments tr[data-release="${SHARED_RELEASE}"]`);
+    const decided = $(`[aria-labelledby="history-title"] tr[data-id="${SHARED_RELEASE}"]`);
+    await expect(waiting).toHaveText(expect.stringContaining("is waiting to go to"));
+    await expect(decided).not.toBeExisting();
     await expect(decide()).toBeExisting();
     await list.respond({ releases: [{ ...pending, id: SHARED_RELEASE, state: "approved" }] });
     await detail.respond(releaseDetail("approved"));
     await refresh();
-    await expect(row("earlier-title")).toHaveText(expect.stringContaining("Approved"));
-    await expect(row("waiting-title")).not.toBeExisting();
+    await expect(decided).toHaveText(expect.stringContaining("Approved"));
+    await expect(waiting).not.toHaveText(expect.stringContaining("is waiting to go to"));
     await expect($("main")).toHaveText(expect.stringContaining("This release was approved."));
     await expect(decide()).not.toBeExisting();
   });
@@ -2843,7 +2839,7 @@ describe("live updates", () => {
     await list.respond({ releases: [second, first] });
     await browser.mock(api("/api/products/climbing-logbook")).then(mock => mock.respond({ gated: [] }));
     await browser.url("/climbing-logbook/releases");
-    const link = id => `[aria-labelledby="waiting-title"] tr[data-id="${id}"] a`;
+    const link = id => `.environments tr[data-release="${id}"] .next a`;
     await $(link("r1")).waitForExist();
     await browser.execute(
       selector => /** @type {HTMLElement} */ (document.querySelector(selector)).focus(),
@@ -2852,7 +2848,7 @@ describe("live updates", () => {
     await list.respond({ releases: [third, second, first] });
     await refresh();
     await $(link("r3")).waitForExist();
-    const focused = await browser.execute(() => document.activeElement?.closest("tr")?.getAttribute("data-id"));
+    const focused = await browser.execute(() => document.activeElement?.closest("tr")?.getAttribute("data-release"));
     expect(focused).toBe("r1");
   });
 
@@ -2899,7 +2895,8 @@ describe("live updates", () => {
 
 describe("promoting a beta", () => {
   const PROMOTE = "/api/products/deaftly/parts/app/promote";
-  const betaCell = () => cellOf(partRow("deaftly", "app"), "Pre-release");
+  const RELEASES = "/deaftly/releases";
+  const environment = (part = "app") => $(`.environments tr[data-part="${part}"]`);
   const dialog = () => $("dialog.promote-dialog");
   const changes = target =>
     dialog()
@@ -2966,24 +2963,22 @@ describe("promoting a beta", () => {
   });
 
   it("shows the app's beta with a Promote button, from the real data", async () => {
-    await browser.url("/");
-    await partRow("deaftly", "app").waitForExist();
-    await expect(betaCell().$(".beta-version")).toHaveText("v1.17.0");
-    await expect(betaCell().$(".cell-secondary")).toHaveText("7 releases, 3 days ahead");
-    const cut = await betaCell()
-      .$(".cell-secondary .cell-text")
-      .execute(text => text.scrollWidth > text.clientWidth);
-    expect(cut).toBe(false);
-    await expect(betaCell().$("button=Promote")).toBeExisting();
-    await expect(partRow("deaftly", "website").$(".beta-version")).not.toBeExisting();
-    await expect(partRow("deaftly", "website").$("button")).not.toBeExisting();
+    await browser.url(RELEASES);
+    await environment().waitForExist();
+    await expect(environment().$(".beta-version")).toHaveText("v1.17.0");
+    await expect(environment().$(".next")).toHaveText(
+      expect.stringContaining("7 releases, 3 days ahead of production"),
+    );
+    await expect(environment().$("button=Promote")).toBeExisting();
+    await expect(environment("website").$(".beta-version")).not.toBeExisting();
+    await expect(environment("website").$("button")).not.toBeExisting();
   });
 
   it("asks first, says what production changes where, and cancels without sending anything", async () => {
     const mock = await browser.mock(api(PROMOTE), { method: "post" });
     await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
-    await browser.url("/");
-    await betaCell().$("button=Promote").click();
+    await browser.url(RELEASES);
+    await environment().$("button=Promote").click();
     await dialog().waitForDisplayed();
     await expect(dialog().$("h2")).toHaveText("Promote v1.17.0");
     expect(await changes("production")).toEqual([
@@ -2995,7 +2990,7 @@ describe("promoting a beta", () => {
     await expect(dialog()).toHaveAttribute("aria-labelledby", "promote-title-app");
     await dialog().$("button=Cancel").click();
     await expect(dialog()).not.toBeExisting();
-    await betaCell().$("button=Promote").click();
+    await environment().$("button=Promote").click();
     await dialog().waitForDisplayed();
     await browser.keys("Escape");
     await expect(dialog()).not.toBeExisting();
@@ -3005,8 +3000,8 @@ describe("promoting a beta", () => {
   it("sends the request for the part, once, when confirmed", async () => {
     const mock = await browser.mock(api(PROMOTE), { method: "post" });
     await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202 });
-    await browser.url("/");
-    await betaCell().$("button=Promote").click();
+    await browser.url(RELEASES);
+    await environment().$("button=Promote").click();
     await dialog().$("button=Release to Production").click();
     await browser.waitUntil(async () => mock.calls.length === 1);
     await expect(dialog()).not.toBeExisting();
@@ -3016,8 +3011,8 @@ describe("promoting a beta", () => {
   it("says the release already started, instead of closing, when a Promote for the tag was just requested", async () => {
     const mock = await browser.mock(api(PROMOTE), { method: "post" });
     await mock.respond({ tag: "v1.17.0", started: false, release: null }, { statusCode: 200 });
-    await browser.url("/");
-    await betaCell().$("button=Promote").click();
+    await browser.url(RELEASES);
+    await environment().$("button=Promote").click();
     await dialog().$("button=Release to Production").click();
     await expect(dialog().$('[role="status"]')).toHaveText(
       "Release to Production already started for v1.17.0. Waiting for GitHub.",
@@ -3028,8 +3023,8 @@ describe("promoting a beta", () => {
   });
 
   it("says what went wrong in the dialog and keeps it open, when Engage can't start the release", async () => {
-    await browser.url("/");
-    await betaCell().$("button=Promote").click();
+    await browser.url(RELEASES);
+    await environment().$("button=Promote").click();
     await dialog().$("button=Release to Production").click();
     const problem = dialog().$('[data-target="production"] [role="alert"]');
     await expect(problem).toHaveText("Couldn't start the Promote: the Promote App isn't connected on this server yet.");
@@ -3037,35 +3032,96 @@ describe("promoting a beta", () => {
     await dialog().$("button=Cancel").click();
   });
 
-  it("shows Approve in Coraxia and a link to the release instead of the button once Promote is waiting", async () => {
+  it("shows the waiting release and its approval instead of the button once Promote is waiting", async () => {
     await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
-    await browser.url("/");
-    await partRow("deaftly", "app").waitForExist();
-    await expect(betaCell().$("button=Promote")).not.toBeExisting();
-    await expect(betaCell().$("a*=Approve in Coraxia")).toHaveAttribute(
+    await browser.url(RELEASES);
+    await environment().waitForExist();
+    await expect(environment().$("button=Promote")).not.toBeExisting();
+    await expect(environment().$("a*=Approve release")).toHaveAttribute(
       "href",
       "https://coraxia.example/approve?release=p1",
     );
-    await expect(betaCell().$("a*=Going to Production")).toHaveAttribute("href", "/deaftly/releases/p1");
-    await expect($(".home-table.needs")).toHaveText(expect.stringContaining("v1.17.0 is waiting to go to Production"));
+    await expect(environment().$("a*=v1.17.0 is waiting to go to Production")).toHaveAttribute(
+      "href",
+      "/deaftly/releases/p1",
+    );
+    await expect(environment().$(".next")).toHaveText(expect.stringContaining("Waiting 1 hour"));
+  });
+
+  it("shows how a promotion is going instead of the button, and the button again once it has failed", async () => {
+    const going = {
+      ...promoteRelease("v1.17.0", null),
+      state: "approved",
+      outcome: null,
+      decidedAt: new Date().toISOString(),
+    };
+    await mockHome({ counts: deaftlyCounts(), releases: { releases: [going] } });
+    await browser
+      .mock(api("/api/releases/p1/progress"))
+      .then(mock => mock.respond({ release: going, step: "deploying" }, { statusCode: 200, fetchResponse: false }));
+    await browser.url(RELEASES);
+    await expect(environment().$(".steps .now")).toHaveText(expect.stringContaining("Deploying"));
+    await expect(environment().$("button=Promote")).not.toBeExisting();
+    await browser.mockRestoreAll();
+    const failed = { ...going, outcome: "failed", endedAt: new Date().toISOString(), runUrl: "https://github.com/x" };
+    await mockHome({ counts: deaftlyCounts(), releases: { releases: [failed] } });
+    await browser.url(RELEASES);
+    await expect(environment()).toHaveText(expect.stringContaining("v1.17.0 failed on its way to Production"));
+    await expect(environment().$("button*=Dismiss")).toBeExisting();
+    await expect(environment().$("button=Promote")).toBeExisting();
+  });
+
+  it("gives infrastructure, a part's second release and one that matches no part rows of their own", async () => {
+    const other = (id, changes) => ({ ...promoteRelease("v1.17.0"), id, promoteTag: null, ref: id, ...changes });
+    await mockHome({
+      counts: deaftlyCounts(true),
+      releases: {
+        releases: [
+          promoteRelease("v1.17.0"),
+          other("v1.18.0", { createdAt: new Date().toISOString() }),
+          other("v3.0.0", { environment: "infra", ref: "v3.0.0" }),
+          other("v9.0.0", { repo: "oneloneraven/stray" }),
+        ],
+      },
+    });
+    await browser.url(RELEASES);
+    await environment().waitForExist();
+    const rows = await $$(".environments tbody tr").map(tr => tr.$("th").getText());
+    expect(rows[0]).toBe("App");
+    expect(rows.slice(1).sort()).toEqual(["App", "Infrastructure · App", "oneloneraven/stray"]);
+    await expect($(".environments").$$("a*=Approve release")).toBeElementsArrayOfSize(4);
+  });
+
+  it("fits a phone without scrolling sideways, with full-width buttons", async () => {
+    await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
+    await browser.setViewport({ width: 360, height: 800 });
+    try {
+      await browser.url(RELEASES);
+      const approve = environment().$("a*=Approve release");
+      await approve.waitForExist();
+      expect(await pageOverflow()).toBeLessThanOrEqual(0);
+      expect((await sizeOf(approve)).width).toBeGreaterThan(280);
+    } finally {
+      await browser.setViewport({ width: 1280, height: 900 });
+    }
   });
 
   it("keeps the button when the waiting Promote is for a different tag", async () => {
     await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.16.0")] } });
-    await browser.url("/");
-    await partRow("deaftly", "app").waitForExist();
-    await expect(betaCell().$("button=Promote")).toBeExisting();
-    await expect(betaCell().$("a*=Approve in Coraxia")).not.toBeExisting();
+    await browser.url(RELEASES);
+    await environment().waitForExist();
+    await expect(environment().$("button=Promote")).toBeExisting();
+    await expect(environment().$("a*=Approve release")).toBeExisting();
   });
 
   it("offers no button for a part Engage can't promote", async () => {
     const counts = deaftlyCounts();
     counts.byProduct.deaftly.signals.parts[0].promoteRepo = null;
     await mockHome({ counts });
-    await browser.url("/");
-    await partRow("deaftly", "app").waitForExist();
-    await expect(betaCell().$(".beta-version")).toBeExisting();
-    await expect(betaCell().$("button")).not.toBeExisting();
+    await browser.url(RELEASES);
+    await environment().waitForExist();
+    await expect(environment().$(".beta-version")).toBeExisting();
+    await expect(environment().$("button")).not.toBeExisting();
   });
 
   describe("to the Alpha", () => {
@@ -3092,9 +3148,9 @@ describe("promoting a beta", () => {
       const mock = await browser.mock(api(ALPHA), { method: "post" });
       await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
       await mockHome({ counts: alphaCounts(), releases: { releases: [] } });
-      await browser.url("/");
-      await expect(betaCell().$$("button")).toBeElementsArrayOfSize(1);
-      await betaCell().$("button=Promote").click();
+      await browser.url(RELEASES);
+      await expect(environment().$$("button")).toBeElementsArrayOfSize(1);
+      await environment().$("button=Promote").click();
       await expect(dialog().$("button=Release to Production")).toBeExisting();
       expect(await changes("alpha")).toEqual([
         "Google Play: Closed test (Alpha) track. Testers get it once Google has reviewed it.",
@@ -3126,7 +3182,7 @@ describe("promoting a beta", () => {
       }, alphaCounts().byProduct.deaftly.signals.parts[0].alpha);
       await browser.setViewport({ width: 375, height: 500 });
       try {
-        await browser.url("/deaftly");
+        await browser.url(RELEASES);
         await $("button=Promote").click();
         await dialog().$("button=Release to Alpha").click();
         const progress = dialog().$('[data-target="alpha"] [role="status"]');
@@ -3150,13 +3206,10 @@ describe("promoting a beta", () => {
 
     it("offers only Alpha, and names the version, when no beta is ahead of production", async () => {
       await mockHome({ counts: alphaCounts(false), releases: { releases: [] } });
-      await browser.url("/deaftly");
-      await expect(panelOf("part-app").$("button=Promote")).toBeExisting();
-      await browser.url("/");
-      await partRow("deaftly", "app").waitForExist();
-      await expect(betaCell()).toHaveText(expect.stringContaining("No pre-release"));
-      await expect(betaCell().$(".cell-secondary")).toHaveText("v1.16.4 can go to Alpha");
-      await betaCell().$("button=Promote").click();
+      await browser.url(RELEASES);
+      await expect(environment().$(".next")).toHaveText(expect.stringContaining("None"));
+      await expect(environment().$(".next")).toHaveText(expect.stringContaining("v1.16.4 can go to Alpha"));
+      await environment().$("button=Promote").click();
       await expect(dialog().$("h2")).toHaveText("Promote v1.16.4");
       await expect(dialog().$("button=Release to Production")).not.toBeExisting();
       expect(await changes("alpha")).toContain("GitHub: No change. v1.16.4 stays the latest release.");
@@ -3166,8 +3219,8 @@ describe("promoting a beta", () => {
       const mock = await browser.mock(api(PROMOTE), { method: "post" });
       await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
       await mockHome({ counts: alphaCounts(), releases: { releases: [] } });
-      await browser.url("/");
-      await betaCell().$("button=Promote").click();
+      await browser.url(RELEASES);
+      await environment().$("button=Promote").click();
       await expect(dialog().$('[data-target="alpha"] .promote-state')).toHaveText("Testers have v1.16.3.");
       await expect(dialog().$('[data-target="production"] .promote-state')).toHaveText(
         "v1.17.0 hasn't been to Alpha, so no tester has had it.",
@@ -3195,34 +3248,33 @@ describe("promoting a beta", () => {
     });
 
     it("doesn't offer Alpha for a version testers have, or while Google is reviewing one", async () => {
-      await browser.url("/");
-      await betaCell().$("button=Promote").click();
+      await browser.url(RELEASES);
+      await environment().$("button=Promote").click();
       await expect(dialog().$('[data-target="alpha"] .promote-state')).toHaveText("Testers already have v1.17.0.");
       await expect(dialog().$("button=Release to Alpha")).not.toBeExisting();
       await browser.keys("Escape");
       const review = { status: "in-review", review: "v1.16.4" };
       await mockHome({ counts: alphaCounts(false, review), releases: { releases: [] } });
-      await browser.url("/");
-      await partRow("deaftly", "app").waitForExist();
-      await expect(betaCell().$("button")).not.toBeExisting();
-      await expect(betaCell().$(".cell-secondary")).toHaveText("v1.16.4 in review for Alpha");
+      await browser.url(RELEASES);
+      await environment().waitForExist();
+      await expect(environment().$("button")).not.toBeExisting();
+      await expect(environment().$(".next")).toHaveText(expect.stringContaining("v1.16.4 in review for Alpha"));
     });
 
     it("says an Alpha is where it's going while one waits", async () => {
       const alpha = { ...promoteRelease(null), ref: "v1.17.0", alphaTag: "v1.17.0" };
       await mockHome({ counts: alphaCounts(), releases: { releases: [alpha] } });
-      await browser.url("/");
-      await partRow("deaftly", "app").waitForExist();
-      await expect(betaCell().$("button=Promote")).not.toBeExisting();
-      await expect(betaCell().$("a*=Going to Alpha")).toHaveAttribute("href", "/deaftly/releases/p1");
-      const approve = betaCell().$("a*=Approve in Coraxia");
-      await expect(approve).toHaveAttribute("href", "https://coraxia.example/approve?release=p1");
-      const cut = await approve.execute(node => {
-        const line = node.closest(".cell-primary");
-        return line.scrollWidth > line.clientWidth;
-      });
-      expect(cut).toBe(false);
-      await expect($(".home-table.needs")).toHaveText(expect.stringContaining("v1.17.0 is waiting to go to Alpha"));
+      await browser.url(RELEASES);
+      await environment().waitForExist();
+      await expect(environment().$("button=Promote")).not.toBeExisting();
+      await expect(environment().$("a*=v1.17.0 is waiting to go to Alpha")).toHaveAttribute(
+        "href",
+        "/deaftly/releases/p1",
+      );
+      await expect(environment().$("a*=Approve release")).toHaveAttribute(
+        "href",
+        "https://coraxia.example/approve?release=p1",
+      );
     });
   });
 
@@ -3240,14 +3292,15 @@ describe("promoting a beta", () => {
     await expect(website).not.toHaveText(expect.stringContaining("v1.17.0"));
   });
 
-  it("shows the same version and button in the product's overview", async () => {
+  it("shows the same version in the product's overview, leading to Releases", async () => {
     await mockHome({ counts: deaftlyCounts(true), releases: { releases: [promoteRelease("v1.17.0")] } });
     await browser.url("/deaftly");
     const line = panelOf("part-app");
     await line.waitForExist();
     await expect(line.$(".beta-version")).toHaveText("v1.17.0");
     await expect(line).toHaveText(expect.stringContaining("7 releases, 3 days ahead of production"));
-    await expect(line.$("a*=Approve in Coraxia")).toBeExisting();
+    await expect(line.$("dt=Pre-release").nextElement().$("a")).toHaveAttribute("href", RELEASES);
+    await expect(line.$("button")).not.toBeExisting();
   });
 });
 
@@ -3473,8 +3526,10 @@ describe("on a phone", () => {
   });
 
   it("keeps repository names whole in a stacked table", async () => {
+    const decided = { ...releaseDetail("approved").release, outcome: "live" };
+    await browser.mock(api("/api/releases*")).then(mock => mock.respond({ releases: [decided] }));
     await browser.url("/climbing-logbook/releases");
-    const cell = $('[aria-labelledby="waiting-title"] td[data-label="Repository"]');
+    const cell = $('[aria-labelledby="history-title"] td[data-label="Repository"]');
     await cell.waitForExist();
     const lines = await browser.execute(
       el => {
@@ -3484,6 +3539,7 @@ describe("on a phone", () => {
       },
       await cell,
     );
+    await browser.mockRestoreAll();
     expect(lines).toBe(1);
   });
 });

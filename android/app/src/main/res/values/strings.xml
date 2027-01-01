@@ -29,5 +29,5 @@
     <string name="missed">Notifications you missed: %1$d</string>
     <string name="missed_detail">Open Engage to see what needs you.</string>
     <string name="removed">This phone no longer gets notifications</string>
-    <string name="removed_detail">It was removed in Engage. Open Notifications there to turn them on again.</string>
+    <string name="removed_detail">It was removed in Engage. Open Settings there to turn them on again.</string>
 </resources>
