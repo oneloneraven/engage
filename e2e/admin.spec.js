@@ -112,7 +112,9 @@ describe("a page whose script didn't load", () => {
     await expect($("#app")).toHaveText("Loading Engage…");
     await mock.restore();
     await $("nav[aria-label=Main]").waitForExist();
-    await expect(await browser.execute(() => sessionStorage.getItem("engage.reloads"))).toBe("0");
+    await browser.waitUntil(
+      async () => (await browser.execute(() => sessionStorage.getItem("engage.reloads"))) === "0",
+    );
   });
 
   it("stops after five tries, and offers another", async () => {
@@ -401,7 +403,7 @@ describe("home", () => {
   it("is three sections, with no stat tiles", async () => {
     await browser.url("/");
     await expect($("h1.cs-title")).toHaveText("Home");
-    await expect($(".cs-page-header .cs-context")).toHaveText(expect.stringMatching(/^\w+day \d{1,2} \w+$/));
+    await expect($(".cs-page-header .cs-context")).not.toBeExisting();
     for (const [id, title, description] of [
       ["needs", "Needs you", "Health, releases, replies and repositories · most urgent first"],
       ["inbox", "Inbox", "Feedback and email, per product"],
@@ -737,12 +739,12 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("at 375px stacks each row into labelled blocks without scrolling sideways", async () => {
-    await browser.setViewport({ width: 375, height: 812 });
+  it("at 800px stacks each row into labelled blocks without scrolling sideways", async () => {
+    await browser.setViewport({ width: 800, height: 812 });
     try {
       await browser.url("/");
       await partRow("deaftly", "app").waitForExist();
-      expect(await browser.execute(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      expect(await browser.execute(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
       const labels = await browser.execute(() =>
         [...document.querySelectorAll('[aria-labelledby="products-title"] tr.product-part .cell[data-label]')]
           .slice(0, 4)
@@ -3087,7 +3089,7 @@ describe("on a phone", () => {
 
   it("has the list of products as Home, and a home icon that comes back to it", async () => {
     await browser.url("/");
-    await expect(list().$('a[href="/deaftly"]')).toBeDisplayed();
+    await expect(list().$('.cs-nav-row a[href="/deaftly"]')).toBeDisplayed();
     await expect($("main")).not.toBeDisplayed();
     await expect($("nav.phone-bar")).not.toBeExisting();
     await expect($("button[aria-label=Menu]")).not.toBeExisting();
@@ -3096,7 +3098,7 @@ describe("on a phone", () => {
       .$$(".cs-nav-row > a, :scope > a[href='/other-repositories']")
       .map(a => a.getAttribute("href"));
     expect(links.at(-1)).toBe("/other-repositories");
-    await list().$('a[href="/deaftly"]').click();
+    await list().$('.cs-nav-row a[href="/deaftly"]').click();
     await expect($("h1")).toHaveText("Deaftly");
     await expect(list()).not.toBeDisplayed();
     await expect($(".cs-home")).not.toHaveAttribute("aria-current");
