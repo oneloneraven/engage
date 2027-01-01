@@ -87,6 +87,20 @@ export function needsTable(rows, empty) {
 }
 
 /**
+ * Each app Guardian doesn't recognise is a decision of its own, so it gets its own row, after the repository's others.
+ * @param {import("./api.js").FailingRepository} failing
+ * @returns {import("./api.js").FailingRepository[]}
+ */
+function rowPerApp(failing) {
+  const apps = failing.checks.filter(check => check.fix?.kind === "allow-app");
+  if (apps.length === 0) return [failing];
+  const others = failing.checks.filter(check => !apps.includes(check));
+  return [others, ...apps.map(app => [app])]
+    .filter(checks => checks.length > 0)
+    .map(checks => ({ ...failing, checks, failing: checks.length }));
+}
+
+/**
  * What needs you, most urgent first: a part that is failing, a release waiting, a message owed a reply (each oldest
  * first, whichever its product), then a repository Guardian reports failing.
  * @param {Awaited<ReturnType<typeof loadHub>>["products"]} products
@@ -123,6 +137,7 @@ export function needRows(products, unowned, guardian) {
     const why = only
       ? `${only.title}: ${only.reason.replaceAll("`", "")}`
       : failing.checks.map(check => check.title).join(", ");
+    const about = only ? `${failing.name}: ${only.title}` : failing.name;
     const what = link(href, `${failing.name} has ${checksFailing(failing.failing)}`);
     repositories.push({
       kind: "repository",
@@ -134,8 +149,7 @@ export function needRows(products, unowned, guardian) {
       alone: what,
       detail: failing.stale ? `${why.replace(/\.$/, "")}. Last checked over 36 hours ago.` : why,
       waiting: null,
-      actions:
-        guardian && shared ? guardianActions(guardian, shared, failing.name) : [action(href, "Review", failing.name)],
+      actions: guardian && shared ? guardianActions(guardian, shared, about) : [action(href, "Review", failing.name)],
     });
   };
   for (const { slug, product } of products) {
@@ -160,7 +174,7 @@ export function needRows(products, unowned, guardian) {
             ),
         ],
       });
-    for (const failing of product.repositoriesFailing ?? [])
+    for (const failing of (product.repositoriesFailing ?? []).flatMap(rowPerApp))
       repository(
         failing,
         slug,
@@ -216,7 +230,7 @@ export function needRows(products, unowned, guardian) {
       actions: [action(`${href}?reply`, "Reply", `to ${title}`)],
     });
   }
-  for (const failing of unowned)
+  for (const failing of unowned.flatMap(rowPerApp))
     repository(failing, "repositories", "Other repositories", { icon: null, colour: null }, OTHER_REPOSITORIES);
   return [...health, ...releases, ...replies, ...repositories];
 }
