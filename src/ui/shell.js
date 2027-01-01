@@ -1,6 +1,7 @@
 import { getCounts } from "./api.js";
 import { productIcon } from "./components.js";
 import { expandIcon, h, icon } from "./dom.js";
+import { flock } from "./flock.js";
 import { onRefresh, redraw, retrySoon, updatedStamp } from "./live.js";
 import { markIcon, markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
@@ -8,7 +9,6 @@ import { openProducts } from "./nav-open.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
 
-const HOME_ICON = ["M4 11 12 4l8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"];
 const AWAY_ICON = ["M8 16 16.5 7.5", "M9 7h8v8"];
 const REPOSITORY_ICON = ["M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"];
 const SETTINGS_ICON = [
@@ -73,13 +73,14 @@ export function renderShell(initial = EMPTY) {
     { class: "settings-link", href: "/settings", "data-link": "", "aria-label": "Settings", title: "Settings" },
     icon(...SETTINGS_ICON),
   );
-  const home = h("a", { class: "cs-home", href: "/", "data-link": "", "aria-label": "Home" }, icon(...HOME_ICON));
+  const home = h("a", { class: "cs-home", href: "/", "data-link": "", "aria-label": "Engage home" }, "Engage");
   const root = h(
     "div",
     { class: "cs-app" },
     h(
       "header",
       { class: "cs-topbar" },
+      flock(),
       home,
       h("span", { class: "cs-brand" }, markIcon("e"), "Engage"),
       h("div", { class: "cs-topbar-end" }, updatedStamp(), settings),
