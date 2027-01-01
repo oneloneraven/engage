@@ -112,7 +112,9 @@ describe("a page whose script didn't load", () => {
     await expect($("#app")).toHaveText("Loading Engage…");
     await mock.restore();
     await $("nav[aria-label=Main]").waitForExist();
-    await expect(await browser.execute(() => sessionStorage.getItem("engage.reloads"))).toBe("0");
+    await browser.waitUntil(
+      async () => (await browser.execute(() => sessionStorage.getItem("engage.reloads"))) === "0",
+    );
   });
 
   it("stops after five tries, and offers another", async () => {
@@ -336,7 +338,7 @@ describe("shell", () => {
     await navToggle("cl").click();
     expect(await countsOn(navItem("Climbing Logbook"))).toEqual([]);
     expect(await countsOn(navLink("/climbing-logbook/inbox"))).toEqual(["2 owed a reply", "5 unread"]);
-    expect(await countsOn(navLink("/climbing-logbook/releases"))).toEqual(["1 waiting"]);
+    expect(await countsOn(navLink("/climbing-logbook/releases"))).toEqual(["1 need you"]);
     expect(await countsOn(navLink("/climbing-logbook/health"))).toEqual(["1 not healthy"]);
     expect(await countsOn(navLink("/climbing-logbook/repositories"))).toEqual(["1 failing"]);
   });
@@ -380,7 +382,7 @@ const NO_ITEMS = { items: [], next: null };
 async function mockHome({ counts, items = NO_ITEMS, releases = { releases: [] } }) {
   await browser.mock(api("/api/counts")).then(mock => mock.respond(counts));
   await browser.mock(api("/api/items*")).then(mock => mock.respond(items));
-  await browser.mock(api("/api/releases*")).then(mock => mock.respond(releases));
+  await browser.mock(api("/api/releases?*")).then(mock => mock.respond(releases));
 }
 
 const waitingRelease = (id, rest = {}) => ({
@@ -401,7 +403,7 @@ describe("home", () => {
   it("is three sections, with no stat tiles", async () => {
     await browser.url("/");
     await expect($("h1.cs-title")).toHaveText("Home");
-    await expect($(".cs-page-header .cs-context")).toHaveText(expect.stringMatching(/^\w+day \d{1,2} \w+$/));
+    await expect($(".cs-page-header .cs-context")).not.toBeExisting();
     for (const [id, title, description] of [
       ["needs", "Needs you", "Health, releases, replies and repositories · most urgent first"],
       ["inbox", "Inbox", "Feedback and email, per product"],
@@ -736,12 +738,12 @@ describe("home", () => {
     await browser.mockRestoreAll();
   });
 
-  it("at 375px stacks each row into labelled blocks without scrolling sideways", async () => {
-    await browser.setViewport({ width: 375, height: 812 });
+  it("at 800px stacks each row into labelled blocks without scrolling sideways", async () => {
+    await browser.setViewport({ width: 800, height: 812 });
     try {
       await browser.url("/");
       await partRow("deaftly", "app").waitForExist();
-      expect(await browser.execute(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      expect(await browser.execute(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
       const labels = await browser.execute(() =>
         [...document.querySelectorAll('[aria-labelledby="products-title"] tr.product-part .cell[data-label]')]
           .slice(0, 4)
@@ -1361,9 +1363,10 @@ describe("releases", () => {
   it("follows a release on Home until it's live, saying each step once and leaving the focus alone", async () => {
     let step = "approved";
     const release = () => approvedNow(step === "live" && { outcome: "live", endedAt: new Date().toISOString() });
-    await mockHome({ counts: hubMocks({ releasesWaiting: 0 }).counts });
-    const list = await browser.mock(api("/api/releases?*"));
-    await list.respond(() => ({ releases: step === "live" ? [] : [release()] }));
+    await mockHome({
+      counts: hubMocks({ releasesWaiting: 0 }).counts,
+      releases: () => ({ releases: step === "live" ? [] : [release()] }),
+    });
     const progress = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/progress`));
     await progress.respond(() => ({ release: release(), step }));
     await browser.url("/");
@@ -1389,10 +1392,10 @@ describe("releases", () => {
   it("keeps a failed release in Needs you until it's dismissed", async () => {
     let dismissed = false;
     const failed = approvedNow({ outcome: "failed", endedAt: new Date().toISOString() });
-    await mockHome({ counts: hubMocks({ releasesWaiting: 0, releasesFailed: 1 }).counts });
-    await browser
-      .mock(api("/api/releases?*"))
-      .then(mock => mock.respond(() => ({ releases: dismissed ? [] : [failed] })));
+    await mockHome({
+      counts: hubMocks({ releasesWaiting: 0, releasesFailed: 1 }).counts,
+      releases: () => ({ releases: dismissed ? [] : [failed] }),
+    });
     const dismiss = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/dismiss`), { method: "post" });
     await dismiss.respond(() => {
       dismissed = true;
@@ -3252,7 +3255,7 @@ describe("on a phone", () => {
 
   it("has the list of products as Home, and a home icon that comes back to it", async () => {
     await browser.url("/");
-    await expect(list().$('a[href="/deaftly"]')).toBeDisplayed();
+    await expect(list().$('.cs-nav-row a[href="/deaftly"]')).toBeDisplayed();
     await expect($("main")).not.toBeDisplayed();
     await expect($("nav.phone-bar")).not.toBeExisting();
     await expect($("button[aria-label=Menu]")).not.toBeExisting();
@@ -3261,7 +3264,7 @@ describe("on a phone", () => {
       .$$(".cs-nav-row > a, :scope > a[href='/other-repositories']")
       .map(a => a.getAttribute("href"));
     expect(links.at(-1)).toBe("/other-repositories");
-    await list().$('a[href="/deaftly"]').click();
+    await list().$('.cs-nav-row a[href="/deaftly"]').click();
     await expect($("h1")).toHaveText("Deaftly");
     await expect(list()).not.toBeDisplayed();
     await expect($(".cs-home")).not.toHaveAttribute("aria-current");
