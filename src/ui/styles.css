@@ -466,13 +466,13 @@ main:focus,
   display: none;
 }
 
-.environments .next,
+.environments td.next,
 .environments .alpha-testers {
   max-width: 26rem;
   white-space: normal;
 }
 
-.environments .next {
+.environments td.next {
   min-width: 14rem;
 }
 

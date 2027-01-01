@@ -3112,6 +3112,12 @@ describe("promoting a beta", () => {
       .then(mock => mock.respond({ release: going, step: "deploying" }, { statusCode: 200, fetchResponse: false }));
     await browser.url(RELEASES);
     await expect(environment().$(".steps .now")).toHaveText(expect.stringContaining("Deploying"));
+    const [steps, column] = await browser.execute(() =>
+      [".environments .steps", ".environments td.next"].map(
+        selector => document.querySelector(selector)?.getBoundingClientRect().right,
+      ),
+    );
+    expect(steps).toBeLessThanOrEqual(column);
     await expect(environment().$("button=Promote")).not.toBeExisting();
     await browser.mockRestoreAll();
     const failed = { ...going, outcome: "failed", endedAt: new Date().toISOString(), runUrl: "https://github.com/x" };
