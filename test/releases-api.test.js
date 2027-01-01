@@ -70,12 +70,14 @@ const WORKFLOW_RUNS = [
   { check_suite_id: 420, path: ".github/workflows/deploy.yml" },
 ];
 
-/** @param {{ review?: number, coraxia?: unknown, checkRuns?: unknown[], workflowRuns?: unknown[], run?: Record<string, unknown> }} [options] */
+/** @param {{ review?: number, coraxia?: unknown, checkRuns?: unknown[], workflowRuns?: unknown[], infraCommits?: string[], workflowCommits?: string[], run?: Record<string, unknown> }} [options] */
 function stubGithub({
   review = 204,
   coraxia = { approved: true, sha: "new-sha", expiresAt: "2026-11-28T12:00:00Z" },
   checkRuns = PASSED_RUNS,
   workflowRuns = WORKFLOW_RUNS,
+  infraCommits = ["c4", "c0"],
+  workflowCommits = ["c5", "c4"],
   run = { name: "Deploy", event: "push", display_title: "Deploy", workflow_id: 9 },
 } = {}) {
   /** @type {{ method: string, url: string, body: any }[]} */
@@ -93,11 +95,19 @@ function stubGithub({
     if (url.includes("/compare/"))
       return Response.json({
         commits: [
-          { commit: { message: "Fix the blank map (#1741)\n\nBody" } },
-          { commit: { message: "Merge branch 'main'" } },
-          { commit: { message: "Bump vite (#1742)" } },
+          { sha: "c1", commit: { message: "Fix the blank map (#1741)\n\nBody" } },
+          { sha: "c2", commit: { message: "Merge branch 'main'" } },
+          { sha: "c3", commit: { message: "Bump vite (#1742)" } },
+          { sha: "c4", commit: { message: "Raise the rate limit (#1743)" } },
+          { sha: "c5", commit: { message: "Pin the plan step (#1744)" } },
         ],
       });
+    if (url.includes("/commits?")) {
+      const query = new URL(url).searchParams;
+      if (query.get("sha") !== "new-sha") return new Response("unexpected", { status: 599 });
+      const touched = query.get("path") === "infra" ? infraCommits : workflowCommits;
+      return Response.json(touched.map(sha => ({ sha })));
+    }
     if (url.includes("/check-runs")) return Response.json({ check_runs: checkRuns });
     if (url.includes("/actions/runs?head_sha=")) return Response.json({ workflow_runs: workflowRuns });
     if (url.endsWith("/actions/workflows/9")) return Response.json({ id: 9, name: "Deploy" });
@@ -205,10 +215,24 @@ describe("reading releases", () => {
     expect(detail.pulls).toEqual([
       { number: 1741, title: "Fix the blank map", url: `https://github.com/${REPO}/pull/1741` },
       { number: 1742, title: "Bump vite", url: `https://github.com/${REPO}/pull/1742` },
+      { number: 1743, title: "Raise the rate limit", url: `https://github.com/${REPO}/pull/1743` },
+      { number: 1744, title: "Pin the plan step", url: `https://github.com/${REPO}/pull/1744` },
     ]);
     expect(detail.checks).toEqual({ conclusion: "success", url: `https://github.com/${REPO}/actions/runs/42` });
     expect(detail.redeploy).toBe(false);
     expect(calls.some(c => c.url.endsWith(`/repos/${REPO}/compare/old-sha...new-sha`))).toBe(true);
+  });
+
+  test("an infrastructure approval lists only the PRs that changed infra or its workflow", async () => {
+    const earlier = await seed({ sha: "old-sha", runId: 41, environment: "infra" });
+    await decideRelease(baseEnv, earlier, "approved", "owner@example.test");
+    const id = await seed({ environment: "infra" });
+    stubGithub();
+    const { pulls } = await (await call("GET", `/api/releases/${id}`)).json();
+    expect(pulls.map((/** @type {any} */ pull) => pull.number)).toEqual([1743, 1744]);
+    vi.restoreAllMocks();
+    stubGithub({ infraCommits: ["c0"], workflowCommits: [] });
+    expect((await (await call("GET", `/api/releases/${id}`)).json()).pulls).toEqual([]);
   });
 
   test("a redeploy of a commit already out has no PRs going out, and gives the reason its run was started with", async () => {

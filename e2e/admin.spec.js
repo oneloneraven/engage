@@ -1043,6 +1043,17 @@ describe("releases", () => {
     await browser.mockRestoreAll();
   });
 
+  it("says when an infrastructure approval has no pull requests that change it", async () => {
+    const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
+    const shown = releaseDetail("rejected");
+    await detail.respond({ ...shown, release: { ...shown.release, environment: "infra" } });
+    await browser.url(`/climbing-logbook/releases/${SHARED_RELEASE}`);
+    await expect($('section[aria-labelledby="pulls-title"]')).toHaveText(
+      expect.stringContaining("No pull requests found that change the infrastructure"),
+    );
+    await browser.mockRestoreAll();
+  });
+
   it("says when a release redeploys a commit that's already out, and why", async () => {
     const detail = await browser.mock(api(`/api/releases/${SHARED_RELEASE}`), { method: "get" });
     await detail.respond({ ...releaseDetail("pending"), redeploy: true, reason: "Deaftly v1.6.1" });
