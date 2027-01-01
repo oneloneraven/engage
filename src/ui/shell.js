@@ -1,7 +1,7 @@
 import { getCounts } from "./api.js";
 import { productIcon } from "./components.js";
 import { expandIcon, h, icon } from "./dom.js";
-import { onRefresh, redraw, updatedStamp } from "./live.js";
+import { onRefresh, redraw, retrySoon, updatedStamp } from "./live.js";
 import { markIcon, markSprite } from "./mark.js";
 import { badges, countBadge, countedPages } from "./nav-counts.js";
 import { openProducts } from "./nav-open.js";
@@ -241,7 +241,7 @@ export function mountShell() {
     progressAnnouncer(),
   );
   const load = () => getCounts().then(counts => shell.update(stateFrom(counts)));
-  load().catch(() => {});
+  load().catch(retrySoon);
   onRefresh(load);
   return { main: shell.main, highlight: shell.highlight };
 }

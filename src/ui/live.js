@@ -10,6 +10,11 @@ let timer = null;
 let running = null;
 const TICK_LIMIT_MS = REFRESH_MS / 2;
 let again = false;
+const RETRY_MS = 5_000;
+const RETRIES = 3;
+let retries = 0;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let retry = null;
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const stamp = document.createElement("time");
@@ -18,7 +23,7 @@ stamp.className = "updated muted";
 /**
  * Runs every listener once. A tick asked for while one runs follows it, so a change made meanwhile isn't missed. The
  * page says it updated only when every listener succeeded; one that hasn't settled in half a minute counts as failed,
- * so a stalled request can't stop later ticks.
+ * so a stalled request can't stop later ticks. A tick that failed is tried again shortly.
  * @returns {Promise<void>}
  */
 function tick() {
@@ -29,7 +34,10 @@ function tick() {
   const settled = Promise.allSettled([...listeners].map(listener => Promise.resolve().then(listener)));
   const limit = new Promise(resolve => setTimeout(() => resolve(null), TICK_LIMIT_MS));
   running = Promise.race([settled, limit]).then(results => {
-    if (results?.every(result => result.status === "fulfilled")) markUpdated();
+    if (results?.every(result => result.status === "fulfilled")) {
+      retries = 0;
+      markUpdated();
+    } else retrySoon();
     running = null;
     if (again) {
       again = false;
@@ -39,6 +47,16 @@ function tick() {
   return running;
 }
 
+/** Refreshes again in a few seconds, a few times at most before leaving it to the next minute's tick. */
+export function retrySoon() {
+  if (retry || retries === RETRIES || document.visibilityState !== "visible") return;
+  retries += 1;
+  retry = setTimeout(() => {
+    retry = null;
+    tick();
+  }, RETRY_MS);
+}
+
 function schedule() {
   if (timer) clearInterval(timer);
   timer = listeners.size > 0 && document.visibilityState === "visible" ? setInterval(tick, REFRESH_MS) : null;
@@ -46,6 +64,9 @@ function schedule() {
 
 document.addEventListener("visibilitychange", () => {
   schedule();
+  if (retry) clearTimeout(retry);
+  retry = null;
+  retries = 0;
   if (document.visibilityState === "visible") tick();
 });
 

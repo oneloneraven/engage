@@ -26,18 +26,38 @@ class ApiError extends Error {
   }
 }
 
+const ANSWER_LIMIT_MS = 10_000;
+
+/**
+ * Reads something a page refreshes, giving up when no answer comes: a request left hanging by a phone that slept or
+ * changed network would otherwise hold up every refresh after it.
+ * @param {string} path
+ * @returns {Promise<any>}
+ */
+async function readLive(path) {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), ANSWER_LIMIT_MS);
+  try {
+    return await request("GET", path, undefined, limit.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * @param {string} method
  * @param {string} path
  * @param {unknown} [body]
+ * @param {AbortSignal} [signal]
  * @returns {Promise<any>}
  */
-async function request(method, path, body) {
+async function request(method, path, body, signal) {
   /** @type {Response} */
   let response;
   try {
     response = await fetch(path, {
       method,
+      signal,
       ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
   } catch {
@@ -47,7 +67,9 @@ async function request(method, path, body) {
   let payload = null;
   try {
     payload = await response.json();
-  } catch {}
+  } catch {
+    if (signal?.aborted) throw new ApiError("network", 0);
+  }
   if (!response.ok)
     throw new ApiError(typeof payload?.error === "string" ? payload.error : "internal", response.status);
   return payload;
@@ -63,7 +85,7 @@ let countsInFlight = null;
  * @returns {Promise<Counts>}
  */
 export function getCounts() {
-  countsInFlight ??= request("GET", "/api/counts").finally(() => {
+  countsInFlight ??= readLive("/api/counts").finally(() => {
     countsInFlight = null;
   });
   return countsInFlight;
@@ -77,7 +99,7 @@ export function listItems(filters) {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(filters)) if (value) query.set(name, value);
   const suffix = query.size > 0 ? `?${query}` : "";
-  return request("GET", `/api/items${suffix}`);
+  return readLive(`/api/items${suffix}`);
 }
 
 /**
@@ -141,7 +163,7 @@ export const withdrawTestimonial = testimonialId =>
  */
 export const listReleases = ({ state, product } = {}) => {
   const query = new URLSearchParams({ ...(state && { state }), ...(product && { product }) });
-  return request("GET", `/api/releases${query.size ? `?${query}` : ""}`);
+  return readLive(`/api/releases${query.size ? `?${query}` : ""}`);
 };
 
 /** @typedef {import("../signals/read.js").RequestFigures} RequestFigures */
@@ -152,7 +174,7 @@ export const listReleases = ({ state, product } = {}) => {
  * @param {string} route
  * @returns {Promise<ProductDetail>}
  */
-export const getProduct = route => request("GET", `/api/products/${encodeURIComponent(route)}`);
+export const getProduct = route => readLive(`/api/products/${encodeURIComponent(route)}`);
 
 /** @typedef {import("../signals/breakdown.js").Breakdown} Breakdown */
 
@@ -202,7 +224,7 @@ export const decideRelease = (id, decision, note) =>
 /** @typedef {import("../guardian/read.js").FailingRepository} FailingRepository */
 
 /** @returns {Promise<Guardian>} */
-export const getRepositories = () => request("GET", "/api/repositories");
+export const getRepositories = () => readLive("/api/repositories");
 
 export const getProductPage = (route, path) =>
   request("GET", `/api/products/${encodeURIComponent(route)}/${encodeURIComponent(path)}`);
