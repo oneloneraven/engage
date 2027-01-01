@@ -236,7 +236,9 @@ export function releasesPage(container, context, { product, base }) {
                 2,
                 redeploy
                   ? `No changes from this repository: this rebuilds ${release.ref ?? release.sha.slice(0, 7)}.`
-                  : "No pull requests found since the last release to this environment.",
+                  : release.environment === "infra"
+                    ? "No pull requests found that change the infrastructure since the last time it was approved."
+                    : "No pull requests found since the last release to this environment.",
               )
             : pulls.map(pull =>
                 h(

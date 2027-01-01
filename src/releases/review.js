@@ -20,6 +20,7 @@ const SQUASH_TITLE = /\(#(\d+)\)$/;
 /** @typedef {{ html_url: string, event: string, display_title: string, workflow_id: number }} Run */
 
 const DEPENDABOT_UPDATES = "dynamic/dependabot/dependabot-updates";
+const INFRA_PATHS = ["infra", ".github/workflows/infra.yml"];
 const FAILED = ["failure", "timed_out", "cancelled", "action_required"];
 
 /** @param {string} repo */
@@ -113,8 +114,9 @@ async function rejectInEngage(env, release, actor, note) {
 
 /**
  * The PRs since the last release that went out to this environment, the commit's checks, whether it redeploys a
- * commit that's already out, and the title its run was started with by hand. A redeploy sends out no PRs. GitHub
- * being down degrades this to "unknown" rather than hiding the release.
+ * commit that's already out, and the title its run was started with by hand. A redeploy sends out no PRs, and an
+ * infrastructure release only those that changed it. GitHub being down degrades this to "unknown" rather than hiding
+ * the release.
  * @param {ReviewEnv} env
  * @param {Release} release
  * @returns {Promise<{ pulls: Pull[], checks: Checks, redeploy: boolean, reason: string | null }>}
@@ -183,10 +185,14 @@ async function pullsSince(env, release, token) {
     .bind(release.repo, release.environment, release.sha)
     .first();
   if (!previous) return [];
-  const compare = /** @type {{ commits: { commit: { message: string } }[] }} */ (
-    await githubCall("GET", `/repos/${release.repo}/compare/${previous.sha}...${release.sha}`, token)
-  );
-  return compare.commits.flatMap(({ commit }) => {
+  const [compare, infra] = await Promise.all([
+    /** @type {Promise<{ commits: { sha: string, commit: { message: string } }[] }>} */ (
+      githubCall("GET", `/repos/${release.repo}/compare/${previous.sha}...${release.sha}`, token)
+    ),
+    release.environment === "infra" ? infraCommits(release, token) : null,
+  ]);
+  return compare.commits.flatMap(({ sha, commit }) => {
+    if (infra && !infra.has(sha)) return [];
     const title = commit.message.split("\n")[0].trim();
     const number = SQUASH_TITLE.exec(title)?.[1];
     if (!number) return [];
@@ -198,6 +204,24 @@ async function pullsSince(env, release, token) {
       },
     ];
   });
+}
+
+/**
+ * The latest commits that changed the infrastructure or the workflow that applies it.
+ * @param {Release} release
+ * @param {string} token
+ * @returns {Promise<Set<string>>}
+ */
+async function infraCommits(release, token) {
+  const touched = await Promise.all(
+    INFRA_PATHS.map(path => {
+      const query = new URLSearchParams({ sha: release.sha, path, per_page: "100" });
+      return /** @type {Promise<{ sha: string }[]>} */ (
+        githubCall("GET", `/repos/${release.repo}/commits?${query}`, token)
+      );
+    }),
+  );
+  return new Set(touched.flat().map(({ sha }) => sha));
 }
 
 /**
