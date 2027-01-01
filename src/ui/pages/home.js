@@ -1,10 +1,9 @@
-import { betaVersion, cell, emptyRow, figureLink, panel, productIcon } from "../components.js";
+import { betaVersion, cell, emptyRow, figureLink, panel, productIcon, releasesLink } from "../components.js";
 import { failure, h, link, loading, replace } from "../dom.js";
 import { agoText, leadText, todayText, usageChange, usageText, waitedFor } from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub, needRows } from "../needs.js";
 import { healthDetail, healthMark, setUpReleases, setUpUsage } from "../part-status.js";
-import { promoteControl } from "../promote.js";
 import { follow, onProgress, redrawRelease } from "../release-progress.js";
 
 /**
@@ -125,27 +124,13 @@ function productionCell(part) {
     : cell("Production", "Not tracked", setUpReleases(part), { muted: true });
 }
 
-/**
- * @param {Entry} entry
- * @param {PartSignal} part
- */
-function betaCell(entry, part) {
-  const { beta, production } = part;
-  const promotion = promoteControl({ slug: entry.slug, hub: hubOf(entry), part, releases: entry.needs.releases });
-  if (!beta)
-    return cell(
-      "Pre-release",
-      [h("span", { class: "cell-text" }, "No pre-release"), promotion?.action],
-      promotion?.note ?? (production ? "Production is the latest" : null),
-      { muted: true },
-    );
+/** @param {string} hub @param {PartSignal} part */
+function betaCell(hub, { beta, production }) {
+  if (!beta) return cell("Pre-release", "No pre-release", production && "Production is the latest", { muted: true });
   return cell(
     "Pre-release",
-    [betaVersion(beta), promotion?.action],
-    [
-      promotion?.note,
-      h("span", { class: "cell-text" }, beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`),
-    ],
+    releasesLink(hub, betaVersion(beta)),
+    beta.production ? leadText(beta) : `First seen ${waitedFor(beta.since)} ago`,
   );
 }
 
@@ -205,7 +190,7 @@ function productRows(entry) {
               h("div", { class: "cell", title: part.name }, h("span", { class: "cell-text" }, part.name)),
             ),
             h("td", null, productionCell(part)),
-            h("td", null, betaCell(entry, part)),
+            h("td", null, betaCell(hub, part)),
             h("td", null, healthCell(part)),
             h("td", null, usageCell(hub, part)),
           ),

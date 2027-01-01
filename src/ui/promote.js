@@ -1,7 +1,7 @@
 import { promotePart, promotePartToAlpha } from "./api.js";
-import { failure, guarded, h, link, loading, replace } from "./dom.js";
+import { failure, guarded, h, loading, replace } from "./dom.js";
 import { refreshNow } from "./live.js";
-import { approveLink, latest } from "./release-progress.js";
+import { latest } from "./release-progress.js";
 import { alphaChanges, alphaText, productionChanges, untestedText } from "./promotions.js";
 
 /**
@@ -10,26 +10,29 @@ import { alphaChanges, alphaText, productionChanges, untestedText } from "./prom
  */
 
 /**
- * Somewhere a version can be released: what that changes, the request that starts it, and its release once one is
- * waiting for approval. A target that isn't open can't take the version now, and `state` says why. `untested` is why
+ * Somewhere a version can be released: what that changes, the request that starts it, and whether it has
+ * already started. A target that isn't open can't take the version now, and `state` says why. `untested` is why
  * releasing there needs a second look: testers haven't had the version.
- * @typedef {{ kind: "alpha" | "production", name: string, tag: string, open: boolean, state: string | null, untested: string | null, changes: import("./promotions.js").Changes, waiting: Release | undefined, start: typeof promotePart }} Target
+ * @typedef {{ kind: "alpha" | "production", name: string, tag: string, open: boolean, state: string | null, untested: string | null, changes: import("./promotions.js").Changes, onItsWay: boolean, start: typeof promotePart }} Target
  */
 
 /**
- * The pending release of a repository that promotes this tag, if one is waiting.
+ * Whether a release promoting this tag is waiting for approval or going out.
  * @param {Release[]} releases
  * @param {"promoteTag" | "alphaTag"} field
  * @param {string} repo
  * @param {string} tag
  */
-const waitingFor = (releases, field, repo, tag) =>
-  releases.find(
-    release =>
-      latest(release).state === "pending" &&
-      release[field] === tag &&
-      release.repo.toLowerCase() === repo.toLowerCase(),
-  );
+const isOnItsWay = (releases, field, repo, tag) =>
+  releases
+    .map(latest)
+    .some(
+      release =>
+        ["pending", "approved"].includes(release.state) &&
+        !release.outcome &&
+        release[field] === tag &&
+        release.repo.toLowerCase() === repo.toLowerCase(),
+    );
 
 /**
  * Where a part's newest approved version can go from here: its closed test, production, both or neither.
@@ -51,7 +54,7 @@ function targetsOf(slug, part, releases) {
       state: alphaText(part.alpha),
       untested: null,
       changes: alphaChanges(part, tag),
-      waiting: waitingFor(releases, "alphaTag", repo, tag),
+      onItsWay: isOnItsWay(releases, "alphaTag", repo, tag),
       start: promotePartToAlpha,
     });
   }
@@ -65,7 +68,7 @@ function targetsOf(slug, part, releases) {
       state: null,
       untested: part.alpha ? untestedText(part.alpha) : null,
       changes: productionChanges(slug, part, tag),
-      waiting: waitingFor(releases, "promoteTag", part.promoteRepo, tag),
+      onItsWay: isOnItsWay(releases, "promoteTag", part.promoteRepo, tag),
       start: promotePart,
     });
   }
@@ -208,32 +211,14 @@ function choosePromotion({ slug, part, targets, opener }) {
 }
 
 /**
- * What can be done with a part's newest version: a button to promote it, or once a promotion is waiting, the link to
- * approve it in Coraxia. The note says what the button can't: where a waiting one is going, or which version would go
- * when there's no beta to show, or that Google is reviewing one. Null when there's nothing to say or do.
- * @param {{ slug: string, hub: string, part: PartSignal, releases: Release[] }} options
+ * What can be done with a part's newest version: a button to promote it. The note says what the button can't: which
+ * version would go when there's no beta to show, or that Google is reviewing one. Null when there's nothing to say or
+ * do, or when that version is already on its way, as its release has its own row.
+ * @param {{ slug: string, part: PartSignal, releases: Release[] }} options
  */
-export function promoteControl({ slug, hub, part, releases }) {
+export function promoteControl({ slug, part, releases }) {
   const targets = targetsOf(slug, part, releases);
-  if (!targets.length) return null;
-  const going = targets.find(target => target.waiting);
-  if (going?.waiting) {
-    const { waiting, name, tag } = going;
-    return {
-      action:
-        waiting.approveUrl &&
-        h(
-          "span",
-          { class: "promote" },
-          approveLink(waiting, "Approve in Coraxia", { about: `${tag} to ${name} for ${part.name}` }),
-        ),
-      note: link(
-        `${hub}/releases/${encodeURIComponent(waiting.id)}`,
-        part.beta ? `Going to ${name}` : `${tag} going to ${name}`,
-        h("span", { class: "visually-hidden" }, ` for ${part.name}`),
-      ),
-    };
-  }
+  if (!targets.length || targets.some(target => target.onItsWay)) return null;
   if (!targets.some(target => target.open)) {
     const review = part.alpha?.status === "in-review" && part.alpha.review;
     return review ? { action: null, note: h("span", { class: "cell-text" }, `${review} in review for Alpha`) } : null;

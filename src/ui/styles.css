@@ -191,6 +191,7 @@ main:focus,
 .hub,
 .hub-body,
 .releases,
+.release-environments,
 .release-lists,
 .release-detail,
 .signal-page {
@@ -443,6 +444,7 @@ main:focus,
 
 @media (max-width: 47.99rem) {
   .releases.has-item .release-lists,
+  .releases.has-item .release-environments,
   .releases.has-item > .status,
   .releases:not(.has-item) .release-detail {
     display: none;
@@ -451,6 +453,25 @@ main:focus,
 
 .releases.has-item .release-detail {
   order: -1;
+}
+
+.release-environments:empty {
+  display: none;
+}
+
+.environments .next,
+.environments .alpha-testers {
+  max-width: 26rem;
+  white-space: normal;
+}
+
+.environments .next {
+  min-width: 14rem;
+}
+
+.environment {
+  display: grid;
+  gap: 2px;
 }
 
 .not-loaded {
@@ -1894,6 +1915,20 @@ div.cell-muted {
 
   .cs-table.stack tbody tr > [data-label="Repository"] {
     flex-basis: max-content;
+  }
+
+  .cs-table.environments tbody tr > * {
+    flex-basis: 100%;
+  }
+
+  .environments .row-actions {
+    display: grid;
+    gap: var(--step-2);
+  }
+
+  .environments .row-actions .promote {
+    display: grid;
+    margin: 0;
   }
 
   .stack tbody th {
