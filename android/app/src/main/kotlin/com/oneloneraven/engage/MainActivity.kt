@@ -1,6 +1,7 @@
 package com.oneloneraven.engage
 
 import android.app.Activity
+import android.app.ActivityManager.TaskDescription
 import android.app.KeyguardManager
 import android.content.Intent
 import android.content.res.Configuration
@@ -50,6 +51,7 @@ class MainActivity :
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         setRecentsScreenshotEnabled(false)
+        setTaskDescription(TaskDescription.Builder().setBackgroundColor(getColor(R.color.cover)).build())
         vault = Vault(File(noBackupFilesDir, "sign-in"))
         signIn = SignIn(PhoneHttp, getSharedPreferences("sign-in", MODE_PRIVATE), BuildConfig.SERVER)
         session = Session(PhoneHttp, BuildConfig.SERVER, signIn::renew, vault::save)
@@ -205,7 +207,7 @@ class MainActivity :
     private fun offerNotifications() {
         if (device.wasOffered || next != null) return
         device.wasOffered = true
-        next = "/notifications"
+        next = "/settings"
     }
 
     private fun <T> inBackground(

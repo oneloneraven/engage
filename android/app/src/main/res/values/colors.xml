@@ -2,4 +2,8 @@
 <resources>
     <color name="background">#ffffff</color>
     <color name="text">#141414</color>
+    <color name="cover">#1a1a1a</color>
+    <color name="cover_text">#f5f5f5</color>
+    <color name="flock">#0a0a0a</color>
+    <color name="raven">#e6e6e6</color>
 </resources>

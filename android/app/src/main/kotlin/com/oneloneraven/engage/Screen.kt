@@ -18,7 +18,7 @@ class Screen(
     getUpdate: () -> Unit,
 ) {
     private val cover = Cover(activity)
-    private val curtain = View(activity)
+    private val curtain = View(activity).apply { setBackgroundColor(activity.getColor(R.color.cover)) }
     private val noticeText = TextView(activity).apply { setText(R.string.update) }
     private val notice = notice(getUpdate)
     private val frame =
@@ -49,6 +49,7 @@ class Screen(
     ) {
         page?.visibility = View.INVISIBLE
         cover.say(title, detail, button, action)
+        colour()
     }
 
     /** Holding the focus itself stops Android from giving it to the page's first link when the cover goes. */
@@ -56,32 +57,37 @@ class Screen(
         root.requestFocus()
         cover.visibility = View.GONE
         page?.visibility = View.VISIBLE
+        colour()
     }
 
     /** Hides everything while the app isn't in front, because the app switcher shows it as it is now. */
     fun draw(closed: Boolean) {
         curtain.visibility = if (closed) View.VISIBLE else View.GONE
+        colour()
     }
 
     fun offerUpdate(isOffered: Boolean) {
         notice.visibility = if (isOffered) View.VISIBLE else View.GONE
     }
 
-    /** Called again when the phone turns dark or light, because starting again would lose a half-written reply. */
+    /**
+     * Matches the edges of the screen to what's on it: the app's own screens are always dark, and Engage follows the
+     * phone. Called again when the phone turns dark or light, because starting again would lose a half-written reply.
+     */
     fun colour() {
         activity.theme.rebase()
-        val background = activity.getColor(R.color.background)
-        val text = activity.getColor(R.color.text)
-        root.setBackgroundColor(background)
-        curtain.setBackgroundColor(background)
-        cover.colour(text, background)
-        noticeText.setTextColor(text)
-        val isNight = activity.resources.configuration.isNightModeActive
+        val isCovered = isCovered()
+        root.requestApplyInsets()
+        root.setBackgroundColor(activity.getColor(if (isCovered) R.color.cover else R.color.background))
+        noticeText.setTextColor(activity.getColor(if (isCovered) R.color.cover_text else R.color.text))
+        val isDark = isCovered || activity.resources.configuration.isNightModeActive
         val light =
             WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        activity.window.insetsController?.setSystemBarsAppearance(if (isNight) 0 else light, light)
+        activity.window.insetsController?.setSystemBarsAppearance(if (isDark) 0 else light, light)
     }
+
+    private fun isCovered() = cover.visibility == View.VISIBLE || curtain.visibility == View.VISIBLE
 
     private fun root() =
         LinearLayout(activity).apply {
@@ -93,7 +99,8 @@ class Screen(
             addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             setOnApplyWindowInsetsListener { view, insets ->
                 val bars = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
-                val edges = insets.getInsets(bars or WindowInsets.Type.ime())
+                // The keyboard for the phone's PIN isn't Engage's, so it doesn't move the cover.
+                val edges = insets.getInsets(if (isCovered()) bars else bars or WindowInsets.Type.ime())
                 view.setPadding(edges.left, edges.top, edges.right, edges.bottom)
                 WindowInsets.CONSUMED
             }
