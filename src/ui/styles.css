@@ -1561,6 +1561,59 @@ div.cell-muted {
   display: none;
 }
 
+.steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--muted);
+}
+
+.steps > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.steps svg {
+  width: 15px;
+  height: 15px;
+}
+
+.steps i {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.steps .now {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.steps .now i {
+  background: var(--attention);
+  border-color: var(--attention);
+  animation: tumble 1.3s ease-in-out infinite;
+}
+
+.steps .failed {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+@keyframes tumble {
+  50% {
+    transform: rotate(90deg) scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps .now i {
+    animation: none;
+  }
+}
+
 .sheet {
   width: 100%;
   max-width: 32rem;

@@ -7,11 +7,27 @@ import { newId } from "../lib/ids.js";
  *   id: string, repo: string, product: string, productName: string, environment: string, sha: string,
  *   ref: string | null, runId: number, runAttempt: number | null, promoteTag: string | null, alphaTag: string | null, callbackUrl: string, installationId: number, state: ReleaseState,
  *   note: string | null, createdAt: string, decidedAt: string | null, decidedBy: string | null,
+ *   outcome: "live" | "failed" | null, endedAt: string | null, dismissedAt: string | null,
  * }} Release
  */
 /** @typedef {{ DB: import("../lib/db.js").Database }} ReleaseEnv */
 
 const COLUMNS = "releases.*, (SELECT name FROM products WHERE products.slug = releases.product) AS product_name";
+
+/** How long an approved release counts as going out while nothing says how it ended. */
+const GOING_OUT_MS = 7 * 86_400_000;
+
+const GOING_OUT = "state = 'approved' AND outcome IS NULL AND decided_at > ?";
+
+/** A failed release still needs the owner until they dismiss it, or a later one to the same place goes live. */
+export const NEEDS_OWNER = `(releases.state = 'pending' OR (releases.outcome = 'failed' AND releases.dismissed_at IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM releases AS later WHERE later.repo = releases.repo AND later.environment = releases.environment
+      AND (later.alpha_tag IS NULL) = (releases.alpha_tag IS NULL)
+      AND later.outcome = 'live' AND later.decided_at > releases.decided_at
+  )))`;
+
+const goingOutSince = () => new Date(Date.now() - GOING_OUT_MS).toISOString();
 
 /** @param {Record<string, unknown>} row @returns {Release} */
 function toRelease(row) {
@@ -34,6 +50,9 @@ function toRelease(row) {
     createdAt: String(row.created_at),
     decidedAt: /** @type {string | null} */ (row.decided_at ?? null),
     decidedBy: /** @type {string | null} */ (row.decided_by ?? null),
+    outcome: /** @type {"live" | "failed" | null} */ (row.outcome ?? null),
+    endedAt: /** @type {string | null} */ (row.ended_at ?? null),
+    dismissedAt: /** @type {string | null} */ (row.dismissed_at ?? null),
   };
 }
 
@@ -95,6 +114,65 @@ export async function listReleases(env, { state, product } = {}) {
     .bind(...[state, product].filter(value => value !== undefined))
     .all();
   return results.map(toRelease);
+}
+
+/**
+ * Every release that needs the owner or is on its way out: waiting, going out, or failed.
+ * @param {ReleaseEnv} env
+ * @returns {Promise<Release[]>}
+ */
+export async function listActiveReleases(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLUMNS} FROM releases WHERE ${NEEDS_OWNER} OR (${GOING_OUT}) ORDER BY created_at DESC LIMIT 100`,
+  )
+    .bind(goingOutSince())
+    .all();
+  return results.map(toRelease);
+}
+
+/**
+ * Approved releases whose run hasn't been seen to finish.
+ * @param {ReleaseEnv} env
+ * @returns {Promise<Release[]>}
+ */
+export async function listGoingOut(env) {
+  const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM releases WHERE ${GOING_OUT} ORDER BY decided_at`)
+    .bind(goingOutSince())
+    .all();
+  return results.map(toRelease);
+}
+
+/**
+ * Records how an approved release ended. The first answer stands.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @param {"live" | "failed"} outcome
+ * @param {string} endedAt
+ * @returns {Promise<void>}
+ */
+export async function recordOutcome(env, id, outcome, endedAt) {
+  await env.DB.prepare(
+    "UPDATE releases SET outcome = ?, ended_at = ? WHERE id = ? AND state = 'approved' AND outcome IS NULL",
+  )
+    .bind(outcome, endedAt, id)
+    .run();
+}
+
+/**
+ * Stops a failed release needing the owner.
+ * @param {ReleaseEnv} env
+ * @param {string} id
+ * @param {string} actor
+ * @returns {Promise<void>}
+ */
+export async function dismissRelease(env, id, actor) {
+  const row = await env.DB.prepare(
+    "UPDATE releases SET dismissed_at = ? WHERE id = ? AND outcome = 'failed' AND dismissed_at IS NULL RETURNING id",
+  )
+    .bind(new Date().toISOString(), id)
+    .first();
+  if (!row) throw new Error("release-not-failed");
+  await recordAudit(env, { actor, action: "release.dismissed", targetType: "release", targetId: id });
 }
 
 /**

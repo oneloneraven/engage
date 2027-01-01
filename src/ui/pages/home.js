@@ -5,6 +5,7 @@ import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
 import { loadHub, needRows } from "../needs.js";
 import { healthDetail, healthMark, setUpReleases, setUpUsage } from "../part-status.js";
 import { promoteControl } from "../promote.js";
+import { follow, onProgress, redrawRelease } from "../release-progress.js";
 
 /**
  * @typedef {Awaited<ReturnType<typeof loadHub>>["products"][number]} Entry
@@ -49,7 +50,7 @@ function needsList(rows) {
           ? rows.map(row =>
               h(
                 "tr",
-                { "data-kind": row.kind, "data-product": row.slug },
+                { "data-kind": row.kind, "data-product": row.slug, "data-release": row.release },
                 h(
                   "td",
                   { class: "who" },
@@ -241,6 +242,8 @@ export function homePage(container) {
   const header = h("div", { class: "cs-page-header" }, h("h1", { class: "cs-title" }, "Home"));
   const body = h("div", { class: "home-body" });
   let shown = false;
+  /** @type {Awaited<ReturnType<typeof loadHub>> | null} */
+  let latest = null;
 
   /** @param {Awaited<ReturnType<typeof loadHub>>} hub */
   function content({ counts, products }) {
@@ -261,7 +264,9 @@ export function homePage(container) {
   async function load() {
     const hub = await loadHub();
     if (!alive) return;
+    latest = hub;
     redraw(body, content(hub));
+    follow(hub.products.flatMap(({ needs }) => needs.releases));
     if (!shown) {
       shown = true;
       markUpdated();
@@ -273,12 +278,14 @@ export function homePage(container) {
     if (alive) replace(root, header, failure(error.message));
   });
   const stop = onRefresh(load);
+  const stopProgress = onProgress(id => latest && redrawRelease(body, content(latest), id));
 
   return {
     update() {},
     destroy() {
       alive = false;
       stop();
+      stopProgress();
     },
   };
 }

@@ -1,5 +1,6 @@
 import { adminRouteTemplate, routeAdmin } from "./admin/router.js";
 import { refreshGuardian } from "./guardian/snapshot.js";
+import { refreshOutcomes } from "./releases/outcome.js";
 import { reconcileReleases } from "./releases/reconcile.js";
 import { handleGithubWebhook } from "./github/webhook.js";
 import { removeOldEvents, routeEvents } from "./api/events.js";
@@ -98,7 +99,15 @@ const CRON_JOBS = {
     snapshotRequests,
   ],
   "7 * * * *": [refreshToday, refreshPlanUsage],
-  "*/5 * * * *": [refreshHealth, refreshVersions, tellTesters, refreshGuardian, reconcileReleases, sendToPhones],
+  "*/5 * * * *": [
+    refreshHealth,
+    refreshVersions,
+    tellTesters,
+    refreshGuardian,
+    reconcileReleases,
+    refreshOutcomes,
+    sendToPhones,
+  ],
   "*/15 * * * *": [refreshPlay],
 };
 

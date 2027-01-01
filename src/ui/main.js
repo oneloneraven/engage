@@ -14,10 +14,13 @@ import {
 } from "./pages/redirects.js";
 import { otherRepositoriesPage } from "./pages/repositories.js";
 import { settingsPage } from "./pages/settings.js";
+import { leavePage } from "./release-progress.js";
 import { createRouter } from "./router.js";
 import { mountShell } from "./shell.js";
 
 const shell = mountShell();
+
+let shown = location.pathname;
 
 const router = createRouter({
   container: shell.main,
@@ -48,7 +51,11 @@ const router = createRouter({
     );
     return { update() {}, destroy() {} };
   },
-  onChange: ({ path }) => shell.highlight(path),
+  onChange: ({ path }) => {
+    if (path !== shown) leavePage();
+    shown = path;
+    shell.highlight(path);
+  },
 });
 
 router.start();

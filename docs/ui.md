@@ -51,7 +51,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
   - The switcher is the Engage mark and name, opening a menu of Engage (which goes to Home) and Guardian, when its address is configured. Coraxia has no page to open, so it isn't listed.
 - **Sidebar:** Home, each product, then Other repositories. Choosing a product opens its Overview and shows its pages beneath it; the chevron at the end of its row opens or closes them without leaving the page. Each browser remembers what was left open. The current page has `aria-current="page"`, and so does a closed product when you're on one of its pages.
   - **A page shows only when the product can use it.** In order: Overview, Inbox (it takes feedback or email), Releases, Health, Usage (it has a usage figure configured), its own pages, then Repositories (Guardian checks at least one). An address for a page a product can't use is Not found.
-  - **Two counts.** Orange is what needs you: replies owed, releases waiting, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
+  - **Two counts.** Orange is what needs you: replies owed, releases waiting or failed, failing or degraded parts, and failing repositories. Grey is unread mail that isn't owed a reply, so a message is never in both. A closed product shows its totals and an open one shows none, because its pages do. Home's count is everything orange.
 - **Below 768px** the sidebar's list is Home, with larger icons, and a home icon at the start of the top bar comes back to it from anywhere. There's no menu button and no bar at the bottom. A product page's title opens a sheet of that product's other pages.
 - **Content** is full width with 20 to 24px of padding. Nothing is centred except empty states.
 - **Page header:** the title, then a muted context line (the product, counts) beside it.
@@ -62,7 +62,7 @@ Only what the package lacks: the product colour pair, sparklines, the inbox rows
 
 Below 768px Home is the list of products, as the shell describes. At 768px and above it's a page header, then three sections, each a panel with a one-line description beside its heading. Every table row has one shape, and a cell in Needs you and Products is two lines, a value and its detail, that are cut short rather than wrapped, with the full text in a tooltip.
 
-1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), messages owed a reply (Reply, which opens the message with the composer), then failing repositories. Releases and replies are oldest first across every product. A repository with one failing check, or several with the same fix, has its Guardian buttons here; any other has Review, which opens it on its Repositories page. A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. With nothing to do, the section says so.
+1. **Needs you**, with a short fire rule at its heading. Each row is the product's icon, "Product · Part" and how long it has waited; what's wrong and a line of detail; and the actions. Rows are most urgent first: each failing or degraded part (Open in Better Stack), releases waiting (Review and Approve release), going out or failed, messages owed a reply (Reply, which opens the message with the composer), then failing repositories. Releases and replies are oldest first across every product. A repository with one failing check, or several with the same fix, has its Guardian buttons here; any other has Review, which opens it on its Repositories page. A release or repository is matched to a part by the part's repositories, and named by its product alone when none matches. With nothing to do, the section says so.
 2. **Inbox**, one row per product that takes feedback or email, in registry order: new, open and reply owed, each linking to the inbox filtered to it, then the oldest reply owed and the latest message. Both times read the same way, as how long ago. Zero is muted, and a reply owed takes the attention colour.
 3. **Products**, one table in registry order: a header row per product with its icon and name, then a row per part (the registry's `parts`) with Production, Pre-release, Health, and Usage over the last 30 days.
    - **Production** is the version and when Engage first saw it. A new version, here or as a pre-release, shows once its deploy has finished, not when its release is published or while it waits for approval.
@@ -100,6 +100,15 @@ When the page is too narrow for columns, each row becomes a block and each cell 
 ### Releases
 
 A Waiting table (release, repository, time waiting), then an Earlier table with each release's state and date. The open release shows its facts, the PRs included and CI status with a link to the run, with Approve in Coraxia (the attention fill, used only here) and Reject (a destructive outline). Below 768px both are docked at the bottom.
+
+**Approving** returns you to the page you left. Before opening Coraxia, Engage remembers that page and the release in the tab (`sessionStorage`). Coraxia always comes back to `/releases/<id>`, which goes straight to the remembered page if it's for that release, is one of Engage's own, and is under 30 minutes old; otherwise it opens the release. It's used once. Engage finishes the approval on that page, in the release's own row: if Coraxia hasn't recorded it after three tries, the row says so, with Check again.
+
+**How a release is going** shows in its row, in place: Confirming, Approved, Deploying, then Live, or Failed with its GitHub run. Infrastructure says Applied and an Alpha says Sent to Google, because Google still reviews it.
+
+- The GitHub run is the evidence. Its result is stored on the release (`outcome`, `ended_at`) once it finishes, by whichever asks first: the page, every five seconds for up to 30 minutes, or the five-minute job, for up to a week. Releases from before this have no outcome and say Approved.
+- A live release stays in Needs you until you leave the page, and isn't counted.
+- A failed release needs you, and is counted, until a later one to the same place goes live or you dismiss it. Dismissing only hides it, and is recorded in the audit log.
+- Each step is announced once, and focus doesn't move. `src/ui/release-progress.js` holds all of this for every page.
 
 ### Settings
 
