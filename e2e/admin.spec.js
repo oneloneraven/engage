@@ -561,7 +561,7 @@ describe("home", () => {
     await expect(cellOf(web, "Pre-release").$(".cell-secondary")).toHaveText("9 days ahead");
     const app = partRow("deaftly", "app");
     await expect(cellOf(app, "Pre-release").$("a")).toHaveAttribute("href", "/deaftly/releases");
-    await expect($(".home button*=Promote")).not.toBeExisting();
+    await expect($(".home").$("button*=Promote")).not.toBeExisting();
     expect(await linesOf(cellOf(app, "Production"))).toEqual(["v1.16.4", "Released 20 days ago"]);
     expect(await linesOf(cellOf(app, "Health"))).toEqual(["Not monitored", expect.stringMatching(/^Set up/)]);
     expect(await linesOf(cellOf(partRow("deaftly", "website"), "Pre-release"))).toEqual([
@@ -975,7 +975,9 @@ describe("product hub", () => {
     expect(await doing.$$(".figure-today").map(el => el.getText())).toEqual(["7 so far today", "Up to yesterday"]);
     await expect(doing.$("dt=Usage")).toBeExisting();
     await expect(doing.$("dt=Health").nextElement()).toHaveText("Healthy\nChecked 1 hour ago");
-    await expect(doing.$("dt=Production").nextElement()).toHaveText("v1.14.0\nReleased 30 days ago");
+    await expect(doing.$("dt=Production").nextElement()).toHaveText(
+      expect.stringMatching(/^v1\.14\.0, in Releases\s+Released 30 days ago$/),
+    );
     await expect(doing.$(".beta-version.amber")).toHaveText("v1.15.0");
     await expect(doing.$("dt=Pre-release").nextElement()).toHaveText("v1.15.0\n9 days ahead of production");
     await expect(doing.$('a[href="/climbing-logbook/releases/r0"]')).toHaveText("v1.13.0 to production");
@@ -1249,7 +1251,7 @@ describe("releases", () => {
     );
     expect(approve.calls).toHaveLength(3);
     await expect(decide().$("a=Approve in Coraxia")).toBeExisting();
-    await expect($("button=Check again")).toBeExisting();
+    await expect($(".release-detail").$("button*=Check again")).toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -1323,9 +1325,7 @@ describe("releases", () => {
         .then(mock => mock.respond({ release: approvedNow(), step: "deploying" }));
       await comeBackFromCoraxia(from);
       const going = $(`tr[data-release="${SHARED_RELEASE}"]`);
-      await expect(going).toHaveText(
-        expect.stringContaining(from === "/climbing-logbook/releases" ? "Going out" : "Deploying"),
-      );
+      await expect(going).toHaveText(expect.stringContaining("Deploying"));
       expect(await pathNow()).toBe(from);
       expect(approve.calls).toHaveLength(1);
       expect(await browser.execute(() => sessionStorage.getItem("engage.approving"))).toBeNull();
@@ -1421,7 +1421,7 @@ describe("releases", () => {
     await expect($(".error")).toHaveText("Couldn't confirm the approval with Coraxia just now");
     await browser.pause(300);
     expect(approve.calls).toHaveLength(1);
-    await $("button=Check again").click();
+    await $(".release-detail").$("button*=Check again").click();
     await browser.waitUntil(async () => approve.calls.length === 2);
     await browser.pause(300);
     expect(approve.calls).toHaveLength(2);
@@ -1435,7 +1435,7 @@ describe("releases", () => {
     await expect($(".error")).toHaveText(
       "Coraxia's approval is for a different commit: approve this release there again",
     );
-    await expect($("button=Check again")).toBeExisting();
+    await expect($(".release-detail").$("button*=Check again")).toBeExisting();
     await browser.mockRestoreAll();
   });
 
@@ -2999,7 +2999,12 @@ describe("promoting a beta", () => {
   });
 
   it("shows how a promotion is going instead of the button, and the button again once it has failed", async () => {
-    const going = { ...promoteRelease("v1.17.0", null), state: "approved", decidedAt: new Date().toISOString() };
+    const going = {
+      ...promoteRelease("v1.17.0", null),
+      state: "approved",
+      outcome: null,
+      decidedAt: new Date().toISOString(),
+    };
     await mockHome({ counts: deaftlyCounts(), releases: { releases: [going] } });
     await browser
       .mock(api("/api/releases/p1/progress"))
@@ -3034,7 +3039,7 @@ describe("promoting a beta", () => {
     const rows = await $$(".environments tbody tr").map(tr => tr.$("th").getText());
     expect(rows[0]).toBe("App");
     expect(rows.slice(1).sort()).toEqual(["App", "Infrastructure · App", "oneloneraven/stray"]);
-    await expect($$(".environments a*=Approve release")).toBeElementsArrayOfSize(4);
+    await expect($(".environments").$$("a*=Approve release")).toBeElementsArrayOfSize(4);
   });
 
   it("fits a phone without scrolling sideways, with full-width buttons", async () => {
