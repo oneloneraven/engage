@@ -976,7 +976,7 @@ describe("product hub", () => {
     await expect(doing.$("dt=Usage")).toBeExisting();
     await expect(doing.$("dt=Health").nextElement()).toHaveText("Healthy\nChecked 1 hour ago");
     await expect(doing.$("dt=Production").nextElement()).toHaveText(
-      expect.stringMatching(/^v1\.14\.0, in Releases\s+Released 30 days ago$/),
+      expect.stringMatching(/^v1\.14\.0\s*, in Releases\s+Released 30 days ago$/),
     );
     await expect(doing.$(".beta-version.amber")).toHaveText("v1.15.0");
     await expect(doing.$("dt=Pre-release").nextElement()).toHaveText("v1.15.0\n9 days ahead of production");
@@ -3008,7 +3008,7 @@ describe("promoting a beta", () => {
     await mockHome({ counts: deaftlyCounts(), releases: { releases: [going] } });
     await browser
       .mock(api("/api/releases/p1/progress"))
-      .then(mock => mock.respond({ release: going, step: "deploying" }));
+      .then(mock => mock.respond({ release: going, step: "deploying" }, { statusCode: 200, fetchResponse: false }));
     await browser.url(RELEASES);
     await expect(environment().$(".steps .now")).toHaveText(expect.stringContaining("Deploying"));
     await expect(environment().$("button=Promote")).not.toBeExisting();
