@@ -6,6 +6,7 @@
 
 - **Signs in through Firefox**, with the passkey, and keeps its own sign-in for two weeks.
 - **Locks.** Opening it, or coming back after a minute, asks for the phone's own unlock. The page stays as it was behind the lock.
+- **Draws its own screens** for locked, loading, signing in and errors: the raven over the website banner's flock of squares, always dark (`Cover.kt`). The flock drifts from right to left only while something loads, and never when Android's animations are off. `Flock.kt` makes the squares from the same numbers as the website's `lib/flock.js`, and `flock.txt` holds the website's for the test. If the banner changes, change both.
 - **Makes every request for the page**, adding the sign-in itself. The page never holds it. Engage's status codes, headers and page policies are passed on unchanged.
 - **Shows nothing but Engage.** Every other link opens in Firefox. A frame can only show a formatted email.
 - **Saves attachments** to the phone's Downloads.

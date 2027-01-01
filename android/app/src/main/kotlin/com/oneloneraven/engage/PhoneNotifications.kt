@@ -22,7 +22,7 @@ private const val GONE = 404
 private const val NAME_MAX = 60
 private const val NOT_REGISTERED = "not-registered"
 
-/** Answers Engage's Notifications page about this phone, and turns its notifications on and off. */
+/** Answers Engage's Settings page about this phone, and turns its notifications on and off. */
 class PhoneNotifications(
     private val activity: Activity,
     private val session: Session,
