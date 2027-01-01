@@ -3486,11 +3486,15 @@ describe("on a phone", () => {
     }
   });
 
-  it("sits the title's expander on the baseline of the product's name", async () => {
+  it("tops the title's expander with the capitals of the product's name", async () => {
     try {
-      for (const width of [320, 375]) {
+      for (const [width, path] of [
+        [320, "/climbing-logbook/releases"],
+        [375, "/climbing-logbook/releases"],
+        [375, "/deaftly/testers"],
+      ]) {
         await browser.setViewport({ width, height: 800 });
-        await browser.url("/climbing-logbook/releases");
+        await browser.url(path);
         await $("button.page-picker").waitForExist();
         const found = await browser.execute(async () => {
           await document.fonts.ready;
@@ -3499,22 +3503,27 @@ describe("on a phone", () => {
           const probe = document.createElement("span");
           probe.style.display = "inline-block";
           name.prepend(probe);
-          const baseline = probe.getBoundingClientRect().bottom;
+          const context = document.createElement("canvas").getContext("2d");
+          context.font = getComputedStyle(name).font;
+          const capTop = probe.getBoundingClientRect().bottom - context.measureText("H").actualBoundingBoxAscent;
           probe.remove();
           const words = document.createRange();
           words.selectNodeContents(name.firstChild);
           const first = words.getClientRects()[0];
+          const page = document.createRange();
+          page.selectNodeContents(name.querySelector(".title-page"));
+          const under = page.getBoundingClientRect();
           return {
-            baseline,
-            bottom: circle.bottom,
+            off: circle.top - capTop,
+            clear: circle.left >= under.right || circle.bottom <= under.top,
             gap: circle.left - first.right,
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             // The button's ::after covers the whole title, so the title's height is its touch target's.
             target: document.querySelector(".page-name").getBoundingClientRect().height,
           };
         });
-        console.log("expander", width, JSON.stringify(found));
-        expect(Math.abs(found.bottom - found.baseline)).toBeLessThanOrEqual(1);
+        expect(Math.abs(found.off)).toBeLessThanOrEqual(1);
+        expect(found.clear).toBe(true);
         expect(found.gap).toBeGreaterThanOrEqual(0);
         expect(found.gap).toBeLessThanOrEqual(12);
         expect(found.overflow).toBeLessThanOrEqual(0);

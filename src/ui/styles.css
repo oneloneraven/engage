@@ -2003,7 +2003,7 @@ button:disabled {
     min-height: 44px;
   }
 
-  /* The expander's circle sits on the baseline of the product's name: the title and the button share it. */
+  /* The title and the button share the baseline of the product's name. */
   .page-name {
     align-items: baseline;
     min-height: 44px;
@@ -2034,6 +2034,12 @@ button:disabled {
     border: 0;
     color: var(--muted);
     cursor: pointer;
+  }
+
+  /* From standing on that baseline, the circle drops until its top meets the top of the name's capitals. */
+  .page-picker .cs-expand {
+    translate: 0 calc(var(--expand) - 1cap);
+    font: 700 var(--text-title) / 1.2 var(--font-display);
   }
 
   .page-picker::after {
