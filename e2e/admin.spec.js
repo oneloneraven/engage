@@ -3282,6 +3282,27 @@ describe("on a phone", () => {
     expect(new URL(await browser.getUrl()).pathname).toBe("/");
   });
 
+  it("opens a page at its top with the focus in it, however far down the list was", async () => {
+    await browser.setViewport({ width: 360, height: 320 });
+    try {
+      await browser.url("/");
+      const last = list().$('a[href="/other-repositories"]');
+      await last.waitForExist();
+      await browser.waitUntil(() =>
+        browser.execute(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          return window.scrollY > 0;
+        }),
+      );
+      await last.click();
+      await expect($("h1")).toHaveText("Other repositories");
+      expect(await browser.execute(() => window.scrollY)).toBe(0);
+      await expect($("main")).toBeFocused();
+    } finally {
+      await browser.setViewport({ width: 360, height: 800 });
+    }
+  });
+
   it("shows a product's pages from its chevron without leaving Home, keeping the focus", async () => {
     await browser.url("/");
     await browser.execute(() => localStorage.clear());
