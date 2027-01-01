@@ -1374,14 +1374,14 @@ describe("releases", () => {
     await expect(row.$(".what a")).toHaveText("v1.14.0 is going to production");
     await expect(row.$(".steps .done")).toHaveText(expect.stringContaining("Approved"));
     await expect(row.$(".steps .now")).not.toBeExisting();
-    await browser.execute(() => /** @type {HTMLElement} */ (document.querySelector(".cs-home")).focus());
+    await browser.execute(() => /** @type {HTMLElement} */ (document.querySelector(".settings-link")).focus());
     step = "deploying";
     await expect(row.$(".steps .now")).toHaveText(expect.stringContaining("Deploying"), { wait: 10_000 });
     await expect($("#release-progress")).toHaveText("v1.14.0: Deploying");
     step = "live";
     await expect(row.$(".what a")).toHaveText("v1.14.0 went to production", { wait: 10_000 });
     await expect($("#release-progress")).toHaveText("v1.14.0: Live");
-    await expect($(".cs-home")).toBeFocused();
+    await expect($(".settings-link")).toBeFocused();
     const asked = progress.calls.length;
     await browser.pause(6000);
     expect(progress.calls.length).toBe(asked);
@@ -1397,10 +1397,13 @@ describe("releases", () => {
       releases: () => ({ releases: dismissed ? [] : [failed] }),
     });
     const dismiss = await browser.mock(api(`/api/releases/${SHARED_RELEASE}/dismiss`), { method: "post" });
-    await dismiss.respond(() => {
-      dismissed = true;
-      return { ok: true };
-    });
+    await dismiss.respond(
+      () => {
+        dismissed = true;
+        return { ok: true };
+      },
+      { statusCode: 200, fetchResponse: false },
+    );
     await browser.url("/");
     const row = needsRow("release");
     await expect(row.$(".what a")).toHaveText("v1.14.0 failed on its way to production");
