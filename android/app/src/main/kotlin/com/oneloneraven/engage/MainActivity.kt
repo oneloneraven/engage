@@ -24,7 +24,6 @@ import java.security.GeneralSecurityException
 import java.util.concurrent.Executors
 
 private const val LOCK_AFTER_MS = 60_000L
-private const val LATEST = "https://github.com/oneloneraven/engage/releases/latest/download/engage.apk"
 private const val OK = 200
 private val PAGE = Regex("/(?!api(/|$))([a-z0-9-]+(/[A-Za-z0-9-]{1,64}){0,2})?")
 
@@ -47,6 +46,7 @@ class MainActivity :
     private var signingIn = false
     private var failed = false
     private var next: String? = null
+    private var update: String? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -55,7 +55,7 @@ class MainActivity :
         vault = Vault(File(noBackupFilesDir, "sign-in"))
         signIn = SignIn(PhoneHttp, getSharedPreferences("sign-in", MODE_PRIVATE), BuildConfig.SERVER)
         session = Session(PhoneHttp, BuildConfig.SERVER, signIn::renew, vault::save)
-        screen = Screen(this) { openInFirefox(Uri.parse(LATEST)) }
+        screen = Screen(this) { update?.let { openInFirefox(Uri.parse(it)) } }
         device = Device(this)
         phone = PhoneNotifications(this, session, device, background)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::goBack)
@@ -308,18 +308,22 @@ class MainActivity :
 
     private fun checkForUpdate() {
         background.execute {
-            val newest =
+            val found =
                 try {
                     val reply = session.send("/api/app")
-                    if (reply.status == OK) JSONObject(reply.text()).getInt("version") else 0
+                    val app = JSONObject(if (reply.status == OK) reply.text() else "{}")
+                    updateAddress(app.optInt("version"), app.optString("release"), BuildConfig.VERSION_CODE)
                 } catch (_: IOException) {
-                    0
+                    null
                 } catch (_: JSONException) {
-                    0
+                    null
                 } catch (_: SignedOut) {
-                    0
+                    null
                 }
-            runOnUiThread { screen.offerUpdate(newest > BuildConfig.VERSION_CODE) }
+            runOnUiThread {
+                update = found
+                screen.offerUpdate(found != null)
+            }
         }
     }
 

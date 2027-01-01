@@ -42,4 +42,4 @@ To use a debug build with a local Engage:
 
 ## Releasing it
 
-Raise the number in `android/version.json` whenever the app itself changes. A check on the PR asks for it. Every GitHub Release then carries a signed `engage.apk`, and an older app offers the new one.
+Raise the number in `android/version.json` whenever the app itself changes. A check on the PR asks for it. Every GitHub Release then carries a signed `engage.apk`, and an older app offers the new one, from the release that's live.

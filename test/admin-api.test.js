@@ -1,3 +1,4 @@
+import app from "../android/version.json" with { type: "json" };
 import { env as baseEnv } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { clearInstallationTokens } from "../src/github/app.js";
@@ -160,6 +161,15 @@ describe("routing", () => {
     const response = await call("GET", "/api/counts");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Content-Type")).toContain("application/json");
+  });
+});
+
+describe("GET /api/app", () => {
+  test("names the newest app and the release that's live", async () => {
+    const live = await call("GET", "/api/app", { env: adminEnv({ RELEASE_VERSION: "v0.73.0" }) });
+    expect(await live.json()).toEqual({ version: app.version, release: "v0.73.0" });
+    const local = await call("GET", "/api/app", { env: adminEnv({ RELEASE_VERSION: undefined }) });
+    expect(await local.json()).toEqual({ version: app.version, release: null });
   });
 });
 
