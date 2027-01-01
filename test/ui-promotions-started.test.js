@@ -134,6 +134,7 @@ test("it is forgotten on time while the page is hidden, and nothing is left runn
   page.visibilityState = "hidden";
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(redrawn).toHaveBeenCalledTimes(3);
-  expect(vi.getTimerCount()).toBe(1);
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(vi.getTimerCount(), "only the minute's refresh").toBe(1);
   expect(fetched).not.toHaveBeenCalled();
 });
