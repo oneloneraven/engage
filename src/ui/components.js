@@ -202,6 +202,14 @@ export const betaVersion = beta =>
   h("span", { class: `cell-text beta-version${beta.amber ? " amber" : ""}` }, beta.version);
 
 /**
+ * A version leading to the product's Releases, where it can be promoted.
+ * @param {string} hub the product's hub path
+ * @param {Child} version
+ */
+export const releasesLink = (hub, version) =>
+  link(`${hub}/releases`, version, h("span", { class: "visually-hidden" }, ", in Releases"));
+
+/**
  * @param {string} hub the product's hub path
  * @param {import("./api.js").LatestRelease} latest
  */

@@ -10,7 +10,7 @@ const PAGES = [
   { name: "Home", path: () => "/", ready: "#products-title" },
   { name: "Product overview", path: () => "/climbing-logbook", ready: "#part-web-app" },
   { name: "Core Suite overview", path: () => "/core", ready: "#part-engage" },
-  { name: "Core Suite releases", path: () => "/core/releases", ready: "#waiting-title" },
+  { name: "Core Suite releases", path: () => "/core/releases", ready: "#environments-title" },
   { name: "Beyond Borders overview", path: () => "/beyond-borders", ready: "#part-website" },
   { name: "Inbox", path: () => "/climbing-logbook/inbox", ready: "ul.rows li:first-child" },
   {
@@ -407,7 +407,7 @@ for (const colorScheme of ["light", "dark"])
           }),
         );
         await browser.url("/climbing-logbook/releases");
-        await $("#earlier-title").waitForExist();
+        await $("#history-title").waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
         await browser.mock(api("/api/products/climbing-logbook/climbs")).then(mock =>

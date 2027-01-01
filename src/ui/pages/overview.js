@@ -1,6 +1,14 @@
-import { BLANK, betaVersion, fact, figureLink, inboxCounts, latestReleaseLink, panel } from "../components.js";
+import {
+  BLANK,
+  betaVersion,
+  fact,
+  figureLink,
+  inboxCounts,
+  latestReleaseLink,
+  panel,
+  releasesLink,
+} from "../components.js";
 import { h } from "../dom.js";
-import { promoteControl } from "../promote.js";
 import { alphaText } from "../promotions.js";
 import { agoText, aheadText, formatCount, formatDay, todayText, usageChange } from "../format.js";
 import { needRows, needsTable } from "../needs.js";
@@ -51,30 +59,24 @@ const stacked = (value, ...details) => [
 const muted = text => h("span", { class: "muted" }, text);
 
 /**
- * The newest version that isn't out to everyone and what can be done with it, how far ahead it is, and which version
- * the Alpha's testers have, as that's a pre-release too.
- * @param {Entry} entry
+ * The newest version that isn't out to everyone, how far ahead it is, and which version the Alpha's testers have, as
+ * that's a pre-release too.
  * @param {string} hub
  * @param {PartSignal} part
  */
-function preRelease({ slug, needs }, hub, part) {
-  const { alpha, beta } = part;
-  const promotion = promoteControl({ slug, hub, part, releases: needs.releases });
-  return stacked(
-    [beta ? betaVersion(beta) : muted("None"), promotion?.action],
-    promotion?.note,
+const preRelease = (hub, { alpha, beta }) =>
+  stacked(
+    beta ? [releasesLink(hub, betaVersion(beta))] : [muted("None")],
     beta && aheadText(beta),
     alpha && `Alpha: ${alphaText(alpha)}`,
   );
-}
 
 /**
  * How one part of a product is doing: its usage, its health and its versions.
- * @param {Entry} entry
  * @param {string} hub
  * @param {PartSignal} part
  */
-function partPanel(entry, hub, part) {
+function partPanel(hub, part) {
   const { production, beta, alpha, latestRelease: latest } = part;
   return panel(
     `part-${part.id}`,
@@ -96,10 +98,10 @@ function partPanel(entry, hub, part) {
       fact(
         "Production",
         ...(production
-          ? stacked([production.version], `Released ${agoText(production.since)}`)
+          ? stacked([releasesLink(hub, production.version)], `Released ${agoText(production.since)}`)
           : stacked([muted("Not tracked")], setUpReleases(part))),
       ),
-      (production || beta || alpha) && fact("Pre-release", ...preRelease(entry, hub, part)),
+      (production || beta || alpha) && fact("Pre-release", ...preRelease(hub, part)),
       fact(
         "Latest release",
         latest
@@ -125,6 +127,6 @@ export function overview(entry, guardian) {
     panel("inbox-title", "Inbox", h("div", { class: "inbox-card" }, inboxCounts(`${hub}/inbox`, product)), {
       scroll: false,
     }),
-    ...parts.map(part => partPanel(entry, hub, part)),
+    ...parts.map(part => partPanel(hub, part)),
   ];
 }
