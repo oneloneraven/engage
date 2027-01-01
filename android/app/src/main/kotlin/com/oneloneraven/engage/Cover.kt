@@ -12,11 +12,9 @@ import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.min
 
 private const val PADDING_DP = 32
 private const val RAVEN_DP = 170
-private const val RAVEN_SHARE = 3
 private const val GAP_DP = 12
 private const val FLOCK_DP = 380
 private const val FLOCK_ABOVE_DP = 300
@@ -38,6 +36,18 @@ class Cover(
     private val detail = TextView(context).apply { textSize = DETAIL_SP }
     private val button = Button(context).apply { isAllCaps = false }
 
+    /** A missing button keeps its space, so the raven stays put when unlocking turns to loading. */
+    private val words =
+        LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(PADDING_DP), 0, 0)
+            listOf(title, detail, button).forEach { view ->
+                val size = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+                size.topMargin = dp(GAP_DP)
+                addView(view, size)
+            }
+        }
     private var isLoading = false
 
     /** The flock drifts only while something is loading, and never when Android's animations are off. */
@@ -61,7 +71,7 @@ class Cover(
         button.setTextColor(background)
         button.backgroundTintList = ColorStateList.valueOf(text)
         addView(raven, LayoutParams(dp(RAVEN_DP), dp(RAVEN_DP)))
-        addView(words())
+        addView(words)
     }
 
     fun say(
@@ -82,12 +92,18 @@ class Cover(
         invalidate()
     }
 
-    /** On its side a phone has little height, so the raven gives way to the words. */
+    /** The words come first: sideways, or with large text, the raven gets only the height they leave. */
     override fun onMeasure(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
     ) {
-        val size = min(dp(RAVEN_DP), MeasureSpec.getSize(heightMeasureSpec) / RAVEN_SHARE)
+        val width = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val height = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        words.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        val size = (height - words.measuredHeight).coerceIn(0, dp(RAVEN_DP))
         raven.layoutParams.width = size
         raven.layoutParams.height = size
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -99,19 +115,6 @@ class Cover(
         flock.draw(canvas, height / 2f - dp(FLOCK_ABOVE_DP), width.toFloat(), dp(FLOCK_DP).toFloat())
         if (isDrifting) postInvalidateOnAnimation()
     }
-
-    /** A missing button keeps its space, so the raven stays put when unlocking turns to loading. */
-    private fun words() =
-        LinearLayout(context).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(PADDING_DP), 0, 0)
-            listOf(title, detail, button).forEach { view ->
-                val size = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-                size.topMargin = dp(GAP_DP)
-                addView(view, size)
-            }
-        }
 
     private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
 }
