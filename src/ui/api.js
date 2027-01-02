@@ -1,4 +1,5 @@
 import { sentenceFor } from "./errors.js";
+import { setSignedOut } from "./signed-out.js";
 
 /** @typedef {import("../admin/items.js").ItemSummary} ItemSummary */
 /** @typedef {import("../admin/items.js").ItemDetail & { replyFrom: string | null }} ItemDetail */
@@ -58,11 +59,18 @@ async function request(method, path, body, signal) {
     response = await fetch(path, {
       method,
       signal,
-      ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      // Without this, Access answers an expired sign-in with a redirect that reads as a network failure.
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+        ...(body !== undefined && { "Content-Type": "application/json" }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError("network", 0);
   }
+  setSignedOut(response.status === 401);
+  if (response.status === 401) throw new ApiError("signed-out", 401);
   /** @type {any} */
   let payload = null;
   try {

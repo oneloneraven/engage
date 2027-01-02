@@ -706,3 +706,22 @@ export function homeCounts(change = {}) {
     ...change,
   };
 }
+
+/** Waits out the requests a page's load makes, so that none of them answers after a mock that follows. */
+export async function quiet() {
+  await browser.execute(
+    () =>
+      new Promise(done => {
+        let seen = -1;
+        const look = () => {
+          const now = performance.getEntriesByType("resource").filter(entry => entry.name.includes("/api/")).length;
+          if (now > 0 && now === seen) done(null);
+          else {
+            seen = now;
+            setTimeout(look, 500);
+          }
+        };
+        look();
+      }),
+  );
+}

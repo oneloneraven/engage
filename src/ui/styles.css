@@ -1120,6 +1120,41 @@ button:disabled {
   font-size: var(--text-table);
 }
 
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.signed-out.banner {
+  position: sticky;
+  top: var(--step-2);
+  z-index: 6;
+  margin: var(--step-3) var(--step-3) 0;
+}
+
+/* The inbox has no padding of its own to hold the notice off. */
+.content:has(.split, .junk) .signed-out.banner {
+  margin-bottom: var(--step-3);
+}
+
+.signed-out-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.signed-out .cs-button {
+  flex: none;
+  text-decoration: none;
+}
+
+/* Counts can't be trusted once signed out, in the sidebar or in the sheet of a product's pages. */
+body:has(.signed-out.banner) :is(.cs-nav, .sheet) .cs-nav-count {
+  display: none;
+}
+
 .composer,
 .form {
   display: flex;
@@ -1840,6 +1875,20 @@ button:disabled {
   .skip:has(~ .cs-app .cs-body[data-nav-open]),
   .cs-nav > .cs-nav-item[href="/"] {
     display: none;
+  }
+
+  /* With the menu in the page's place, the notice stays above it. */
+  .cs-body[data-nav-open] .content {
+    display: contents;
+  }
+
+  .cs-body[data-nav-open] .signed-out {
+    order: -1;
+  }
+
+  /* Both would stick to the top, so the notice takes it. */
+  .cs-app:has(.signed-out.banner) .message-bar {
+    position: static;
   }
 
   .cs-body .cs-nav.cs-wide {

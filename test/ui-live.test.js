@@ -65,6 +65,16 @@ test("a hidden page isn't refreshed, and coming back starts the tries afresh", a
   expect(listener).toHaveBeenCalledTimes(5);
 });
 
+test("while signed out, a failed refresh waits for the next minute's", async () => {
+  const { setSignedOut } = await import("../src/ui/signed-out.js");
+  setSignedOut(true);
+  const listener = await failing();
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(listener).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(listener).toHaveBeenCalledTimes(2);
+});
+
 /** A fetch that never answers until it's given up. @param {string} _path @param {{ signal?: AbortSignal }} options */
 const hang = (_path, { signal }) =>
   new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));

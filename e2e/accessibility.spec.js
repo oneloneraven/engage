@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { $, browser, expect } from "@wdio/globals";
-import { SHARED_RELEASE, api, hubMocks, idsFor, releaseDetail } from "./fixtures.js";
+import { SHARED_RELEASE, api, hubMocks, idsFor, quiet, releaseDetail } from "./fixtures.js";
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -303,6 +303,25 @@ for (const colorScheme of ["light", "dark"])
         await $("tr[data-kind=release]").waitForExist();
         expect(await violations()).toEqual([]);
         await browser.mockRestoreAll();
+      });
+
+      it("the signed-out notice, with and without a half-written reply, has no WCAG 2.2 AA violations", async () => {
+        const ids = idsFor(String(browser.capabilities.browserName));
+        await browser.url(`/items/${ids.email}`);
+        await $("#reply-text").waitForExist();
+        await quiet();
+        try {
+          const mock = await browser.mock(api("/api/*"));
+          await mock.respond({}, { statusCode: 401, fetchResponse: false });
+          await browser.execute(() => document.dispatchEvent(new Event("visibilitychange")));
+          await $(".signed-out a").waitForDisplayed();
+          expect(await violations()).toEqual([]);
+          await $("#reply-text").setValue("Half a thought");
+          await expect($(".signed-out-note")).toHaveText(expect.stringContaining("new tab"));
+          expect(await violations()).toEqual([]);
+        } finally {
+          await browser.mockRestoreAll();
+        }
       });
 
       if (label === "phone") {
