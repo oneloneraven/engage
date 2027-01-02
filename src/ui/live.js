@@ -1,4 +1,5 @@
 import { append } from "./dom.js";
+import { isSignedOut } from "./signed-out.js";
 
 export const REFRESH_MS = 60_000;
 
@@ -49,7 +50,7 @@ function tick() {
 
 /** Refreshes again in a few seconds, a few times at most before leaving it to the next minute's tick. */
 export function retrySoon() {
-  if (retry || retries === RETRIES || document.visibilityState !== "visible") return;
+  if (retry || retries === RETRIES || isSignedOut() || document.visibilityState !== "visible") return;
   retries += 1;
   retry = setTimeout(() => {
     retry = null;

@@ -36,6 +36,7 @@ const SENTENCES = {
   "phone-not-connected": "That phone isn't connected. Open Engage on it, then try again.",
   "device-unreachable": "Couldn't send the test: try again in a minute.",
   forbidden: "You're not signed in to Engage any more: reload the page to sign in again.",
+  "signed-out": "You've been signed out: sign in again, then try that again.",
   network: "Couldn't reach Engage: check your connection and try again.",
 };
 

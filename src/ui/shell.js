@@ -8,6 +8,7 @@ import { badges, countBadge, countedPages, totalOf } from "./nav-counts.js";
 import { inSidebarOrder } from "./nav-order.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
+import { signedOutNotice } from "./signed-out.js";
 
 const AWAY_ICON = ["M8 16 16.5 7.5", "M9 7h8v8"];
 const MENU_ICON = ["M4 7h16", "M4 12h16", "M4 17h16"];
@@ -69,7 +70,8 @@ export function renderShell(initial = EMPTY) {
   const opened = new Set();
   const nav = h("nav", { class: "cs-nav cs-wide", id: "main-nav", "aria-label": "Main", tabindex: "-1" });
   const main = h("main", { class: "cs-main", id: "main", tabindex: "-1" });
-  const body = h("div", { class: "cs-body" }, nav, main);
+  const notice = signedOutNotice(main);
+  const body = h("div", { class: "cs-body" }, nav, h("div", { class: "content" }, notice.root, main));
   const menu = h(
     "button",
     {
@@ -227,6 +229,7 @@ export function renderShell(initial = EMPTY) {
       if (wasHidden || path === "/") window.scrollTo(0, 0);
       for (const home of homes) mark(home, path === "/");
       draw();
+      notice.word();
     },
   };
 }
