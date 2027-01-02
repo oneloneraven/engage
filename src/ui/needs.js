@@ -4,6 +4,7 @@ import { h, link } from "./dom.js";
 import { checksFailing, destination, itemTitle, waitedFor } from "./format.js";
 import { guardianActions, sharedFix } from "./guardian-links.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
+import { startedFor } from "./promotions-started.js";
 import { latest, problemWith, progressOf, releaseRow, versionOf, withFinished } from "./release-progress.js";
 
 const MOST_REPLIES = "200";
@@ -21,6 +22,13 @@ export function unhealthyOf(product) {
   const health = product.signals?.health;
   return health && UNHEALTHY.includes(health.status) ? [{ part: null, health }] : [];
 }
+
+/**
+ * A product's parts with a version ready to be promoted.
+ * @param {import("./api.js").ProductCounts} product
+ */
+export const promotionsOf = product =>
+  (product.signals?.parts ?? []).flatMap(part => (part.promotion ? [{ part, promotion: part.promotion }] : []));
 
 /**
  * @typedef {import("./api.js").ProductCounts} ProductCounts
@@ -52,7 +60,7 @@ export async function loadHub() {
 
 /**
  * One thing that needs you. `name`, `href` and `note` are how Home says it, among other products.
- * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, name: string, href: string, note: Child, what: Child, detail: Child, waiting: string | null, actions: Child[], release?: Release }} NeedRow
+ * @typedef {{ kind: string, slug: string, product: { icon: string | null, colour: string | null }, name: string, href: string, note: Child, what: Child, detail: Child, waiting: string | null, actions: Child[], release?: Release, about?: string, overdue?: boolean }} NeedRow
  */
 
 /**
@@ -102,13 +110,13 @@ function rowPerApp(failing) {
 /** @param {string} slug @param {ProductCounts} product */
 export const hubOf = (slug, product) => `/${encodeURIComponent(product.route ?? slug)}`;
 
-/** @param {string | null | undefined} product @param {Release} release */
-const waitingNote = (product, release) =>
-  [product, `To ${destination(release)}`, `Waiting ${waitedFor(release.createdAt)}`].filter(Boolean).join(" · ");
+/** @param {string | null | undefined} product @param {string} where @param {string} since */
+const waitingNote = (product, where, since) =>
+  [product, `To ${where}`, `Waiting ${waitedFor(since)}`].filter(Boolean).join(" · ");
 
 /**
- * What needs you, most urgent first: a part that is failing, a release waiting, a message owed a reply (each oldest
- * first, whichever its product), then a repository Guardian reports failing.
+ * What needs you, most urgent first: a part that is failing, an overdue promotion, a release waiting, a promotion
+ * ready, a message owed a reply (each oldest first, whichever its product), then a repository Guardian reports failing.
  * @param {Awaited<ReturnType<typeof loadHub>>["products"]} products
  * @param {import("./api.js").FailingRepository[]} unowned
  * @param {string | undefined} guardian Guardian's address
@@ -198,7 +206,10 @@ export function needRows(products, unowned, guardian) {
       product: look(product),
       name: `${part?.name ?? product.name} ${versionOf(release)}`,
       href,
-      note: progress === "waiting" && !problemWith(release.id) ? waitingNote(part && product.name, release) : detail,
+      note:
+        progress === "waiting" && !problemWith(release.id)
+          ? waitingNote(part && product.name, destination(release), release.createdAt)
+          : detail,
       what: link(href, title),
       detail,
       waiting: isWaiting ? waitedFor(release.createdAt) : null,
@@ -206,6 +217,32 @@ export function needRows(products, unowned, guardian) {
       actions: [isWaiting && progress !== "confirming" && action(href, "Review", versionOf(release)), ...actions],
     });
   }
+  /** @type {NeedRow[]} */
+  const promotions = products
+    .flatMap(({ slug, product }) => promotionsOf(product).map(found => ({ slug, product, ...found })))
+    .filter(({ slug, part }) => !startedFor(slug, part.id))
+    .sort((a, b) => a.promotion.since.localeCompare(b.promotion.since))
+    .map(({ slug, product, part, promotion: { target, tag, since, overdue } }) => {
+      const href = `${hubOf(slug, product)}/releases`;
+      const where = target === "alpha" ? "Alpha" : "Production";
+      const subject = part.name || product.name;
+      const name = `${subject} ${tag} is ready to promote`;
+      const about = `${tag} for ${subject}`;
+      return {
+        kind: "promotion",
+        slug,
+        product: look(product),
+        name,
+        href,
+        note: waitingNote(part.name && product.name, where, since),
+        what: link(href, name),
+        detail: `To ${where}`,
+        waiting: waitedFor(since),
+        actions: [action(href, "Promote", about)],
+        about,
+        overdue,
+      };
+    });
   const owed = products
     .flatMap(({ slug, product, needs }) => needs.replies.map(item => ({ slug, product, item })))
     .sort((a, b) => (a.item.replyOwedAt ?? "").localeCompare(b.item.replyOwedAt ?? ""));
@@ -228,5 +265,7 @@ export function needRows(products, unowned, guardian) {
   }
   for (const failing of unowned.flatMap(rowPerApp))
     repository(failing, "repositories", { icon: null, colour: null }, OTHER_REPOSITORIES);
-  return [...health, ...releases, ...replies, ...repositories];
+  const overdue = promotions.filter(row => row.overdue);
+  const ready = promotions.filter(row => !row.overdue);
+  return [...health, ...overdue, ...releases, ...ready, ...replies, ...repositories];
 }

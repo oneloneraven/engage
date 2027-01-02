@@ -1,4 +1,4 @@
-import { productIcon, REPOSITORY_ICON } from "../components.js";
+import { action, productIcon, REPOSITORY_ICON } from "../components.js";
 import { failure, h, icon, link, loading, replace } from "../dom.js";
 import { waitedFor } from "../format.js";
 import { markUpdated, onRefresh, redraw, updatedStamp } from "../live.js";
@@ -8,14 +8,15 @@ import { approveLink, checkAgain, follow, onProgress, progressOf, redrawRelease 
 /**
  * @typedef {Awaited<ReturnType<typeof loadHub>>} Hub
  * @typedef {import("../dom.js").Child} Child
- * @typedef {{ kind: string, slug: string, product: { icon?: string | null, colour: string | null }, name: string, href: string, note: Child, release?: import("../api.js").Release }} Row
+ * @typedef {{ kind: string, slug: string, product: { icon?: string | null, colour: string | null }, name: string, href: string, note: Child, release?: import("../api.js").Release, about?: string, overdue?: boolean }} Row
  */
 
 const GO_ICON = ["m9 6 6 6-6 6"];
 const READY = ["waiting", "confirming", "unconfirmed"];
 
 /** @param {Row} row */
-function actionsFor({ release }) {
+function actionsFor({ kind, release, href, about }) {
+  if (kind === "promotion") return [action(href, "Promote", about, " cs-primary")];
   const progress = release && progressOf(release);
   if (!release || !progress || !READY.includes(progress)) return [];
   return [
@@ -53,11 +54,11 @@ const section = (id, title, aside, rows) =>
     rows.length > 0 && h("ul", null, rows.map(listed)),
   );
 
-/** @param {Row[]} releases */
+/** @param {Row[]} releases releases and promotions, each a fledgling */
 function fledglings(releases) {
   const count = (/** @type {string[]} */ states) =>
     releases.filter(({ release }) => release && states.includes(progressOf(release) ?? "")).length;
-  const ready = count(READY);
+  const ready = count(READY) + releases.filter(({ kind }) => kind === "promotion").length;
   if (ready)
     return ready === 1 ? "A fledgling is ready to leave the nest." : `${ready} fledglings are ready to leave the nest.`;
   const flying = count(["approved", "deploying"]);
@@ -101,8 +102,8 @@ const post = products =>
 function summary({ counts, products }) {
   const needs = needRows(products, counts.noProductRepositoriesFailing ?? [], counts.links?.guardian);
   const failed = (/** @type {Row} */ { release }) => Boolean(release && progressOf(release) === "failed");
-  const fires = needs.filter(row => row.kind === "health" || row.kind === "repository" || failed(row));
-  const releases = needs.filter(row => row.kind === "release" && !failed(row));
+  const fires = needs.filter(row => row.kind === "health" || row.kind === "repository" || row.overdue || failed(row));
+  const releases = needs.filter(row => (row.kind === "release" || row.kind === "promotion") && !fires.includes(row));
   const letters = post(products);
   if (!fires.length && !releases.length && !letters.length)
     return [

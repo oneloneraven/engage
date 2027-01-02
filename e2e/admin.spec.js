@@ -163,7 +163,8 @@ describe("shell", () => {
       await expect(image).toHaveAttribute("alt", "");
       await browser.waitUntil(async () => browser.execute(el => el.complete && el.naturalWidth > 0, await image));
     }
-    await expect(navItem("Home").$(".cs-nav-count")).toHaveText(expect.stringContaining("need you"));
+    await expect(navItem("Home").$(".cs-nav-count.cs-danger")).toHaveText(expect.stringContaining("issue"));
+    await expect(navItem("Home").$(".cs-nav-count:not(.cs-danger)")).toHaveText(expect.stringContaining("need you"));
   });
 
   it("falls back to a swatch for a product without an icon", async () => {
@@ -406,14 +407,14 @@ describe("shell", () => {
     const countsOn = async link =>
       (await link.$$(".cs-nav-count").map(el => el.getText())).map(t => t.replace(/\s+/g, " "));
     await expect(navItem("Climbing Logbook")).toBeDisplayed();
-    expect(await countsOn(navItem("Climbing Logbook"))).toEqual(["5 need you", "5 unread"]);
-    expect(await countsOn(navItem("Home"))).toEqual(["6 need you"]);
+    expect(await countsOn(navItem("Climbing Logbook"))).toEqual(["1 issue", "4 need you", "5 unread"]);
+    expect(await countsOn(navItem("Home"))).toEqual(["1 issue", "5 need you"]);
     expect(await countsOn(navItem("Other repositories"))).toEqual(["1 failing"]);
     await navToggle("cl").click();
     expect(await countsOn(navItem("Climbing Logbook"))).toEqual([]);
     expect(await countsOn(navLink("/climbing-logbook/inbox"))).toEqual(["2 owed a reply", "5 unread"]);
     expect(await countsOn(navLink("/climbing-logbook/releases"))).toEqual(["1 need you"]);
-    expect(await countsOn(navLink("/climbing-logbook/health"))).toEqual(["1 not healthy"]);
+    expect(await countsOn(navLink("/climbing-logbook/health"))).toEqual(["1 failing"]);
     expect(await countsOn(navLink("/climbing-logbook/repositories"))).toEqual(["1 failing"]);
   });
 
@@ -602,6 +603,135 @@ describe("home", () => {
     await expect($("h1.cs-title img.product-icon")).toHaveAttribute("src", "/products/cl.svg");
     await expect($("h1.cs-title img.product-icon")).toHaveAttribute("alt", "");
     await expect($("h1.cs-title .cs-swatch")).not.toBeExisting();
+  });
+});
+
+describe("promotions and issues", () => {
+  const daysAgo = days => hoursAgo(days * 24);
+  const ready = (target, tag, days, overdue = false) => ({ target, tag, since: daysAgo(days), overdue });
+  const OVERDUE = ready("production", "v1.15.0", 9, true);
+  const READY = ready("alpha", "v1.17.0", 3);
+
+  /** Climbing Logbook with an overdue promotion, a failed and a waiting release; Deaftly with one ready. */
+  function promotionCounts({ overdue = OVERDUE, waiting = READY, failed = 1 } = {}) {
+    const counts = homeCounts({ releasesWaiting: 0 });
+    const { cl, deaftly } = counts.byProduct;
+    const [web] = cl.signals.parts;
+    const [app, website] = deaftly.signals.parts;
+    Object.assign(cl, { replyOwed: 0, releasesFailed: failed });
+    web.promotion = overdue;
+    app.promotion = waiting;
+    website.health = { ...website.health, status: "failing", reason: "Down" };
+    return counts;
+  }
+
+  const countsOn = async selector => {
+    const badges = await $(selector).$$(".cs-nav-count");
+    return badges.map(async badge => [
+      (await badge.getText()).replace(/\s+/g, " "),
+      ((await badge.getAttribute("class")) ?? "").replace("cs-nav-count", "").trim(),
+    ]);
+  };
+  const productRow = href => `nav[aria-label=Main] .cs-nav-row a[href="${href}"]`;
+  const pageRow = href => `nav[aria-label=Main] .cs-nav-children a[href="${href}"]`;
+  const HOME = 'nav[aria-label=Main] a.cs-nav-item[href="/"]';
+  const spoken = async element => (await element.getText()).replace(/\s+/g, " ");
+
+  it("counts issues in red and what needs you in orange, on Releases, on a closed product and on Home", async () => {
+    await mockHome({ counts: promotionCounts() });
+    await browser.url("/");
+    await section("fires").$('li[data-kind="promotion"]').waitForExist();
+    expect(await countsOn(HOME)).toEqual([
+      ["3 issues", "cs-danger"],
+      ["1 need you", ""],
+    ]);
+    expect(await countsOn(productRow("/climbing-logbook"))).toEqual([["2 issues", "cs-danger"]]);
+    expect(await countsOn(productRow("/deaftly"))).toEqual([
+      ["1 issue", "cs-danger"],
+      ["1 need you", ""],
+    ]);
+    await $("#nav-toggle-cl").click();
+    await $("#nav-toggle-deaftly").click();
+    expect(await countsOn(pageRow("/climbing-logbook/releases"))).toEqual([["2 failed or overdue", "cs-danger"]]);
+    expect(await countsOn(pageRow("/deaftly/releases"))).toEqual([["1 need you", ""]]);
+    expect(await countsOn(pageRow("/deaftly/health"))).toEqual([["1 failing", "cs-danger"]]);
+  });
+
+  it("counts nothing for a promotion that has gone", async () => {
+    await mockHome({ counts: promotionCounts({ overdue: null, waiting: null, failed: 0 }) });
+    await browser.url("/");
+    await expect(section("fires")).toBeExisting();
+    await expect(needsRow("promotion")).not.toBeExisting();
+    expect(await countsOn(HOME)).toEqual([["1 issue", "cs-danger"]]);
+    expect(await countsOn(productRow("/climbing-logbook"))).toEqual([]);
+  });
+
+  it("puts an overdue promotion on fire on Home, and one that isn't with the fledglings, each with Promote", async () => {
+    await mockHome({ counts: promotionCounts() });
+    await browser.url("/");
+    const fire = section("fires").$('li[data-kind="promotion"]');
+    await expect(fire.$(".going-on a")).toHaveText("Web app v1.15.0 is ready to promote");
+    await expect(fire.$(".going-on a")).toHaveAttribute("href", "/climbing-logbook/releases");
+    await expect(fire.$(".going-on .muted")).toHaveText("Climbing Logbook · To Production · Waiting 9 days");
+    const promote = fire.$(".row-actions a");
+    expect(await spoken(promote)).toBe("Promote v1.15.0 for Web app");
+    await expect(promote).toHaveAttribute("href", "/climbing-logbook/releases");
+    await expect(promote).toHaveElementClass("cs-primary");
+    await expect(section("fledglings").$("h2")).toHaveText("A fledgling is ready to leave the nest.");
+    const fledgling = section("fledglings").$('li[data-kind="promotion"]');
+    await expect(fledgling.$(".going-on .muted")).toHaveText("Deaftly · To Alpha · Waiting 3 days");
+    await expect(fledgling.$(".row-actions a")).toHaveElementClass("cs-primary");
+  });
+
+  it("is never all quiet while a promotion is ready", async () => {
+    const counts = homeCounts({ releasesWaiting: 0 });
+    const { cl, deaftly } = counts.byProduct;
+    Object.assign(cl, { replyOwed: 0 });
+    deaftly.signals.parts = [{ ...deaftly.signals.parts[0], promotion: READY }];
+    await mockHome({ counts });
+    await browser.url("/");
+    await expect(section("fledglings").$("h2")).toHaveText("A fledgling is ready to leave the nest.");
+    await expect(section("calm")).not.toBeExisting();
+  });
+
+  it("lists a promotion in its product's Needs you, overdue after health and the rest after releases", async () => {
+    const counts = promotionCounts();
+    const [web] = counts.byProduct.cl.signals.parts;
+    web.health = { ...web.health, status: "degraded", reason: "Slow" };
+    counts.byProduct.cl.signals.parts.push({ ...web, id: "api", name: "API", promotion: READY, repos: [] });
+    web.repos = [];
+    await mockHome({ counts, releases: { releases: [waitingRelease("r1")] } });
+    await browser.url("/climbing-logbook");
+    await hubRow("release").waitForExist();
+    const kinds = await $$('section[aria-labelledby="needs-title"] tbody tr').map(row => row.getAttribute("data-kind"));
+    expect(kinds).toEqual(["health", "health", "promotion", "release", "promotion"]);
+    const first = $$('section[aria-labelledby="needs-title"] tr[data-kind="promotion"]')[0];
+    await expect(first.$(".what a")).toHaveText("Web app v1.15.0 is ready to promote");
+    expect(await spoken(first.$(".cs-actions a"))).toBe("Promote v1.15.0 for Web app");
+    await expect(first.$(".cs-actions a")).toHaveAttribute("href", "/climbing-logbook/releases");
+  });
+
+  it("leaves out a promotion this tab has just started", async () => {
+    const counts = promotionCounts({ overdue: null, failed: 0 });
+    const app = counts.byProduct.deaftly.signals.parts[0];
+    Object.assign(app, {
+      promoteRepo: "oneloneraven/deaftly",
+      beta: { version: "v1.17.0", production: "v1.16.4", since: daysAgo(3), releases: 1, amber: false },
+      promotion: ready("production", "v1.17.0", 3),
+    });
+    await mockHome({ counts });
+    const mock = await browser.mock(api("/api/products/deaftly/parts/app/promote"), { method: "post" });
+    await mock.respond({ tag: "v1.17.0", started: true, release: null }, { statusCode: 202, fetchResponse: false });
+    await browser.url("/");
+    await expect(needsRow("promotion")).toBeExisting();
+    await $(productRow("/deaftly")).click();
+    await $(pageRow("/deaftly/releases")).click();
+    await $('button[data-promote="app"]').click();
+    await $("dialog.promote-dialog").$("button=Release to Production").click();
+    await $(".environments .starting").waitForExist();
+    await $(".cs-brand").click();
+    await expect(section("fires")).toBeExisting();
+    await expect(needsRow("promotion")).not.toBeExisting();
   });
 });
 

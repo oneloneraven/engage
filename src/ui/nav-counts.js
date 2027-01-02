@@ -1,25 +1,43 @@
 import { h } from "./dom.js";
-import { unhealthyOf } from "./needs.js";
+import { promotionsOf, unhealthyOf } from "./needs.js";
 import { pagesFor } from "./products/pages.js";
 import { PRODUCT_PAGES } from "./products/registry.js";
 
 /**
- * `needs` is what needs you and `unread` is mail that isn't owed a reply, so a message is never in both.
- * @typedef {{ id: string, title: string, needs: number, meaning: string, unread: number }} NavPage
+ * `issues` is what has gone wrong, `needs` is what needs you and `unread` is mail that isn't owed a reply, so nothing is
+ * in two counts. Each meaning is what a screen reader hears after the number.
+ * @typedef {{ issues: number, issuesMeaning: string, needs: number, meaning: string, unread: number }} NavCounts
+ * @typedef {NavCounts & { id: string, title: string }} NavPage
  */
 
+/** @type {NavCounts} */
+const NOTHING = { issues: 0, issuesMeaning: "", needs: 0, meaning: "", unread: 0 };
+
 /**
- * What needs you on one of a product's pages, and what the number counts.
+ * What one of a product's pages counts.
  * @param {string} id
  * @param {import("./api.js").ProductCounts} product
- * @returns {[number, string]}
+ * @returns {Partial<NavCounts>}
  */
-function needsOn(id, product) {
-  if (id === "inbox") return [product.replyOwed, "owed a reply"];
-  if (id === "releases") return [(product.releasesWaiting ?? 0) + (product.releasesFailed ?? 0), "need you"];
-  if (id === "health") return [unhealthyOf(product).length, "not healthy"];
-  if (id === "repositories") return [product.repositoriesFailing?.length ?? 0, "failing"];
-  return [0, ""];
+function countsOn(id, product) {
+  if (id === "inbox") return { needs: product.replyOwed, meaning: "owed a reply", unread: product.unread ?? 0 };
+  if (id === "releases") {
+    const promotions = promotionsOf(product);
+    const overdue = promotions.filter(({ promotion }) => promotion.overdue).length;
+    return {
+      issues: (product.releasesFailed ?? 0) + overdue,
+      issuesMeaning: "failed or overdue",
+      needs: (product.releasesWaiting ?? 0) + promotions.length - overdue,
+      meaning: "need you",
+    };
+  }
+  if (id === "health") {
+    const unhealthy = unhealthyOf(product);
+    const failing = unhealthy.filter(({ health }) => health.status === "failing").length;
+    return { issues: failing, issuesMeaning: "failing", needs: unhealthy.length - failing, meaning: "degraded" };
+  }
+  if (id === "repositories") return { needs: product.repositoriesFailing?.length ?? 0, meaning: "failing" };
+  return {};
 }
 
 /**
@@ -29,24 +47,43 @@ function needsOn(id, product) {
  * @returns {NavPage[]}
  */
 export const countedPages = (route, product) =>
-  pagesFor(route, PRODUCT_PAGES, product).map(({ id, title }) => {
-    const [needs, meaning] = needsOn(id, product);
-    return { id, title, needs, meaning, unread: id === "inbox" ? (product.unread ?? 0) : 0 };
-  });
+  pagesFor(route, PRODUCT_PAGES, product).map(({ id, title }) => ({ id, title, ...NOTHING, ...countsOn(id, product) }));
+
+/**
+ * Several pages' counts added up, as a closed product or Home shows them.
+ * @param {NavCounts[]} counted
+ * @returns {NavCounts}
+ */
+export function totalOf(counted) {
+  const sum = (/** @type {"issues" | "needs" | "unread"} */ key) =>
+    counted.reduce((total, counts) => total + counts[key], 0);
+  const issues = sum("issues");
+  return {
+    issues,
+    issuesMeaning: issues === 1 ? "issue" : "issues",
+    needs: sum("needs"),
+    meaning: "need you",
+    unread: sum("unread"),
+  };
+}
 
 /**
  * @param {number} count
  * @param {string} meaning
- * @param {boolean} [quiet] for something new that doesn't need you
+ * @param {"" | "cs-danger" | "cs-quiet"} [tone] red for what has gone wrong, grey for something new that doesn't need you
  */
-export const countBadge = (count, meaning, quiet = false) =>
+export const countBadge = (count, meaning, tone = "") =>
   count > 0 &&
   h(
     "span",
-    { class: `cs-nav-count${quiet ? " cs-quiet" : ""}` },
+    { class: `cs-nav-count${tone && ` ${tone}`}` },
     String(count),
     h("span", { class: "visually-hidden" }, ` ${meaning}`),
   );
 
-/** @param {{ needs: number, unread: number }} counts @param {string} meaning */
-export const badges = ({ needs, unread }, meaning) => [countBadge(needs, meaning), countBadge(unread, "unread", true)];
+/** @param {NavCounts} counts */
+export const badges = ({ issues, issuesMeaning, needs, meaning, unread }) => [
+  countBadge(issues, issuesMeaning, "cs-danger"),
+  countBadge(needs, meaning),
+  countBadge(unread, "unread", "cs-quiet"),
+];

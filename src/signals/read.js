@@ -1,3 +1,5 @@
+import { CLAIM_MS, TARGETS } from "../releases/promote.js";
+import { GOING_OUT, GOING_OUT_MS, NEEDS_OWNER } from "../releases/store.js";
 import { judgeStates } from "./health.js";
 import { arrayIn, partsOf } from "./parts.js";
 import { alphaStateOf } from "./play.js";
@@ -26,8 +28,9 @@ const SHAPES = /** @type {Record<string, "flow" | "level" | "total">} */ ({
  * @typedef {Figure & { metric: string, label: string, link: string | null, breakdown: boolean }} EngagementSignal
  * @typedef {{ version: string, production: string | null, since: string, releases: number | null, amber: boolean }} BetaSignal
  * @typedef {{ version: string, since: string }} ProductionSignal
+ * @typedef {{ target: import("../releases/promote.js").PromoteTarget, tag: string, since: string, overdue: boolean }} PromotionSignal
  * @typedef {{ errorRate: number | null, p95Ms: number | null }} RequestSummary
- * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, alpha: ({ repo: string, version: string } & import("./play.js").AlphaState) | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
+ * @typedef {{ id: string, name: string, repos: string[], beta: BetaSignal | null, production: ProductionSignal | null, requests: RequestSummary | null, internal: boolean, promoteRepo: string | null, alpha: ({ repo: string, version: string } & import("./play.js").AlphaState) | null, promotion: PromotionSignal | null, health: HealthSignal, engagement: EngagementSignal[], latestRelease?: import("../admin/items.js").LatestRelease | null }} PartSignal
  * @typedef {{ health: HealthSignal, engagement: EngagementSignal[], beta: BetaSignal | null, parts: PartSignal[] }} Signals
  * @typedef {{ name: string, url: string, status: string }} MonitorState
  * @typedef {EngagementSignal & { primary: boolean }} UsageMetric
@@ -250,6 +253,76 @@ async function readingsOf(env, now) {
   return (/** @type {string} */ product, /** @type {string} */ metric) => readings.get(`${product}/${metric}`);
 }
 
+/** How long a live promotion can take to show in the versions Engage reads. */
+const CATCHING_UP_MS = TARGETS.production.approvedMs;
+
+/**
+ * Says whether a version is already on its way anywhere, or its promotion to a target is counted as a release or has
+ * only just finished.
+ * @param {{ DB: import("../lib/db.js").Database }} env
+ * @param {Date} now
+ */
+async function promotionsTakenOf(env, now) {
+  const ago = (/** @type {number} */ ms) => new Date(now.getTime() - ms).toISOString();
+  const [releases, claims] = await Promise.all([
+    env.DB.prepare(
+      `SELECT repo, promote_tag, alpha_tag, state, outcome, decided_at, ${NEEDS_OWNER} AS needs_owner, (${GOING_OUT}) AS going_out
+       FROM releases WHERE (promote_tag IS NOT NULL OR alpha_tag IS NOT NULL) AND (${NEEDS_OWNER} OR decided_at > ?)`,
+    )
+      .bind(ago(GOING_OUT_MS), ago(GOING_OUT_MS))
+      .all(),
+    env.DB.prepare("SELECT repo, tag FROM promote_requests WHERE requested_at >= ?").bind(ago(CLAIM_MS)).all(),
+  ]);
+  const caughtUpAfter = ago(CATCHING_UP_MS);
+  return (
+    /** @type {string} */ repo,
+    /** @type {import("../releases/promote.js").PromoteTarget} */ target,
+    /** @type {string} */ tag,
+  ) => {
+    const isRepo = (/** @type {Record<string, unknown>} */ row) =>
+      String(row.repo).toLowerCase() === repo.toLowerCase();
+    const promotes = (/** @type {Record<string, unknown>} */ row) =>
+      Object.values(TARGETS).some(({ column }) => row[column] === tag);
+    const claimed = Object.values(TARGETS).map(({ claim }) => claim(tag));
+    return (
+      claims.results.some(row => isRepo(row) && claimed.includes(String(row.tag))) ||
+      releases.results.some(
+        row =>
+          isRepo(row) &&
+          promotes(row) &&
+          Boolean(
+            row.state === "pending" ||
+              row.going_out ||
+              (row[TARGETS[target].column] === tag &&
+                (row.needs_owner || (row.outcome === "live" && String(row.decided_at) > caughtUpAfter))),
+          ),
+      )
+    );
+  };
+}
+
+/**
+ * Where a part's newest version is ready to go, or null when it has nowhere to go or is already on its way.
+ * @param {Pick<PartSignal, "alpha" | "beta" | "production" | "promoteRepo">} part
+ * @param {Awaited<ReturnType<typeof promotionsTakenOf>>} isTaken
+ * @returns {PromotionSignal | null}
+ */
+function promotionOf({ alpha, beta, production, promoteRepo }, isTaken) {
+  const ready = (
+    /** @type {PromotionSignal["target"]} */ target,
+    /** @type {string} */ repo,
+    /** @type {string} */ tag,
+  ) =>
+    isTaken(repo, target, tag)
+      ? null
+      : { target, tag, since: /** @type {string} */ ((beta ?? production)?.since), overdue: beta?.amber ?? false };
+  if (alpha && alpha.status !== "released" && alpha.status !== "in-review")
+    return ready("alpha", alpha.repo, alpha.version);
+  if (beta && promoteRepo && (!alpha || alpha.status === "released"))
+    return ready("production", promoteRepo, beta.version);
+  return null;
+}
+
 /**
  * Everything Home shows about each product's health, engagement and beta, read from what the cron jobs stored.
  * @param {{ DB: import("../lib/db.js").Database, CLOUDFLARE_ACCOUNT_ID?: string }} env
@@ -260,7 +333,7 @@ export async function readSignals(env, now) {
   const yesterday = Date.parse(dayOf(now.getTime())) - DAY_MS;
   const since = dayOf(yesterday - 2 * WINDOW_DAYS * DAY_MS);
   const windowStart = dayOf(yesterday - (WINDOW_DAYS - 1) * DAY_MS);
-  const [products, health, snapshots, versions, play, gated, requestRows, readings] = await Promise.all([
+  const [products, health, snapshots, versions, play, gated, requestRows, readings, isTaken] = await Promise.all([
     env.DB.prepare("SELECT slug, engagement, parts, beta_amber_days FROM products ORDER BY slug").all(),
     env.DB.prepare("SELECT product, status, reason, link, monitors, checked_at FROM health_state").all(),
     env.DB.prepare("SELECT product, metric, day, value FROM metric_snapshots WHERE day >= ? AND day <= ? ORDER BY day")
@@ -277,6 +350,7 @@ export async function readSignals(env, now) {
       .bind(windowStart, dayOf(yesterday))
       .all(),
     readingsOf(env, now),
+    promotionsTakenOf(env, now),
   ]);
   const gatedRepos = new Set(gated.results.map(row => String(row.repo).toLowerCase()));
 
@@ -323,14 +397,9 @@ export async function readSignals(env, now) {
       const judged = judgeStates(mine);
       const gatedVersions = part.versions && gatedRepos.has(part.versions.repo.toLowerCase()) ? part.versions : null;
       const newest = found(part.id, "beta") ?? found(part.id, "production");
-      return {
-        id: part.id,
-        name: part.name,
-        repos: part.repos,
+      const releasable = {
         beta: part.versions ? betaOf(part.id) : null,
         production: part.versions ? productionOf(part.id) : null,
-        requests: part.requests ? requestsOf(part.requests) : null,
-        internal: part.internal,
         promoteRepo: gatedVersions?.promote ? gatedVersions.repo : null,
         alpha:
           gatedVersions?.alpha && newest
@@ -344,6 +413,15 @@ export async function readSignals(env, now) {
                 ),
               }
             : null,
+      };
+      return {
+        id: part.id,
+        name: part.name,
+        repos: part.repos,
+        ...releasable,
+        requests: part.requests ? requestsOf(part.requests) : null,
+        internal: part.internal,
+        promotion: promotionOf(releasable, isTaken),
         health: !part.monitors.length
           ? { status: "unmonitored", reason: null, link: null, checkedAt: productHealth.checkedAt }
           : fresh

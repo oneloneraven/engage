@@ -4,7 +4,7 @@ import { expandIcon, h, icon } from "./dom.js";
 import { flock } from "./flock.js";
 import { onRefresh, redraw, retrySoon, updatedStamp } from "./live.js";
 import { markIcon, markSprite } from "./mark.js";
-import { badges, countBadge, countedPages } from "./nav-counts.js";
+import { badges, countBadge, countedPages, totalOf } from "./nav-counts.js";
 import { inSidebarOrder } from "./nav-order.js";
 import { OTHER_REPOSITORIES } from "./products/pages.js";
 import { progressAnnouncer } from "./release-progress.js";
@@ -18,12 +18,13 @@ const SETTINGS_ICON = [
 
 /**
  * @typedef {import("./nav-counts.js").NavPage} NavPage
- * @typedef {{ slug: string, route: string, name: string, colour: string, icon: string | null, pages: NavPage[], needs: number, unread: number }} NavProduct
- * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: number, other: number } }} ShellState
+ * @typedef {import("./nav-counts.js").NavCounts} NavCounts
+ * @typedef {NavCounts & { slug: string, route: string, name: string, colour: string, icon: string | null, pages: NavPage[] }} NavProduct
+ * @typedef {{ links: { guardian?: string, coraxia?: string }, products: NavProduct[], counts: { home: NavCounts, other: number } }} ShellState
  */
 
 /** @type {ShellState} */
-const EMPTY = { links: {}, products: [], counts: { home: 0, other: 0 } };
+const EMPTY = { links: {}, products: [], counts: { home: totalOf([]), other: 0 } };
 
 /**
  * @param {import("./api.js").Counts} counts
@@ -40,16 +41,16 @@ export function stateFrom(counts) {
       colour: product.colour ?? "",
       icon: product.icon ?? null,
       pages,
-      needs: pages.reduce((total, page) => total + page.needs, 0),
-      unread: pages.reduce((total, page) => total + page.unread, 0),
+      ...totalOf(pages),
     };
   });
   const other = counts.noProductRepositoriesFailing?.length ?? 0;
+  const home = totalOf(products);
   return {
     links: counts.links ?? {},
     products: inSidebarOrder(products),
     counts: {
-      home: products.reduce((total, product) => total + product.needs, other),
+      home: { ...home, needs: home.needs + other, unread: 0 },
       other,
     },
   };
@@ -146,7 +147,7 @@ export function renderShell(initial = EMPTY) {
       here && !open,
       productIcon(product, 16),
       h("span", { class: "cs-nav-text" }, name),
-      open ? null : badges(product, "need you"),
+      open ? null : badges(product),
     );
     overview.addEventListener("click", event => {
       if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) opened.add(route);
@@ -180,7 +181,7 @@ export function renderShell(initial = EMPTY) {
             entry.id ? `${base}/${entry.id}` : base,
             here && page === entry.id,
             h("span", { class: "cs-nav-text" }, entry.title),
-            badges(entry, entry.meaning),
+            badges(entry),
           ),
         ),
       ),
@@ -189,7 +190,7 @@ export function renderShell(initial = EMPTY) {
 
   function draw() {
     redraw(nav, [
-      item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), countBadge(state.counts.home, "need you")),
+      item("/", path === "/", h("span", { class: "cs-nav-text" }, "Home"), badges(state.counts.home)),
       state === EMPTY && h("p", { class: "nav-loading muted", role: "status" }, "Loading…"),
       state.products.map(branch),
       item(
