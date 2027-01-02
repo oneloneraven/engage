@@ -15,9 +15,9 @@ import { newId } from "../lib/ids.js";
 const COLUMNS = "releases.*, (SELECT name FROM products WHERE products.slug = releases.product) AS product_name";
 
 /** How long an approved release counts as going out while nothing says how it ended. */
-const GOING_OUT_MS = 7 * 86_400_000;
+export const GOING_OUT_MS = 7 * 86_400_000;
 
-const GOING_OUT = "state = 'approved' AND outcome IS NULL AND decided_at > ?";
+export const GOING_OUT = "state = 'approved' AND outcome IS NULL AND decided_at > ?";
 
 /** A failed release still needs the owner until they dismiss it, or a later one to the same place goes live. */
 export const NEEDS_OWNER = `(releases.state = 'pending' OR (releases.outcome = 'failed' AND releases.dismissed_at IS NULL

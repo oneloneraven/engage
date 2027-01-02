@@ -171,6 +171,12 @@ for (const colorScheme of ["light", "dark"])
               requests: { errorRate: 0.02, p95Ms: 210 },
               internal: false,
               promoteRepo: "oneloneraven/cl",
+              promotion: {
+                target: "production",
+                tag: "v2",
+                since: new Date(now - 9 * 86_400_000).toISOString(),
+                overdue: true,
+              },
               health: {
                 status: "failing",
                 reason: "The app is down",

@@ -192,7 +192,7 @@ export function hubPage(container, context) {
                     ...(page.id === currentId && { "aria-current": "page" }),
                   },
                   h("span", { class: "cs-nav-text" }, page.title),
-                  badges(page, page.meaning),
+                  badges(page),
                 ),
               ),
             ),

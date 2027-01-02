@@ -5,14 +5,14 @@ import { alphaStateOf } from "../signals/play.js";
 import { gatedRepo } from "./registry.js";
 import { getRelease } from "./store.js";
 
-const CLAIM_MS = 10 * 60_000;
+export const CLAIM_MS = 10 * 60_000;
 
 /**
  * Where a release can be promoted to: its workflow, how a run of it is titled, the column its waiting release is found
  * by, what claims a request, and how long after approval it still counts as under way. An Alpha run that failed can be
  * tried again straight away, because the workflow itself refuses a version testers already have.
  */
-const TARGETS = {
+export const TARGETS = {
   production: {
     workflow: "promote.yml",
     title: /^Promote (v\d+\.\d+\.\d+)$/,
